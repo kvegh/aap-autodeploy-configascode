@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Public zone: RHEL default cockpit and dhcpv6-client closed — 2026-11-30
+
+User decision (2026-11-30 ~21:50 CET; bead bead-wd-0gnz.47): the rebuilt
+hypervisor's public zone must match production hactar, where port 9090 is
+filtered. Finding: RHEL's shipped public zone
+(`/usr/lib/firewalld/zones/public.xml`, read on production) opens ssh,
+dhcpv6-client and cockpit. Production closed cockpit by hand (no repository
+records it); the firewall stage only added services, so hactar-ng kept
+cockpit and dhcpv6-client open (nmap: 9090 "closed" instead of "filtered";
+nothing listens there).
+
+Change: the firewall stage disables the services in the new inventory
+variable `host_firewall_public_closed_services` (cockpit, dhcpv6-client) on
+the public zone with the certified `redhat.rhel_system_roles.firewall`, in
+the same role call that opens the web ports. dhcpv6-client is not needed:
+hactar-ng's IPv6 is static (`ipv6.method=manual`, Ad hoc 5531 on production
+AAP). Configuration lives in the private repository's inventory
+(aap-autodeploy-configascode-secrets c4b2ec9, v0.4.6). Checked: syntax check
+in `aap-autodeploy-ee-v1` with redhat.rhel_system_roles. Commit: `0e9c05a`
+(v0.7.2). Live apply: pending (production inventory update needs per-run
+approval).
+
+Correction of the entry below (2026-11-30): its decision time "~01:20 CET"
+cannot be right; the implementation commit is from 00:49 CET and the live
+apply from ~00:55 CET. The decision was made before 00:49 CET on 2026-11-25;
+the exact time is unknown. The change was made in a separate chat (DNS demo,
+bead bead-wd-j639), not in the AD/v33 work.
+
 ## Internal libvirt networks trusted: libvirt zone reject rule removed — 2026-11-25
 
 User decision (2026-11-25 ~01:20 CET; bead bead-wd-j639): on the hypervisor,
