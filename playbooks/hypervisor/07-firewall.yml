@@ -3,21 +3,23 @@
 #
 # The host access bootstrap already runs firewalld, binds the public interface
 # to the public zone, opens the managed SSH port and closes port 22 there.
-# This stage adds the web ports and removes the reject rule of the libvirt
-# zone (the internal libvirt bridges), so the VMs reach every hypervisor port
-# (user decision 2026-11-25). The public zone keeps its rules.
+# This stage adds the web ports, closes the services RHEL's shipped public
+# zone opens but the hypervisor does not use (user decision 2026-11-30), and
+# removes the reject rule of the libvirt zone (the internal libvirt bridges),
+# so the VMs reach every hypervisor port (user decision 2026-11-25).
 #
 # The role adds the listed rules; it does not remove rules dropped from this
 # list. Handling removals in CaC is a separate project to-do.
 #
-# Required variable, from the CaC inventory:
-#   host_firewall_public_services   firewalld services opened on the public zone
+# Required variables, from the CaC inventory:
+#   host_firewall_public_services          firewalld services opened on the public zone
+#   host_firewall_public_closed_services   firewalld services closed on the public zone
 
 - name: Configure the firewall
   hosts: autodeploy_target
   become: true
   tasks:
-    - name: Open the web ports
+    - name: Set the public zone services
       ansible.builtin.include_role:
         name: redhat.rhel_system_roles.firewall
       vars:
@@ -25,6 +27,13 @@
           - zone: public
             service: "{{ host_firewall_public_services }}"
             state: enabled
+            permanent: true
+            runtime: true
+          # RHEL's shipped public zone also opens cockpit and dhcpv6-client;
+          # the hypervisor uses neither (no web console, static IPv6).
+          - zone: public
+            service: "{{ host_firewall_public_closed_services }}"
+            state: disabled
             permanent: true
             runtime: true
 

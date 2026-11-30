@@ -139,9 +139,10 @@ The hypervisor setup (`20-hypervisor-setup.yml`) runs eight stages from `playboo
 base (EPEL, names, timezone, admin tools, hardware monitors), virtualization,
 SELinux (permissive), VM storage (the pool directories and the plain image
 directory `/opt/images`, `root:libvirt` 2775), libvirt networks, firewall
-(web ports on the public zone; the libvirt zone's reject rule removed, so the
-VMs on the internal libvirt networks reach every hypervisor port, user
-decision 2026-11-25; the public zone is unchanged), the web edge (nginx base, certbot, fail2ban) and tuning. The stage files keep
+(web ports open on the public zone and the RHEL default services cockpit and
+dhcpv6-client closed there, user decision 2026-11-30; the libvirt zone's
+reject rule removed, so the VMs on the internal libvirt networks reach every
+hypervisor port, user decision 2026-11-25), the web edge (nginx base, certbot, fail2ban) and tuning. The stage files keep
 their numbers; 06 (users) and 08 (SSH) moved into the host access bootstrap.
 fail2ban never bans our own public addresses. File templates live in the
 public repository; their values come from the private repository's CaC. nginx is installed and configured but neither enabled nor started;
