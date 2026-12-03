@@ -30,8 +30,13 @@ Job 5536 ran the old revision (sync on launch reused its cache). Job 5538
 (59a6fb0) failed again: `collected_zones` is only the list of zone names; the
 settings are in `firewalld_info.zones.<zone>` (read from the module source of
 ansible.posix 2.2.2, the version pinned in collections/requirements.yml).
-Nothing was closed. Fixed in v0.7.5.
-Live apply and verification: pending.
+Nothing was closed. Fixed in v0.7.5 (d7c9caf).
+Live apply (2026-12-03 ~11:40 CET, test hypervisor only): Job 5541
+successful, closed dhcpv6-client and cockpit, no extra ports found. From
+outside: 80, 443, 2222 connect; 9090 rejected by the firewall ("No route to
+host" = filtered). Second run Job 5543: changed=0, close loops skipped.
+Side observation (not addressed): stage 02 reported `virtstoraged` changed in
+Jobs 5534 and 5538 but not in 5541/5543.
 
 ## Public zone: RHEL default cockpit and dhcpv6-client closed — 2026-11-30
 
