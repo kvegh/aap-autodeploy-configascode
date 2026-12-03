@@ -1,41 +1,58 @@
 ---
-# firewalld: web ports, trusted internal libvirt networks.
+# firewalld: public zone allowlist, trusted internal libvirt networks.
 #
 # The host access bootstrap already runs firewalld, binds the public interface
 # to the public zone, opens the managed SSH port and closes port 22 there.
-# This stage adds the web ports, closes the services RHEL's shipped public
-# zone opens but the hypervisor does not use (user decision 2026-11-30), and
-# removes the reject rule of the libvirt zone (the internal libvirt bridges),
-# so the VMs reach every hypervisor port (user decision 2026-11-25).
-#
-# The role adds the listed rules; it does not remove rules dropped from this
-# list. Handling removals in CaC is a separate project to-do.
+# This stage makes the public zone an allowlist (user decision 2026-11-30):
+# the web services and the managed SSH port stay open, every other service or
+# port found in the zone is closed, whatever opened it (RHEL's shipped zone
+# opens cockpit and dhcpv6-client). It also removes the reject rule of the
+# libvirt zone (the internal libvirt bridges), so the VMs reach every
+# hypervisor port (user decision 2026-11-25).
 #
 # Required variables, from the CaC inventory:
-#   host_firewall_public_services          firewalld services opened on the public zone
-#   host_firewall_public_closed_services   firewalld services closed on the public zone
+#   host_firewall_public_services   firewalld services allowed on the public zone
+#   host_ssh_port                   managed SSH port, the only port allowed there
 
 - name: Configure the firewall
   hosts: autodeploy_target
   become: true
   tasks:
-    - name: Set the public zone services
+    - name: Open the web services and the managed SSH port on the public zone
       ansible.builtin.include_role:
         name: redhat.rhel_system_roles.firewall
       vars:
         firewall:
           - zone: public
             service: "{{ host_firewall_public_services }}"
+            port: "{{ host_ssh_port }}/tcp"
             state: enabled
             permanent: true
             runtime: true
-          # RHEL's shipped public zone also opens cockpit and dhcpv6-client;
-          # the hypervisor uses neither (no web console, static IPv6).
-          - zone: public
-            service: "{{ host_firewall_public_closed_services }}"
-            state: disabled
-            permanent: true
-            runtime: true
+
+    - name: Read the public zone
+      ansible.posix.firewalld_info:
+        zones:
+          - public
+      register: public_zone
+
+    - name: Close every other service on the public zone
+      ansible.posix.firewalld:
+        zone: public
+        service: "{{ item }}"
+        permanent: true
+        immediate: true
+        state: disabled
+      loop: "{{ public_zone.firewalld_info.collected_zones.public.services | difference(host_firewall_public_services) }}"
+
+    - name: Close every other port on the public zone
+      ansible.posix.firewalld:
+        zone: public
+        port: "{{ item }}"
+        permanent: true
+        immediate: true
+        state: disabled
+      loop: "{{ public_zone.firewalld_info.collected_zones.public.ports | map('join', '/') | difference([host_ssh_port ~ '/tcp']) }}"
 
     # The internal libvirt networks are trusted (user decision 2026-11-25):
     # VMs such as Zabbix must reach the hypervisor's nginx and public name.

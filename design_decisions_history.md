@@ -1,5 +1,27 @@
 # Design decisions history
 
+## Public zone as an allowlist (supersedes the closed-services list) — 2026-11-30
+
+User decision (2026-11-30 CET; bead bead-wd-0gnz.47): on the public IP only
+80, 443 and the managed SSH port (2222) may be open; everything else blocked,
+without naming the services to block. This supersedes the named list of
+0.7.2 (below), which the user rejected before it was applied.
+
+Change: the firewall stage opens `host_firewall_public_services` and
+`host_ssh_port`/tcp with the certified `redhat.rhel_system_roles.firewall`,
+reads the public zone with `ansible.posix.firewalld_info`, and closes every
+other service and port found there with `ansible.posix.firewalld` (loops;
+empty on a converged rerun, so nothing runs). Inputs are existing inventory
+variables; the 0.7.2 variable `host_firewall_public_closed_services` is
+removed from the private inventory. Agent choice: `firewalld_info` reads the
+runtime zone; runtime and permanent match on the host because every task
+writes both. Alternatives not taken: the role's `previous: replaced` restores
+RHEL's shipped zones (cockpit back) and resets the libvirt zone and the
+bootstrap's settings; a templated zone file needs a firewalld reload, which
+drops fail2ban's runtime bans. Checked so far: syntax check (YAML only, see
+correction below) and the port filter expression in `aap-autodeploy-ee-v1`.
+Live apply and verification: pending.
+
 ## Public zone: RHEL default cockpit and dhcpv6-client closed — 2026-11-30
 
 User decision (2026-11-30 ~21:50 CET; bead bead-wd-0gnz.47): the rebuilt
@@ -18,9 +40,10 @@ the same role call that opens the web ports. dhcpv6-client is not needed:
 hactar-ng's IPv6 is static (`ipv6.method=manual`, Ad hoc 5531 on production
 AAP). Configuration lives in the private repository's inventory
 (aap-autodeploy-configascode-secrets c4b2ec9, v0.4.6). Checked: syntax check
-in `aap-autodeploy-ee-v1` with redhat.rhel_system_roles. Commit: `0e9c05a`
-(v0.7.2). Live apply: pending (production inventory update needs per-run
-approval).
+in `aap-autodeploy-ee-v1` (correction 2026-11-30: the role is installed only
+at job runtime, so this check proved YAML validity only, not the role call).
+Commit: `0e9c05a` (v0.7.2). Not applied live: superseded by the allowlist
+entry above before any apply.
 
 Correction of the entry below (2026-11-30): its decision time "~01:20 CET"
 cannot be right; the implementation commit is from 00:49 CET and the live
