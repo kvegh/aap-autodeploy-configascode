@@ -12,8 +12,10 @@ booted 741.29 from a current mirror. User decision (2026-12-03 CET): the
 mirror lag of about a day does not matter; make convert2rhel accept the
 installed kernel. Change: `/etc/convert2rhel.ini` gets
 `[inhibitor_overrides] skip_kernel_currency_check = true`, the override the
-installed convert2rhel 2.2.0 itself names (its environment variables are
-the deprecated mechanism). Checked: syntax check. Commit: `267ac29` (v0.8.1).
+installed convert2rhel 2.2.0 itself names in its inhibitor message.
+Checked: syntax check. Commit: `267ac29` (v0.8.1).
+Live (2026-12-03, production AAP against hactar-ng): Job 5562 (608ac64)
+converted to RHEL 9 successfully; 14, 20, 21, 22 followed (Jobs 5564-5567).
 
 ## Main AAP on a fixed address, other AAPs on DHCP — 2026-12-03
 
@@ -32,6 +34,10 @@ installed only at job runtime, stubbed), and both branches of the
 expressions (main: .125 + MAC, other: lease address) in the same EE.
 Commit: `a213c53` (v0.8.0); inventory: aap-autodeploy-configascode-secrets
 `f2bcd69` (v0.4.8, `aap_main_deployment_version: v34`).
+Live (2026-12-03): production Inventory 10 got the variable by one approved
+PATCH; WF Job 5568 (AutoDeploy-NGNG AAP deploy, 608ac64) drew v34, Job 5570
+(31) skipped the lease wait and reached aap27-v34 on 192.168.42.125, the
+rest up to 70 succeeded; the v34 Gateway ping answered.
 
 ## Public zone as an allowlist (supersedes the closed-services list) — 2026-11-30
 
