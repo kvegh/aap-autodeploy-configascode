@@ -280,7 +280,10 @@ The installation stage (`52-aap-install.yml`) downloads the private
 repository with the GitHub credential (task file shared with the CaC apply
 job), decrypts the installer secrets (`vaulted_aap_installer`) with the vault
 credential, renders the installer inventory (growth topology, bundle install,
-MCP server, `ca_tls_cert`/`ca_tls_key` from the shared CA, no hub seeding)
+MCP server with write operations, Lightspeed chatbot with its MCP servers,
+`ca_tls_cert`/`ca_tls_key` from the shared CA, no hub seeding, plus the
+golden image baseline's controller memory share, Gateway runtime feature
+flags and MCP page size)
 into the bundle directory and runs the containerized installer as
 `aap_install_user`. A Gateway ping on the VM against the shared CA proves the
 install. Job container networking: the installer writes

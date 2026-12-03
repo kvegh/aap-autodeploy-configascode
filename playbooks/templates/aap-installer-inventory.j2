@@ -21,7 +21,11 @@
 [automationmetrics]
 {{ vm_fqdn }}
 
-# MCP server; every mcp_* variable is optional (read-only by default).
+# Ansible Lightspeed (intelligent assistant / chatbot).
+[ansiblelightspeed]
+{{ vm_fqdn }}
+
+# MCP server; read-only unless mcp_allow_write_operations is true.
 [ansiblemcp]
 {{ vm_fqdn }}
 
@@ -48,10 +52,12 @@ ca_tls_key={{ aap_installer_ca_key }}
 gateway_admin_password={{ vaulted_aap_installer.gateway_admin_password }}
 gateway_pg_host={{ vm_fqdn }}
 gateway_pg_password={{ vaulted_aap_installer.gateway_pg_password }}
+gateway_extra_settings={{ aap_installer_gateway_extra_settings | to_json }}
 
 controller_admin_password={{ vaulted_aap_installer.controller_admin_password }}
 controller_pg_host={{ vm_fqdn }}
 controller_pg_password={{ vaulted_aap_installer.controller_pg_password }}
+controller_percent_memory_capacity={{ aap_installer_controller_percent_memory_capacity }}
 # Job container podman options; the installer writes them into the
 # controller's settings file, where the API cannot change them.
 controller_extra_settings=[{"setting": "DEFAULT_CONTAINER_RUN_OPTIONS", "value": {{ aap_installer_container_run_options | to_json }}}]
@@ -69,3 +75,16 @@ automationmetrics_pg_host={{ vm_fqdn }}
 automationmetrics_pg_password={{ vaulted_aap_installer.automationmetrics_pg_password }}
 automationmetrics_controller_read_pg_host={{ vm_fqdn }}
 automationmetrics_controller_read_pg_password={{ vaulted_aap_installer.automationmetrics_controller_read_pg_password }}
+
+mcp_allow_write_operations={{ aap_installer_mcp_allow_write_operations | lower }}
+mcp_extra_settings={{ aap_installer_mcp_extra_settings | to_json }}
+
+lightspeed_admin_password={{ vaulted_aap_installer.lightspeed_admin_password }}
+lightspeed_pg_host={{ vm_fqdn }}
+lightspeed_pg_password={{ vaulted_aap_installer.lightspeed_pg_password }}
+lightspeed_chatbot_default_provider={{ aap_installer_lightspeed_chatbot_default_provider }}
+lightspeed_chatbot_model_url={{ aap_installer_lightspeed_chatbot_model_url }}
+lightspeed_chatbot_model_id={{ aap_installer_lightspeed_chatbot_model_id }}
+lightspeed_chatbot_model_api_key={{ vaulted_aap_installer.lightspeed_chatbot_model_api_key }}
+lightspeed_mcp_controller_enabled={{ aap_installer_lightspeed_mcp_controller_enabled | lower }}
+lightspeed_mcp_lightspeed_enabled={{ aap_installer_lightspeed_mcp_lightspeed_enabled | lower }}
