@@ -132,6 +132,10 @@ and keeps it.
 
 The conversion stage updates Rocky Linux, runs `convert2rhel -y` with
 temporary root-only credentials and proves the running kernel is Red Hat's.
+Its configuration file sets the override `skip_kernel_currency_check`: the
+Rocky mirrorlist puts a mirror in the provider's network first, which can
+lag about a day behind and then reports an older kernel than the booted one
+(user decision 2026-12-03).
 
 The RHEL update stage updates all packages and reboots if anything changed.
 

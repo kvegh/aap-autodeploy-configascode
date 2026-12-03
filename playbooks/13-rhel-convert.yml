@@ -76,6 +76,12 @@
       block:
         # The credentials go into a root-only file rather than the command
         # line, where every local user could read them in the process list.
+        # skip_kernel_currency_check (convert2rhel's documented override of
+        # the IS_LOADED_KERNEL_LATEST inhibitor): the Rocky mirrorlist puts
+        # a mirror in the hypervisor provider's network first, and that
+        # mirror can lag about a day, so its "latest kernel" can be older
+        # than the one the update above installed and booted. Accepted by
+        # the user (2026-12-03).
         - name: Write the subscription credentials for convert2rhel
           ansible.builtin.copy:
             dest: /etc/convert2rhel.ini
@@ -86,6 +92,9 @@
               [subscription_manager]
               org = {{ rhsm_org_id }}
               activation_key = {{ rhsm_activation_key }}
+
+              [inhibitor_overrides]
+              skip_kernel_currency_check = true
           no_log: true
 
         - name: Convert the operating system to RHEL 9
