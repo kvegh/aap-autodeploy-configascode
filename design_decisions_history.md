@@ -1,5 +1,20 @@
 # Design decisions history
 
+## convert2rhel kernel currency check overridden — 2026-12-03
+
+First bare-metal run of the rebuild (bead bead-wd-0gnz.48): Job 5551 (13 RHEL
+convert, production AAP against hactar-ng) and its reruns 5552, 5553 stopped
+at convert2rhel's inhibitor IS_LOADED_KERNEL_LATEST. Cause (Ad hoc 5554-5556,
+read-only): the Rocky mirrorlist orders by ASN, so the stale mirror
+mirror.rabisu.com in the provider's network comes first (BaseOS repomd
+2026-12-02 06:06 GMT, kernel 741.28), while the update had installed and
+booted 741.29 from a current mirror. User decision (2026-12-03 CET): the
+mirror lag of about a day does not matter; make convert2rhel accept the
+installed kernel. Change: `/etc/convert2rhel.ini` gets
+`[inhibitor_overrides] skip_kernel_currency_check = true`, the override the
+installed convert2rhel 2.2.0 itself names (its environment variables are
+the deprecated mechanism). Checked: syntax check. Commit: `267ac29` (v0.8.1).
+
 ## Main AAP on a fixed address, other AAPs on DHCP — 2026-12-03
 
 User decision (2026-12-03 CET; bead bead-wd-0gnz.48): the main AAP on a
