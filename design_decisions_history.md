@@ -26,6 +26,11 @@ production AAP against hactar-ng) failed at "Close every other service": the
 playbook read `firewalld_info.collected_zones`, but the module returns
 `collected_zones` at the top level of its result (agent error). Nothing was
 closed. Fixed in v0.7.4.
+Job 5536 ran the old revision (sync on launch reused its cache). Job 5538
+(59a6fb0) failed again: `collected_zones` is only the list of zone names; the
+settings are in `firewalld_info.zones.<zone>` (read from the module source of
+ansible.posix 2.2.2, the version pinned in collections/requirements.yml).
+Nothing was closed. Fixed in v0.7.5.
 Live apply and verification: pending.
 
 ## Public zone: RHEL default cockpit and dhcpv6-client closed — 2026-11-30
