@@ -1,5 +1,32 @@
 # Design decisions history
 
+## Installer settings of the golden image baseline restored — 2026-12-03
+
+Finding (bead bead-wd-0gnz.49; Ad hoc 5580-5582, read-only, production AAP
+against hactar-ng, secrets filtered): the golden image's baked installer
+inventory carried settings that the rendered template of 0.0.x (switch
+recorded at lines 864-867 of this file, "Installer inventory: a template")
+does not: the `[ansiblelightspeed]` group with `lightspeed_*` chatbot and
+MCP settings, `mcp_allow_write_operations=true`,
+`mcp_extra_settings` (DEFAULT_PAGE_SIZE 25),
+`controller_percent_memory_capacity=0.5` and `gateway_extra_settings`
+(RUNTIME_FEATURE_FLAGS). The loss was an unlabelled consequence of the
+template switch, not a decision. User decision (2026-12-03 CET): restore the
+settings lost against the golden image baseline.
+Change: template lines for all of them; values as plain CaC
+(`aap_installer_*` in AutoDeploy-NGNG), secrets from `vaulted_aap_installer`
+(`lightspeed_admin_password`, `lightspeed_pg_password`,
+`lightspeed_chatbot_model_api_key`, already in the vault). The bundle holds
+the Lightspeed, chatbot, MCP server and MCP tools images.
+Kept different on purpose: hostnames (`vm_fqdn` instead of the golden
+image's name), `bundle_install`/`bundle_dir` instead of `registry_username`/
+`registry_password` (offline bundle install), `ca_tls_cert`/`ca_tls_key`,
+`controller_extra_settings` (job container networking).
+Checked: template rendered with dummy secrets and parsed by
+ansible-inventory (JSON lists, lowercase booleans).
+Commits: `a2185d5` (v0.9.0); aap-autodeploy-configascode-secrets `8e9f5c6`
+(v0.5.0).
+
 ## convert2rhel kernel currency check overridden — 2026-12-03
 
 First bare-metal run of the rebuild (bead bead-wd-0gnz.48): Job 5551 (13 RHEL
