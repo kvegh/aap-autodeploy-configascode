@@ -4,9 +4,9 @@
 
 Finding (bead bead-wd-0gnz.49; Ad hoc 5580-5582, read-only, production AAP
 against hactar-ng, secrets filtered): the golden image's baked installer
-inventory carried settings that the rendered template of 0.0.x (switch
-recorded at lines 864-867 of this file, "Installer inventory: a template")
-does not: the `[ansiblelightspeed]` group with `lightspeed_*` chatbot and
+inventory carried settings that the rendered template of `4ff9e5b`
+(v0.0.47; section "AAP install stage, port-80 ACME challenge, retire of
+vhost and snapshots — 2026-11-20", item "Installer inventory") does not: the `[ansiblelightspeed]` group with `lightspeed_*` chatbot and
 MCP settings, `mcp_allow_write_operations=true`,
 `mcp_extra_settings` (DEFAULT_PAGE_SIZE 25),
 `controller_percent_memory_capacity=0.5` and `gateway_extra_settings`
@@ -26,6 +26,13 @@ Checked: template rendered with dummy secrets and parsed by
 ansible-inventory (JSON lists, lowercase booleans).
 Commits: `a2185d5` (v0.9.0); aap-autodeploy-configascode-secrets `8e9f5c6`
 (v0.5.0).
+Live (2026-12-03 CET, production AAP against hactar-ng): project 193 synced
+(update 5584, 4e91679); Job 5586 (52 AAP install, v34, the new values as
+launch variables because production Inventory 10 is not yet updated)
+succeeded in 16 min. v34: Gateway ping 200; MCP container
+`ALLOW_WRITE_OPERATIONS=true`, `DEFAULT_PAGE_SIZE=25`; Gateway
+`RUNTIME_FEATURE_FLAGS` true; Lightspeed API health good, chatbot models ok;
+license still enterprise, so stage 60 was not rerun.
 
 ## convert2rhel kernel currency check overridden — 2026-12-03
 
