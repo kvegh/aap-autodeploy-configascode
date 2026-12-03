@@ -21,6 +21,11 @@ bootstrap's settings; a templated zone file needs a firewalld reload, which
 drops fail2ban's runtime bans. Checked so far: syntax check (YAML only, see
 correction below) and the port filter expression in `aap-autodeploy-ee-v1`.
 Commit: `2f8eff0` (v0.7.3); inventory: aap-autodeploy-configascode-secrets `889b4e0` (v0.4.7).
+First live run (2026-12-03, Job 5534 — AutoDeploy-NGNG 20 Hypervisor setup,
+production AAP against hactar-ng) failed at "Close every other service": the
+playbook read `firewalld_info.collected_zones`, but the module returns
+`collected_zones` at the top level of its result (agent error). Nothing was
+closed. Fixed in v0.7.4.
 Live apply and verification: pending.
 
 ## Public zone: RHEL default cockpit and dhcpv6-client closed — 2026-11-30

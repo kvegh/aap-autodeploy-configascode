@@ -43,7 +43,7 @@
         permanent: true
         immediate: true
         state: disabled
-      loop: "{{ public_zone.firewalld_info.collected_zones.public.services | difference(host_firewall_public_services) }}"
+      loop: "{{ public_zone.collected_zones.public.services | difference(host_firewall_public_services) }}"
 
     - name: Close every other port on the public zone
       ansible.posix.firewalld:
@@ -52,7 +52,7 @@
         permanent: true
         immediate: true
         state: disabled
-      loop: "{{ public_zone.firewalld_info.collected_zones.public.ports | map('join', '/') | difference([host_ssh_port ~ '/tcp']) }}"
+      loop: "{{ public_zone.collected_zones.public.ports | map('join', '/') | difference([host_ssh_port ~ '/tcp']) }}"
 
     # The internal libvirt networks are trusted (user decision 2026-11-25):
     # VMs such as Zabbix must reach the hypervisor's nginx and public name.
