@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Main AAP on a fixed address, other AAPs on DHCP — 2026-12-03
+
+User decision (2026-12-03 CET; bead bead-wd-0gnz.48): the main AAP on a
+hypervisor gets a fixed address, additional AAPs keep DHCP (0.4.0). Option B,
+the user's choice: an explicit CaC variable `aap_main_deployment_version`
+selects the main AAP. Change: if the deployment version being created equals
+it, stage 31 creates the VM with the MAC of the reservation `aap` in
+`net_internal.reservations` (as before 0.4.0, ab36391), skips the lease wait
+and records the reserved address as `ansible_host`; otherwise the DHCP path
+is unchanged. Later stages still read `ansible_host` from the inventory host.
+Agent choice: the reservation is found by its name `aap` in the playbook
+(the name the CaC has used since 0.0.42), so only one new CaC variable is
+needed. Checked: syntax check in `aap-autodeploy-ee-v1` (ansible.controller,
+installed only at job runtime, stubbed), and both branches of the
+expressions (main: .125 + MAC, other: lease address) in the same EE.
+Commit: `a213c53` (v0.8.0); inventory: aap-autodeploy-configascode-secrets
+`f2bcd69` (v0.4.8, `aap_main_deployment_version: v34`).
+
 ## Public zone as an allowlist (supersedes the closed-services list) — 2026-11-30
 
 User decision (2026-11-30 CET; bead bead-wd-0gnz.47): on the public IP only
