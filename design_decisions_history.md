@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Installer inventory settings documented — 2026-12-04
+
+User request (2026-12-04 CET): record why each setting of the AAP installer
+inventory exists. Documentation only, no behaviour change. Every group and
+variable of `aap-installer-inventory.j2` got a comment: purpose per the AAP
+2.7 install/extend guide (PDF pages) and the project reason with its source
+(this history, the private history, wf2-analysis `03-aap-install.md` and
+`04-build-plan.md`, the AIOps archive `docs/01-aap-mcp.md`,
+AAP-advanced-features `intelligent-assistant-setup.md`). The README got the
+section "AAP installer inventory settings" with the same table; the private
+CaC's `aap_installer_*` values got matching comments.
+No project source records the reason for: `controller_percent_memory_capacity`
+(golden image; its value matches the install guide's growth example, which
+does not describe it), `gateway_extra_settings` RUNTIME_FEATURE_FLAGS
+(golden image; the guide says it enables the feature flags UI page), the
+choice of the growth over the enterprise topology, `redis_mode` and
+`postgresql_admin_username` beyond "as in the guide's growth example", the
+controller/hub/EDA admin passwords beyond the guide example, and the choice
+of the chatbot model.
+Checked: template rendered with dummy values; the ansible-inventory JSON is
+identical to the v0.9.0 render; parsed in `aap-autodeploy-ee-v1:1.0.0`.
+Commits: `b3bd318` (v0.9.1); aap-autodeploy-configascode-secrets `a594e8c`
+(v0.6.1). No deployment, no AAP change.
+
 ## Installer settings of the golden image baseline restored — 2026-12-03
 
 Finding (bead bead-wd-0gnz.49; Ad hoc 5580-5582, read-only, production AAP
