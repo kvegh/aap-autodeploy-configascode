@@ -1,5 +1,27 @@
 # Design decisions history
 
+## Hypervisor split DNS with NetworkManager + dnsmasq (decided, not implemented) — 2026-12-04 16:51 CET
+
+User decision (2026-12-04 16:51 CET): the hypervisor resolves the internal libvirt names
+through split DNS: NetworkManager's dnsmasq plugin (`dns=dnsmasq`) with
+`server=/demo.internal/192.168.42.1`; all other names keep using the normal
+resolvers. Goal: VMs, including the AAP VMs, are reached by internal DNS name
+instead of addresses. Each AAP needs a unique internal name (for example
+`aap27-vXY`).
+
+Why: checked live on the test hypervisor (ad hoc commands 5595, 5596): its
+`/etc/resolv.conf` lists only the provider's resolvers, so `*.demo.internal`
+does not resolve there although libvirt's dnsmasq answers it directly
+(`aap.demo.internal` -> the main AAP); the main AAP is registered as `aap`,
+not by version; DHCP leases last 1 hour (dnsmasq default).
+
+Alternatives: keep addresses (agent choice in 0.10.0: reservation address or
+DHCP lease read at run time; works without changes), `/etc/hosts` entries
+(names, but entries for DHCP AAPs can go stale), systemd-resolved (to the
+agent's knowledge only a Technology Preview in RHEL 9; to verify). Chosen:
+NetworkManager + dnsmasq, supported and already installed. Exact RHEL 9 doc
+procedure to be checked at implementation.
+
 ## Inventory 10 holds only Git values: connection values derived, not written — 2026-12-04 12:05 CET
 
 User decision (2026-12-04 11:55 CET, bead bead-wd-0gnz.50; design approved
