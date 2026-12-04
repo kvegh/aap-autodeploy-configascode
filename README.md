@@ -393,6 +393,50 @@ Let's Encrypt issuance and renewal need no per-name port-80 server.
 Both workflows have run end to end from bare metal on the test hypervisor
 (v30 on 22 November 2026, before the restructure into parts).
 
+## AAP installer inventory settings
+
+`playbooks/templates/aap-installer-inventory.j2` renders the AAP 2.7
+containerized installer inventory. For each setting it carries a comment
+with its purpose and the reason it is set; this table repeats them.
+"Purpose" is what the setting does per the Red Hat AAP 2.7 documentation
+(install guide, extend guide; page numbers of the PDFs). "Why we set it" is
+the project reason with its source; "reason not documented" means no project
+source records one. "Golden image" means restored from the golden image's
+baked inventory (user decision 2026-12-03, design history); the original
+purpose is given where a source records it. Values are in the private CaC
+(`aap_installer_*` in AutoDeploy-NGNG), secrets in the vault dict
+`vaulted_aap_installer` (one shared set, private design history 2026-11-20).
+
+| Setting | Purpose | Why we set it | Source |
+|---|---|---|---|
+| `[automationgateway]`, `[automationcontroller]`, `[automationhub]`, `[automationeda]`, `[database]` | Hosts of each component and of the installer-managed PostgreSQL | Growth topology (all-in-one): every component on the AAP VM; why growth rather than enterprise topology: reason not documented | Design history 2026-11-20; install guide p37 |
+| `[automationmetrics]` | Metrics service host | Required whenever `[automationcontroller]` is present; the preflight check fails without it | Install guide p35, p43 |
+| `[ansiblelightspeed]` | Ansible Lightspeed host (intelligent assistant) | Golden image; its settings match the intelligent assistant guide (purpose there: chatbot on Gemini) | Design history 2026-12-03; extend guide p42; AAP-advanced-features `intelligent-assistant/intelligent-assistant-setup.md` |
+| `[ansiblemcp]` | MCP server for AI clients, served on port 8448 | MCP access to the new AAP (decided with the install stage; base config creates the MCP token) | Design history 2026-11-20; wf2-analysis `04-build-plan.md` section 6; extend guide p16-17 |
+| `ansible_connection=local` | All-in-one install, installer on the AAP node | The installer runs on the VM it installs | Install guide p39 |
+| `postgresql_admin_username`, `postgresql_admin_password` | Superuser of the installer-managed PostgreSQL | User name from the guide's growth example; further reason not documented | Design history 2026-11-20; install guide p37 |
+| `redis_mode` | Redis mode, `standalone` or `cluster` (default `cluster`) | `standalone` as in the guide's growth example; further reason not documented | Design history 2026-11-20; install guide p38, p117 |
+| `bundle_install`, `bundle_dir` | Offline install from the setup bundle's images | The bundle is unpacked in the golden image; no registry credentials needed (instead of `registry_username`/`registry_password`); kept from the old implementation | Design history 2026-11-20, 2026-12-03; wf2-analysis `03-aap-install.md`; install guide p35, p102 |
+| `ca_tls_cert`, `ca_tls_key` | CA that signs every service certificate | Shared AutoDeploy CA: the hypervisor's nginx verifies the VM's certificate, hubs in a chain trust each other | Design history 2026-11-20 "Shared AutoDeploy CA"; install guide p67, p102 |
+| `gateway_admin_password` | Platform admin password | The installer sets the final password, no rotation afterwards; later stages log in with it | wf2-analysis `03-aap-install.md`; design history 2026-11-20; memory note on the admin password lifecycle |
+| `controller_admin_password`, `hub_admin_password`, `eda_admin_password` | Component admin passwords | As in the guide's growth example; values from the shared secret set; further reason not documented | Install guide p38; private design history 2026-11-20 |
+| `*_pg_host` (gateway, controller, hub, eda, automationmetrics, automationmetrics_controller_read, lightspeed) | Database host of each component | All-in-one: the database is on the VM (`vm_fqdn` instead of the golden image's name) | Design history 2026-12-03; install guide p38, p86, p96, p111 |
+| `*_pg_password` (same components) | Database passwords | Required by the installer; values from the shared secret set | Install guide p38, p316; private design history 2026-11-20 |
+| `gateway_extra_settings` (`RUNTIME_FEATURE_FLAGS`) | Enables the feature flags UI page | Golden image; why it was enabled: reason not documented | Design history 2026-12-03; install guide p69 |
+| `controller_percent_memory_capacity` (0.5) | Not described in the AAP 2.7 docs; appears only in the growth example | Golden image; the value matches the guide's growth example; why it was set: reason not documented | Design history 2026-12-03; install guide p38; plan guide p16 |
+| `controller_extra_settings` (`DEFAULT_CONTAINER_RUN_OPTIONS`) | Extra controller settings written into its settings file | Job containers on pasta with their own address: slirp4netns stalls large downloads (hub hash mismatches); the settings file wins over the API | Design history 2026-11-23; install guide p90 |
+| `hub_seed_collections=false` | Whether the installer seeds the hub with collections | The hub gets content from its sync sources (base config); seeding needs 32 GB RAM and takes 45+ min | Design history 2026-11-20; wf2-analysis `03-aap-install.md`; install guide p26 |
+| `mcp_allow_write_operations=true` | MCP server read-write instead of read-only (default `false`) | Golden image; there it was the AIOps demo's single write path, letting the AI client launch job templates | Design history 2026-12-03; extend guide p16-17; AIOps archive `docs/01-aap-mcp.md` |
+| `mcp_extra_settings` (`DEFAULT_PAGE_SIZE` 25) | Page size of list-type MCP responses | Golden image; keeps tool responses small for the model context | Design history 2026-12-03; extend guide p17; AIOps archive `docs/01-aap-mcp.md` |
+| `lightspeed_admin_password` | Lightspeed admin password (required) | Golden image; value from the shared secret set | Extend guide p42, p44; private design history 2026-11-20 |
+| `lightspeed_chatbot_default_provider` (`openai`), `lightspeed_chatbot_model_url`, `lightspeed_chatbot_model_id`, `lightspeed_chatbot_model_api_key` | LLM provider type, endpoint, model and key of the chatbot | Golden image; Gemini through its OpenAI-compatible API: a static API key instead of Vertex AI's hourly OAuth tokens; model as in that guide; why that model: reason not documented | Design history 2026-12-03; extend guide p41, p50-52; `intelligent-assistant-setup.md` |
+| `lightspeed_mcp_controller_enabled`, `lightspeed_mcp_lightspeed_enabled` | Chatbot MCP servers (default `false`) | Golden image; let the chatbot query and act on AAP | Design history 2026-12-03; extend guide p52; `intelligent-assistant-setup.md` |
+
+Not installer inventory settings but read by the install stage:
+`aap_installer_dir` (setup bundle in the golden image) and
+`aap_installer_timeout` (7200 s async, kept from the old implementation;
+design history 2026-11-20, wf2-analysis `03-aap-install.md`).
+
 ## Conventions
 
 - Playbooks are `PS-subject-action.yml` (part, order inside the part; see

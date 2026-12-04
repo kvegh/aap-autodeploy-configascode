@@ -4,87 +4,156 @@
 # every component and its database on this host, bundle (disconnected)
 # installation. Structure from the AAP 2.7 containerized installation guide;
 # values from the CaC, secrets from the vault dict vaulted_aap_installer.
+#
+# Each setting carries its purpose and why it is set, with the source.
+# "Reason not documented" means no project source records why.
+# Sources: "history" = design_decisions_history.md of this repository;
+# "install guide" / "extend guide" = AAP 2.7 PDFs, page numbers in brackets.
+# Settings marked "golden image" were restored from the golden image's baked
+# inventory (user decision 2026-12-03, history).
 
+# Platform gateway: growth topology, all components on this host
+# (history 2026-11-20; install guide p37).
 [automationgateway]
 {{ vm_fqdn }}
 
+# Automation controller; same host (history 2026-11-20; install guide p37).
 [automationcontroller]
 {{ vm_fqdn }}
 
+# Automation hub; same host (history 2026-11-20; install guide p37).
 [automationhub]
 {{ vm_fqdn }}
 
+# Event-Driven Ansible controller; same host (history 2026-11-20;
+# install guide p37).
 [automationeda]
 {{ vm_fqdn }}
 
-# Required whenever automationcontroller is present.
+# Metrics service: required whenever automationcontroller is present, the
+# installer's preflight fails without it (install guide p35, p43).
 [automationmetrics]
 {{ vm_fqdn }}
 
-# Ansible Lightspeed (intelligent assistant / chatbot).
+# Ansible Lightspeed (intelligent assistant / chatbot). Golden image; its
+# settings match the intelligent assistant guide (extend guide p42;
+# AAP-advanced-features intelligent-assistant-setup.md).
 [ansiblelightspeed]
 {{ vm_fqdn }}
 
-# MCP server; read-only unless mcp_allow_write_operations is true.
+# MCP server for AI clients, read-only unless mcp_allow_write_operations
+# is true (history 2026-11-20; wf2-analysis 04-build-plan.md section 6;
+# extend guide p16-17).
 [ansiblemcp]
 {{ vm_fqdn }}
 
+# Installer-managed PostgreSQL on this host (history 2026-11-20;
+# install guide p37).
 [database]
 {{ vm_fqdn }}
 
 [all:vars]
-# The installer runs on the host it installs.
+# The installer runs on the host it installs: all-in-one install with the
+# installer on the AAP node (install guide p39).
 ansible_connection=local
 
+# PostgreSQL superuser for the installer-managed database. User name from
+# the guide's growth example (history 2026-11-20, install guide p37);
+# password from the shared secret set (private history 2026-11-20).
 postgresql_admin_username={{ aap_installer_postgresql_admin_username }}
 postgresql_admin_password={{ vaulted_aap_installer.postgresql_admin_password }}
 
+# Redis mode, standalone as in the guide's growth example (history
+# 2026-11-20; install guide p38, p117: default cluster).
 redis_mode={{ aap_installer_redis_mode }}
 
-# Container images come from the bundle, not from a registry.
+# Container images come from the bundle unpacked in the golden image, not
+# from a registry: offline bundle install, no registry credentials
+# (history 2026-11-20, 2026-12-03; install guide p35, p102).
 bundle_install=true
 bundle_dir={{ aap_installer_dir }}/bundle
 
-# Service certificates signed by the shared AutoDeploy CA.
+# Service certificates signed by the shared AutoDeploy CA, so the
+# hypervisor's nginx verifies the VM and chained hubs trust each other
+# (history 2026-11-20 "Shared AutoDeploy CA"; install guide p67, p102).
 ca_tls_cert={{ aap_installer_ca_cert }}
 ca_tls_key={{ aap_installer_ca_key }}
 
+# Gateway admin password: the installer sets the final password, no
+# rotation later (wf2-analysis 03-aap-install.md; private history
+# 2026-11-20 shared secret set); later stages log in with it.
 gateway_admin_password={{ vaulted_aap_installer.gateway_admin_password }}
+# Gateway database on this host (all-in-one); password from the shared
+# secret set (install guide p111; private history 2026-11-20).
 gateway_pg_host={{ vm_fqdn }}
 gateway_pg_password={{ vaulted_aap_installer.gateway_pg_password }}
+# RUNTIME_FEATURE_FLAGS enables the feature flags UI page (install guide
+# p69). Golden image; why it was enabled: reason not documented.
 gateway_extra_settings={{ aap_installer_gateway_extra_settings | to_json }}
 
+# Controller admin and database (all-in-one), as in the guide's growth
+# example; passwords from the shared secret set (install guide p38;
+# private history 2026-11-20).
 controller_admin_password={{ vaulted_aap_installer.controller_admin_password }}
 controller_pg_host={{ vm_fqdn }}
 controller_pg_password={{ vaulted_aap_installer.controller_pg_password }}
+# Golden image; the value matches the guide's growth example (install
+# guide p38), which does not describe it; why it was set: reason not
+# documented.
 controller_percent_memory_capacity={{ aap_installer_controller_percent_memory_capacity }}
 # Job container podman options; the installer writes them into the
-# controller's settings file, where the API cannot change them.
+# controller's settings file, where the API cannot change them. Pasta with
+# its own address: slirp4netns stalls large downloads (history 2026-11-23).
 controller_extra_settings=[{"setting": "DEFAULT_CONTAINER_RUN_OPTIONS", "value": {{ aap_installer_container_run_options | to_json }}}]
 
+# Hub admin and database (all-in-one), as in the guide's growth example;
+# passwords from the shared secret set (install guide p38, p86; private
+# history 2026-11-20).
 hub_admin_password={{ vaulted_aap_installer.hub_admin_password }}
 hub_pg_host={{ vm_fqdn }}
 hub_pg_password={{ vaulted_aap_installer.hub_pg_password }}
+# No seeding: the hub gets content from its sync sources (base config);
+# seeding would need 32 GB RAM and 45+ min (history 2026-11-20;
+# wf2-analysis 03-aap-install.md; install guide p26).
 hub_seed_collections={{ aap_installer_hub_seed_collections }}
 
+# EDA admin and database (all-in-one), as in the guide's growth example;
+# passwords from the shared secret set (install guide p38, p96; private
+# history 2026-11-20).
 eda_admin_password={{ vaulted_aap_installer.eda_admin_password }}
 eda_pg_host={{ vm_fqdn }}
 eda_pg_password={{ vaulted_aap_installer.eda_pg_password }}
 
+# Metrics service database and its read access to the controller database,
+# required for the automationmetrics group (install guide p38, p316);
+# passwords from the shared secret set (private history 2026-11-20).
 automationmetrics_pg_host={{ vm_fqdn }}
 automationmetrics_pg_password={{ vaulted_aap_installer.automationmetrics_pg_password }}
 automationmetrics_controller_read_pg_host={{ vm_fqdn }}
 automationmetrics_controller_read_pg_password={{ vaulted_aap_installer.automationmetrics_controller_read_pg_password }}
 
+# MCP write operations (default false; extend guide p16-17). Golden image;
+# it was the AIOps demo's single write path, letting the AI client launch
+# job templates (AIOps archive docs/01-aap-mcp.md).
 mcp_allow_write_operations={{ aap_installer_mcp_allow_write_operations | lower }}
+# DEFAULT_PAGE_SIZE 25 caps list responses (extend guide p17). Golden
+# image; it keeps tool responses small for the model context (AIOps
+# archive docs/01-aap-mcp.md).
 mcp_extra_settings={{ aap_installer_mcp_extra_settings | to_json }}
 
+# Lightspeed admin and database (required, extend guide p42, p44); golden
+# image, passwords from the shared secret set (private history 2026-11-20).
 lightspeed_admin_password={{ vaulted_aap_installer.lightspeed_admin_password }}
 lightspeed_pg_host={{ vm_fqdn }}
 lightspeed_pg_password={{ vaulted_aap_installer.lightspeed_pg_password }}
+# Chatbot LLM (extend guide p41, p50-52). Golden image: Gemini through its
+# OpenAI-compatible API (provider openai), a static API key instead of
+# Vertex AI's hourly OAuth tokens (intelligent-assistant-setup.md).
 lightspeed_chatbot_default_provider={{ aap_installer_lightspeed_chatbot_default_provider }}
 lightspeed_chatbot_model_url={{ aap_installer_lightspeed_chatbot_model_url }}
 lightspeed_chatbot_model_id={{ aap_installer_lightspeed_chatbot_model_id }}
 lightspeed_chatbot_model_api_key={{ vaulted_aap_installer.lightspeed_chatbot_model_api_key }}
+# Chatbot MCP servers (default false; extend guide p52). Golden image; they
+# let the chatbot query and act on AAP (intelligent-assistant-setup.md).
 lightspeed_mcp_controller_enabled={{ aap_installer_lightspeed_mcp_controller_enabled | lower }}
 lightspeed_mcp_lightspeed_enabled={{ aap_installer_lightspeed_mcp_lightspeed_enabled | lower }}
