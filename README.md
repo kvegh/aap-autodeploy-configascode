@@ -384,10 +384,11 @@ root). The sections follow the user's rule of 23 November 2026:
   declares `infra_playbook`, otherwise it does nothing. Playbooks are code
   and live in the use case's public repository; the -secrets repository
   holds only secrets and configuration (user decision 2026-11-23). The node
-  first applies the use case's hub collection remotes and repositories from
-  its `aap-content/` tree and syncs them (as the content node does, which
-  repeats it idempotently), so the target AAP's hub has them on a first
-  deploy; then it clones the public repository (`infra_repository` at
+  first applies the hub part of its `aap-content/` tree with one `dispatch`
+  call and the role's default hub list (`hub_configuration_dispatcher_roles`:
+  remotes, repositories and their syncs; the content node repeats it
+  idempotently), so the target AAP's hub has them on a first deploy; then it
+  clones the public repository (`infra_repository` at
   `infra_ref`, no token) and, if it has `collections/requirements.yml`,
   installs the collections this job does not already have from that hub
   only: the catalog's `usecase_hub_distributions` (rh-certified, validated,
@@ -406,18 +407,34 @@ root). The sections follow the user's rule of 23 November 2026:
   local users, role definitions, authenticators and maps, OAuth applications, hub collection
   remotes and EE registries (sync sources and tokens), credential types that
   several use cases share.
-- content = what AAP uses with external systems, from `aap-content/`: first
-  hub collection remotes and repositories and EE repositories, synced
-  explicitly (no 50 s limit); then credential types of this use case only,
-  credentials, EEs, labels, inventories, hosts, groups, projects; then the
-  projects the job templates use are updated and inventory sources (e.g. an
-  inventory sourced from the use case's private repository), job templates
-  (with surveys), workflows, team role assignments, schedules and the EDA objects
-  follow (credentials,
-  projects, event streams, decision environments, rulebook activations).
+- content = what AAP uses with external systems, from `aap-content/`: hub
+  collection remotes, repositories and EE repositories and their syncs;
+  credential types of this use case only, credentials, EEs, labels, projects,
+  inventories, inventory sources (e.g. an inventory sourced from the use
+  case's private repository, updated once), hosts, groups, job templates
+  (with surveys), workflows, schedules and the EDA objects (credentials,
+  projects, event streams, decision environments, rulebook activations);
+  team role assignments last.
 
 Both AAP nodes read their section with `filetree_read` and apply it with
-`dispatch`, logged in to the target with the target's MCP token. Deploy
+one `dispatch` call and the role's default object list (CoP order, user
+decision 2026-12-04), logged in to the target with the target's MCP token.
+`dispatch` applies only the object types whose variables the tree defines.
+One exception in the content node: the default list runs
+`gateway_role_team_assignments` with the gateway objects, before the
+projects, inventories, credentials and job templates the assignments refer
+to, so the playbook excludes it from the dispatch call
+(`aap_configuration_dispatcher_exclude_roles`) and applies the role right
+after it. The sync waits of the CoP roles (hub collection and EE repository
+syncs, project syncs) are the extra variables `aap_configuration_async_retries:
+300` and `aap_configuration_async_delay: 5` (1500 s) of the deployer job
+templates in the private repository, not playbook variables. What a sync
+role does depends on the tree: a hub collection repository syncs unless it
+sets `sync: false`; an EE repository syncs only with `sync: true` and the
+variable `hub_ee_repository_sync` defined (the dispatcher's switch for that
+role); an existing project re-syncs on a rerun only with `update_project:
+true` (and waits with `wait: true`, the module default), so the job
+templates find its current playbooks. Deploy
 means ready to demonstrate: rulebook activations are created as their tree
 says (enabled), no job template or workflow of a use case is launched.
 Deployed to v31 (23 November 2026): AIOps self-healing, RHEL sniper patching,
