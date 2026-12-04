@@ -1,5 +1,46 @@
 # Design decisions history
 
+## Hypervisor split DNS and AAP VMs by internal name implemented (0.11.0) — 2026-12-04 17:22 CET
+
+User-approved change (2026-12-04 CET, bead bead-wd-0gnz.57), implementing the
+decision "Hypervisor split DNS with NetworkManager + dnsmasq" below.
+Implementation commit: `d1b71f0` (private CaC `8656f3f`).
+- Split DNS in the libvirt network stage (`hypervisor/05-libvirt-networks.yml`),
+  following the RHEL 9 procedure "Using dnsmasq in NetworkManager to send DNS
+  requests for a specific domain to a selected DNS server": `dns=dnsmasq` in
+  `[main]`, NetworkManager reload, `server=/<net_internal.domain>/<net_internal.address>`
+  in `/etc/NetworkManager/dnsmasq.d/`. Agent choices: the setting is a conf.d
+  drop-in (`dns-dnsmasq.conf`) instead of an edit of `NetworkManager.conf`
+  (user brief named conf.d; equivalent per NetworkManager.conf(5)); the
+  procedure was not readable online at implementation time (docs.redhat.com
+  answered 403 to automated fetches), steps taken from its search excerpts;
+  `dnsmasq` added to the CaC base packages (already installed as a libvirt
+  dependency). Stated gap: no system role sets NetworkManager's `[main]`
+  options (the network role manages connection profiles), so
+  `ansible.builtin.copy`.
+- Unique internal names: the main AAP's reservation is named after its
+  `vm_name` (`aap27-v34`, CaC template on `aap_main_deployment_version`), same
+  MAC and address; stage 31 finds it by `vm_name`. Every other AAP VM gets the
+  short `vm_name` as host name (virt-customize), sends it with its DHCP
+  request and is registered by libvirt's dnsmasq. The public FQDN stays
+  `aap27.vXY.<zone>`. The stage applies the CaC reservations to the running
+  network (`virt_net` `command: modify`, matched by MAC), so the rename needs
+  no network restart.
+- By name instead of address: `tasks/aap-vm-host-add.yml` sets
+  `ansible_host: <vm_name>.<domain>`; the lease read and
+  `vm_address_retries` are removed (agent choice: stage 31's
+  `wait_for_connection` already waits until the name resolves and SSH
+  answers). nginx resolves a static `proxy_pass` host name with the system
+  resolver when it loads its configuration, so the vhost upstream is the name.
+  `/etc/hosts` on the VM needs an address: agent choice, the VM's own
+  `default_ipv4` from a network-only fact gathering.
+Open (agent finding, not decided): a DHCP-only AAP VM whose lease expired
+(off for more than 1 hour) has no name in dnsmasq; then `nginx -t` fails for
+the whole configuration, so nginx neither reloads nor starts until the VM is
+back. Also open: nginx at boot needs libvirt's network up for the main AAP's
+name. Inventory 10 still holds the reservation name `aap` until the CaC is
+applied (or the inventory becomes Git-sourced).
+
 ## Hypervisor split DNS with NetworkManager + dnsmasq (decided, not implemented) — 2026-12-04 16:51 CET
 
 User decision (2026-12-04 16:51 CET): the hypervisor resolves the internal libvirt names
