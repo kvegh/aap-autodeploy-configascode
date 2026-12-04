@@ -8,7 +8,8 @@
 # Everything an instance owns is found by the version in its name; there is no
 # separate registry. This version cleans five things:
 #   1. the AAP VM's snapshots and the VM on the hypervisor (stopped and
-#      undefined; removing it also deletes its disk from the pool)
+#      undefined; removing it also deletes its disk from the pool), then its
+#      DHCP reservation (named vm_name) on its network, which frees the address
 #   2. the AAP vhost and the Let's Encrypt certificate of the AAP name on the
 #      hypervisor
 #   3. every A record in the zone with the version as a whole label, for
@@ -44,6 +45,7 @@
 #   vm_name            AAP VM name, a template on autodeploy_deployment_version
 #   vm_fqdn            AAP name, the name of its certificate and vhost
 #   vm_snapshot_names  dict of the AAP VM's snapshot names
+#   vm_network         libvirt network holding the AAP VM's reservation
 # From the vault: vaulted_cac_vault_password (to write the vault) and
 # vaulted_aap_instance_tokens (per AAP VM name).
 
@@ -127,6 +129,23 @@
       loop: "{{ hostvars['localhost'].retire_labels }}"
       vars:
         autodeploy_deployment_version: "{{ item }}"
+
+    - name: Read the AAP VMs' network
+      community.libvirt.virt_net:
+        name: "{{ vm_network }}"
+        command: get_xml
+      register: retire_network_definition
+
+    # community.libvirt.virt_net modify only adds or changes a host entry;
+    # virsh net-update deletes it, live and persistent, matched by name.
+    - name: Remove the AAP VM's DHCP reservation
+      ansible.builtin.command:
+        argv: [virsh, net-update, "{{ vm_network }}", delete, ip-dhcp-host, "<host name='{{ vm_name }}'/>", --live, --config]
+      loop: "{{ hostvars['localhost'].retire_labels }}"
+      vars:
+        autodeploy_deployment_version: "{{ item }}"
+      when: ("name='" ~ vm_name ~ "'") in retire_network_definition.get_xml
+      changed_when: true
 
     - name: Remove the AAP vhost
       ansible.builtin.file:

@@ -86,17 +86,16 @@ job. Connection values that used to be written by jobs are derived instead:
   address; it never connects to the host.
 - AAP VMs (`aap27-vXY`): they are not inventory hosts. Every stage that
   reaches a VM (31, 40, 52) first runs `tasks/aap-vm-host-add.yml` on the
-  hypervisor, which derives the address (the main AAP,
-  `aap_main_deployment_version`: the address of the internal network's DHCP
-  reservation `aap` from the CaC; every other AAP VM: its DHCP lease, read
-  from libvirt) and adds the VM with `add_host` under `vm_name` with the CaC
-  connection values `vm_connection` (FQDN, SSH jump through the hypervisor's
-  managed port). `/etc/hosts` on the VM and the nginx upstream of its vhost
-  use that address. The address, not an internal DNS name: the SSH jump and
-  nginx resolve names on the hypervisor, whose resolver does not ask the
-  internal network's dnsmasq, and nothing registers `vm_name` in dnsmasq (it
-  knows the reservation name `aap` and the host name a DHCP client sends,
-  derived from the VM's FQDN `aap27.vXY.<zone>`).
+  hypervisor, which reads the address of the VM's DHCP reservation (named
+  `vm_name`, created by stage 31) from the running `vm_network` and adds the
+  VM with `add_host` under `vm_name` with the CaC connection values
+  `vm_connection` (FQDN, SSH jump through the hypervisor's managed port).
+  `/etc/hosts` on the VM and the nginx upstream of its vhost use that
+  address. The address, not an internal DNS name: the SSH jump and nginx
+  resolve names on the hypervisor, whose resolver does not ask the internal
+  network's dnsmasq (split DNS was tried in 0.11.0 and withdrawn in 0.14.0,
+  user decision 2026-12-04: a guest AAP whose DHCP name expired would make
+  nginx fail its configuration test for all sites).
   The stages 60 and 70 and the use case deployer reach the AAP through its
   public URL and need no host.
 
@@ -115,13 +114,13 @@ Refactored, reviewed and committed:
 | Host setup (8 stages) | about 368 | 32 + 5 handlers |
 | Reboot and verify | about 78 | 14 |
 | Image download | 68 | 9 |
-| AAP VM create | about 147 | 6 + VM host task file (2) |
+| AAP VM create | about 147 | 12 + VM host task file (3) |
 | AAP DNS and certificate | about 50 | 2 (DNS reuses the host DNS stage) |
 | AAP VM OS config | part of AAP install | 7 + VM host and snapshot task files + 1 handler, plus the RHEL update stage |
 | AAP install | 49 | 11 + VM host, snapshot and download task files + 2 handlers |
 | AAP platform config | part of AAP base config | 10 + download task file |
 | AAP base content config | about 300 (74 + about 230 in task files) | 10 + download task file |
-| Instance retire | 69 | 11 + 1 handler |
+| Instance retire | 69 | 13 + 1 handler |
 
 The reinstall stage ends by proving the server presents the host keys the
 provider reports for the last installation. The deployment version stage reads
@@ -172,9 +171,7 @@ The RHEL update stage updates all packages and reboots if anything changed.
 The hypervisor setup (`20-hypervisor-setup.yml`) runs eight stages from `playbooks/hypervisor/`:
 base (EPEL, names, timezone, admin tools, hardware monitors), virtualization,
 SELinux (permissive), VM storage (the pool directories and the plain image
-directory `/opt/images`, `root:libvirt` 2775), libvirt networks (it also removes the split DNS
-files of 0.11.0 to 0.13.0 from hosts that ran those versions and reloads
-NetworkManager), firewall
+directory `/opt/images`, `root:libvirt` 2775), libvirt networks, firewall
 (the public zone is an allowlist: only the web services and the managed SSH
 port stay open, every other service or port is closed, user decision
 2026-11-30; the libvirt zone's
@@ -212,7 +209,10 @@ whole label (`host.v24`, `aap.v24`, never `host.v240`), then removes the
 versions from the live list with the same SHA-guarded write as the deployment
 version stage. Before DNS it deletes each version's AAP VM snapshots, stops,
 undefines and deletes the AAP VM and disk on the hypervisor (names from the
-CaC templates), removes the AAP vhost and deletes the
+CaC templates), deletes its DHCP reservation (`virsh net-update ... delete
+ip-dhcp-host`, matched by the name `vm_name`, live and persistent: the
+`community.libvirt.virt_net` `modify` command only adds or changes host
+entries), removes the AAP vhost and deletes the
 certificate of the AAP name with `certbot delete`. The AAP inventory holds no
 host per instance, so there is nothing to remove there. VMs and DNS go before the list, so a failed delete leaves the version live and
 a rerun finds its names again. After a reinstall the previous version stays
@@ -247,37 +247,42 @@ host name, the automation account with exactly its declared keys and its sudo
 rule, an empty machine-id, `subscription-manager clean` and a SELinux
 relabel. No cloud-init. `community.libvirt.virt_install` then imports it as
 `vm_name` (`aap27-vXY`) with the CaC sizes, the RHEL 9 OS type (virtio),
-autostart and one NIC on `vm_network`. The hypervisor's main AAP, the
-deployment version equal to the CaC variable `aap_main_deployment_version`,
-gets the MAC of the reservation `aap` in `net_internal.reservations` and so
-its reserved address. Every other AAP VM gets a MAC generated by libvirt and
-an address from the internal network's DHCP; `community.libvirt.virt`
-(`get_ifaddresses`, source `lease`) waits for its lease (`vm_address_retries`
-times 10 s) and reads its IPv4 address. Once the VM is defined, a rerun
-touches neither the disk nor the VM. The VM is not recorded in the AAP
+autostart and one NIC on `vm_network`. Every AAP VM gets a fixed address
+(user decision 2026-12-04): before the VM exists, the stage adds a DHCP
+reservation to the running network with `community.libvirt.virt_net`
+(`command: modify`, live and persistent, matched by MAC), named `vm_name`,
+with a MAC generated from `vm_name` and the hypervisor
+(`community.general.random_mac` with a seed, so a rerun gets the same) and
+the lowest address of the CaC range `net_internal.aap_address_range` that no
+reservation of the network holds; the VM is created with that MAC. The first
+AAP on a hypervisor gets the first address of the range. The range lies
+outside the DHCP pool, so no lease holds one of its addresses, and no AAP
+depends on a lease. For a defined VM the stage only names its reservation,
+found by the VM's MAC, `vm_name`; a reservation made before 0.15.0 (the main
+AAP's `aap`) is adopted with its address. A defined VM without a reservation
+(a DHCP-only AAP VM of an older version) stops the run: retire and recreate
+it. Once the VM is defined, a rerun touches neither the disk nor the VM. The VM is not recorded in the AAP
 inventory: `tasks/aap-vm-host-add.yml` adds it to the run with `add_host` as
 `vm_name`, with that address as `ansible_host` plus the host variables of the
 CaC dict `vm_connection` (`ansible_fqdn`, and `ansible_ssh_common_args` with
 a ProxyCommand through the hypervisor's managed port); the stage waits for
 the connection and proves login and sudo with `ping`. The machine credential
 covers both hops. The filesystem is grown in the installation stage. The
-instance retire job removes the VM and its disk.
+instance retire job removes the VM, its disk and its reservation.
 
 Several AAPs on one hypervisor: every name an instance owns carries its
 deployment version (VM `aap27-vXY`, disk, AAP name
 `aap27.vXY.<zone>` and its DNS record, certificate, vhost, snapshots are per
-VM, vault tokens per VM name). The main AAP (`aap_main_deployment_version`)
-has the fixed address of the reservation `aap`; every other AAP's address
-comes from DHCP, so a second deployment version runs next to the first. Every
-stage that reaches the VM derives its address again (section "Inventory: Git
-values only"): the VM plays connect to it, the VM OS configuration stage
-writes it into `/etc/hosts` and the installation stage proxies the vhost to
-it (`hostvars[vm_name].ansible_host` of the in-memory host). The nginx login
-rate limit zone is shared by all vhosts. Known limitation (accepted, user
-2026-11-23): DHCP leases expire, so an AAP VM that is off longer than its
-lease could come back with another address if a VM took it meanwhile;
-rerunning the installation stage rewrites the vhost with the current lease.
-The main AAP is not affected.
+VM, vault tokens per VM name, reservation `vm_name`). Every AAP has its own
+reserved address from `net_internal.aap_address_range` (ten addresses in the
+CaC, so up to ten AAPs per hypervisor), so a second deployment version runs
+next to the first. Every stage that reaches the VM reads its address again
+(section "Inventory: Git values only"): the VM plays connect to it, the VM OS
+configuration stage writes it into `/etc/hosts` and the installation stage
+proxies the vhost to it (`hostvars[vm_name].ansible_host` of the in-memory
+host). The nginx login rate limit zone is shared by all vhosts. An AAP VM
+keeps its address however long it is off; the limitation of DHCP-addressed
+AAPs (accepted 2026-11-23) is gone.
 
 The AAP name `vm_fqdn` is published by the host DNS stage itself:
 `11-dns-record-publish.yml` runs unchanged under its own job template, whose

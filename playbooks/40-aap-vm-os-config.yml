@@ -23,9 +23,8 @@
 # Required variables, from the workflow or the CaC inventory:
 #   autodeploy_deployment_version   deployment version, for example v29
 #   vm_name, vm_fqdn                VM / in-memory host name and its DNS name
-#   aap_main_deployment_version, net_internal, vm_connection,
-#   vm_address_retries              VM address and connection, see
-#                                   tasks/aap-vm-host-add.yml
+#   vm_network, vm_connection       VM address (its reservation) and connection,
+#                                   see tasks/aap-vm-host-add.yml
 #   vm_snapshot_names               dict: before_install, after_install
 #   vm_shutdown_timeout             seconds the guest may take to power off
 #   vm_root_disk, vm_root_partition root disk and partition number

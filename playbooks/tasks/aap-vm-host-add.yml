@@ -5,52 +5,40 @@
 # before any play or task targets the VM.
 #
 # Nothing about the VM is stored in the AAP inventory, which holds only Git
-# values: every run derives the address again. The main AAP of the
-# hypervisor (aap_main_deployment_version) has the address of the internal
-# network's DHCP reservation 'aap', from the CaC. Every other AAP VM gets its
-# address from that network's DHCP; libvirt's lease of the VM is read here.
-# The address, not a DNS name: the VM's name is in no DNS the hypervisor
-# asks, and the SSH jump and nginx resolve on the hypervisor. (Split DNS on
-# the hypervisor was tried in 0.11.0 and withdrawn in 0.14.0: a guest AAP
-# whose DHCP name expired would make nginx fail for all sites.)
+# values: every run reads the address again. Every AAP VM has a DHCP
+# reservation on the internal network named vm_name, created by the VM create
+# stage; its address is the VM's address. The address, not a DNS name: the
+# VM's name is in no DNS the hypervisor asks, and the SSH jump and nginx
+# resolve on the hypervisor. (Split DNS on the hypervisor was tried in 0.11.0
+# and withdrawn in 0.14.0: a guest AAP whose DHCP name expired would make
+# nginx fail for all sites.)
 #
-# Runs on the hypervisor (autodeploy_target) with become; the lease read
-# needs the system libvirt.
+# Runs on the hypervisor (autodeploy_target) with become; reading the network
+# needs the system libvirt. Fails when the VM has no reservation (rerun the VM
+# create stage, which adds it).
 #
 # Required variables, from the CaC inventory unless noted:
 #   autodeploy_deployment_version   from the workflow or at launch
-#   aap_main_deployment_version     deployment version of the main AAP
-#   net_internal                    its reservations list holds 'aap'
-#   vm_name                         VM and in-memory host name
+#   vm_name                         VM, in-memory host and reservation name
+#   vm_network                      libvirt network of the AAP VMs
 #   vm_connection                   ansible_fqdn, ansible_ssh_common_args
-#   vm_address_retries              attempts, 10 seconds apart, to wait for
-#                                   the lease
 
-- name: Add the AAP VM to this run
-  vars:
-    vm_address_main: "{{ autodeploy_deployment_version == aap_main_deployment_version }}"
-    # The reserved address, or the IPv4 address (type 0) of the lease; the VM
-    # has one NIC.
-    vm_address: >-
-      {{ (net_internal.reservations | selectattr('name', 'equalto', 'aap') | first).ip if vm_address_main else
-         (vm_leases | dict2items | map(attribute='value') | selectattr('addrs', 'defined')
-          | map(attribute='addrs') | flatten | selectattr('type', 'equalto', 0)
-          | map(attribute='addr') | first | default('')) }}
-  block:
-    - name: Wait for the AAP VM's DHCP lease
-      community.libvirt.virt:
-        name: "{{ vm_name }}"
-        command: get_ifaddresses
-        flags: [lease]
-      register: vm_leases
-      until: vm_address | length > 0
-      retries: "{{ vm_address_retries }}"
-      delay: 10
-      when: not vm_address_main
+- name: Read the AAP VMs' network
+  community.libvirt.virt_net:
+    name: "{{ vm_network }}"
+    command: get_xml
+  register: vm_network_definition
 
-    - name: Add the AAP VM with its address and the CaC connection values
-      ansible.builtin.add_host:
-        name: "{{ vm_name }}"
-        ansible_host: "{{ vm_address }}"
-        ansible_fqdn: "{{ vm_connection.ansible_fqdn }}"
-        ansible_ssh_common_args: "{{ vm_connection.ansible_ssh_common_args }}"
+- name: Read the AAP VM's DHCP reservation
+  community.general.xml:
+    xmlstring: "{{ vm_network_definition.get_xml }}"
+    xpath: "/network/ip/dhcp/host[@name='{{ vm_name }}']"
+    content: attribute
+  register: vm_reservation
+
+- name: Add the AAP VM with its reserved address and the CaC connection values
+  ansible.builtin.add_host:
+    name: "{{ vm_name }}"
+    ansible_host: "{{ vm_reservation.matches[0].host.ip }}"
+    ansible_fqdn: "{{ vm_connection.ansible_fqdn }}"
+    ansible_ssh_common_args: "{{ vm_connection.ansible_ssh_common_args }}"
