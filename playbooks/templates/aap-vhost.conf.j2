@@ -1,8 +1,8 @@
 # Managed by aap-autodeploy-configascode
 #
 # Public entry of the AAP {{ vm_fqdn }}: TLS with its Let's Encrypt
-# certificate, proxied to the AAP VM at the address this run derived (the
-# reservation 'aap' for the main AAP, otherwise the VM's DHCP lease), whose
+# certificate, proxied to the AAP VM by its internal DNS name, which nginx
+# resolves when it loads this file (through the hypervisor's split DNS), whose
 # certificate must be signed by the shared AutoDeploy CA. Logins are rate
 # limited per client address.
 server {

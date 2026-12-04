@@ -7,7 +7,22 @@
 #
 # community.libvirt.virt_net never redefines an existing network. On a fresh
 # host that does not matter. Changing a network later means removing and
-# defining it again with the VMs stopped.
+# defining it again with the VMs stopped. Only the internal network's DHCP
+# reservations are also applied to the running network (virt_net modify, a
+# libvirt network update matched by MAC), so a renamed reservation takes
+# effect without a restart; the VM keeps its MAC and address.
+#
+# Split DNS: the hypervisor resolves the internal network's domain through
+# libvirt's dnsmasq on the network address, every other name through the
+# provider's resolvers as before. RHEL 9 procedure "Using dnsmasq in
+# NetworkManager to send DNS requests for a specific domain to a selected DNS
+# server" (Configuring and managing networking): dns=dnsmasq in [main], reload
+# NetworkManager, extra dnsmasq configuration in /etc/NetworkManager/dnsmasq.d/.
+# NetworkManager then runs its own dnsmasq on 127.0.0.1, which is the only
+# nameserver in /etc/resolv.conf. The setting is a drop-in in conf.d instead of
+# an edit of NetworkManager.conf. The dnsmasq package is a base package. No
+# system role sets NetworkManager's [main] options (the network role manages
+# connection profiles only), so ansible.builtin.copy writes both files.
 #
 # Required variables, from the CaC inventory:
 #   host_libvirt_networks   list of {name, autostart, active, template}, where
@@ -20,6 +35,13 @@
   hosts: autodeploy_target
   become: true
   gather_facts: false
+  handlers:
+    # A reload rereads the configuration and restarts NetworkManager's dnsmasq
+    # with the files in dnsmasq.d.
+    - name: Reload NetworkManager
+      ansible.builtin.systemd_service:
+        name: NetworkManager
+        state: reloaded
   tasks:
     - name: Stop networks that must stay inactive
       community.libvirt.virt_net:
@@ -53,3 +75,36 @@
       loop: "{{ host_libvirt_networks | selectattr('active') | list }}"
       loop_control:
         label: "{{ item.name }}"
+
+    - name: Apply the internal network's DHCP reservations to the running network
+      community.libvirt.virt_net:
+        name: internal
+        command: modify
+        xml: >-
+          <host mac='{{ item.mac }}'{% if item.name %} name='{{ item.name }}'{% endif %} ip='{{ item.ip }}'/>
+      loop: "{{ net_internal.reservations }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Let NetworkManager run dnsmasq as the local resolver
+      ansible.builtin.copy:
+        dest: /etc/NetworkManager/conf.d/dns-dnsmasq.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by aap-autodeploy-configascode
+          [main]
+          dns=dnsmasq
+      notify: Reload NetworkManager
+
+    - name: Send the internal domain's queries to libvirt's dnsmasq
+      ansible.builtin.copy:
+        dest: /etc/NetworkManager/dnsmasq.d/internal-domain.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by aap-autodeploy-configascode
+          server=/{{ net_internal.domain }}/{{ net_internal.address }}
+      notify: Reload NetworkManager

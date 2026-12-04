@@ -10,7 +10,7 @@
 # snapshot before the install, CA trust, root filesystem, packages.
 #
 # The VM's plays target its in-memory host aap<AAP version>-<deployment
-# version>, which the first hypervisor play adds with the address derived as
+# version>, which the first hypervisor play adds with its internal DNS name as
 # in the VM create stage (tasks/aap-vm-host-add.yml); the AAP inventory holds
 # no host for it. The hypervisor's plays target autodeploy_target. The installer
 # secrets come from the private repository's vault file, downloaded at run
@@ -30,8 +30,7 @@
 #                                   private repository, ref and use case whose
 #                                   env_variables.yml holds the vault values
 #   vm_name, vm_fqdn                VM / in-memory host name and AAP name
-#   aap_main_deployment_version, net_internal, vm_connection,
-#   vm_address_retries              VM address and connection, see
+#   net_internal, vm_connection     VM name and connection, see
 #                                   tasks/aap-vm-host-add.yml
 #   vm_snapshot_names               dict: before_install, after_install
 #   vm_shutdown_timeout             seconds the guest may take to power off
