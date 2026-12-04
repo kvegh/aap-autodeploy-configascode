@@ -1,5 +1,9 @@
 # Design decisions history
 
+## Use case deployer applies inventory sources — 2026-12-04 17:39 CET
+
+Follows the user decision of 2026-12-04 (inventory values from Git-sourced inventories). The deployer's content step passes an explicit list of object types to `infra.aap_configuration.dispatch`; `controller_inventory_sources` was missing, so a use case's Git-sourced inventory (first: AIOps) would have stayed empty. Added at the start of the third step (after the projects are synced, before the job templates). Commit `25288d5` (v0.12.0). Checked: YAML parse; full syntax check needs ansible.controller, which is only installed at job runtime.
+
 ## Hypervisor split DNS and AAP VMs by internal name implemented (0.11.0) — 2026-12-04 17:22 CET
 
 User-approved change (2026-12-04 CET, bead bead-wd-0gnz.57), implementing the
