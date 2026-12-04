@@ -7,22 +7,14 @@
 #
 # community.libvirt.virt_net never redefines an existing network. On a fresh
 # host that does not matter. Changing a network later means removing and
-# defining it again with the VMs stopped. Only the internal network's DHCP
-# reservations are also applied to the running network (virt_net modify, a
-# libvirt network update matched by MAC), so a renamed reservation takes
-# effect without a restart; the VM keeps its MAC and address.
+# defining it again with the VMs stopped.
 #
-# Split DNS: the hypervisor resolves the internal network's domain through
-# libvirt's dnsmasq on the network address, every other name through the
-# provider's resolvers as before. RHEL 9 procedure "Using dnsmasq in
-# NetworkManager to send DNS requests for a specific domain to a selected DNS
-# server" (Configuring and managing networking): dns=dnsmasq in [main], reload
-# NetworkManager, extra dnsmasq configuration in /etc/NetworkManager/dnsmasq.d/.
-# NetworkManager then runs its own dnsmasq on 127.0.0.1, which is the only
-# nameserver in /etc/resolv.conf. The setting is a drop-in in conf.d instead of
-# an edit of NetworkManager.conf. The dnsmasq package is a base package. No
-# system role sets NetworkManager's [main] options (the network role manages
-# connection profiles only), so ansible.builtin.copy writes both files.
+# Clean-up of the withdrawn split DNS (0.11.0 to 0.13.0, reversed in 0.14.0):
+# those versions made NetworkManager run dnsmasq as the hypervisor's resolver
+# for the internal domain. AAP VMs are reached by address again, so both files
+# are removed and NetworkManager is reloaded when one was present (it then
+# writes /etc/resolv.conf with the provider's resolvers again). Only for hosts
+# that ran those versions; can be dropped once none is left.
 #
 # Required variables, from the CaC inventory:
 #   host_libvirt_networks   list of {name, autostart, active, template}, where
@@ -36,8 +28,6 @@
   become: true
   gather_facts: false
   handlers:
-    # A reload rereads the configuration and restarts NetworkManager's dnsmasq
-    # with the files in dnsmasq.d.
     - name: Reload NetworkManager
       ansible.builtin.systemd_service:
         name: NetworkManager
@@ -76,35 +66,11 @@
       loop_control:
         label: "{{ item.name }}"
 
-    - name: Apply the internal network's DHCP reservations to the running network
-      community.libvirt.virt_net:
-        name: internal
-        command: modify
-        xml: >-
-          <host mac='{{ item.mac }}'{% if item.name %} name='{{ item.name }}'{% endif %} ip='{{ item.ip }}'/>
-      loop: "{{ net_internal.reservations }}"
-      loop_control:
-        label: "{{ item.name }}"
-
-    - name: Let NetworkManager run dnsmasq as the local resolver
-      ansible.builtin.copy:
-        dest: /etc/NetworkManager/conf.d/dns-dnsmasq.conf
-        owner: root
-        group: root
-        mode: "0644"
-        content: |
-          # Managed by aap-autodeploy-configascode
-          [main]
-          dns=dnsmasq
-      notify: Reload NetworkManager
-
-    - name: Send the internal domain's queries to libvirt's dnsmasq
-      ansible.builtin.copy:
-        dest: /etc/NetworkManager/dnsmasq.d/internal-domain.conf
-        owner: root
-        group: root
-        mode: "0644"
-        content: |
-          # Managed by aap-autodeploy-configascode
-          server=/{{ net_internal.domain }}/{{ net_internal.address }}
+    - name: Remove the withdrawn split DNS configuration
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/NetworkManager/conf.d/dns-dnsmasq.conf
+        - /etc/NetworkManager/dnsmasq.d/internal-domain.conf
       notify: Reload NetworkManager

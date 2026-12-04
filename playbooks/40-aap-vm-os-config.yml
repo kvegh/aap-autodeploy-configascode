@@ -8,8 +8,8 @@
 # resolve the VM's name locally, install the packages the installer needs.
 #
 # The first play adds the VM to this run's in-memory inventory as vm_name,
-# aap<AAP version>-<deployment version>, reached by its internal DNS name as in
-# the VM create stage (tasks/aap-vm-host-add.yml); the AAP inventory holds no host
+# aap<AAP version>-<deployment version>, with the address derived as in the
+# VM create stage (tasks/aap-vm-host-add.yml); the AAP inventory holds no host
 # for it. The VM's plays target that host (a play's hosts cannot read
 # inventory variables, so the pattern stays here); the snapshot runs on the
 # hypervisor in autodeploy_target.
@@ -23,7 +23,8 @@
 # Required variables, from the workflow or the CaC inventory:
 #   autodeploy_deployment_version   deployment version, for example v29
 #   vm_name, vm_fqdn                VM / in-memory host name and its DNS name
-#   net_internal, vm_connection     VM name and connection, see
+#   aap_main_deployment_version, net_internal, vm_connection,
+#   vm_address_retries              VM address and connection, see
 #                                   tasks/aap-vm-host-add.yml
 #   vm_snapshot_names               dict: before_install, after_install
 #   vm_shutdown_timeout             seconds the guest may take to power off
@@ -106,16 +107,11 @@
         resizefs: true
 
     # Public DNS points the VM's name at the hypervisor; on the VM it must
-    # resolve to the VM itself, at its address on the internal network (its
-    # only NIC, so the default route's).
-    - name: Read the VM's address
-      ansible.builtin.setup:
-        gather_subset: ['!all', network]
-
+    # resolve to the VM itself, at the address the first play derived.
     - name: Resolve the VM's name to the VM
       ansible.builtin.lineinfile:
         path: /etc/hosts
-        line: "{{ ansible_facts.default_ipv4.address }} {{ vm_fqdn }} {{ vm_name }}"
+        line: "{{ ansible_host }} {{ vm_fqdn }} {{ vm_name }}"
 
     - name: Install the installer's packages
       ansible.builtin.dnf:
