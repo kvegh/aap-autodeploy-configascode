@@ -410,8 +410,9 @@ root). The sections follow the user's rule of 23 November 2026:
   hub collection remotes and repositories and EE repositories, synced
   explicitly (no 50 s limit); then credential types of this use case only,
   credentials, EEs, labels, inventories, hosts, groups, projects; then the
-  projects the job templates use are updated and job templates (with
-  surveys), workflows, team role assignments, schedules and the EDA objects
+  projects the job templates use are updated and inventory sources (e.g. an
+  inventory sourced from the use case's private repository), job templates
+  (with surveys), workflows, team role assignments, schedules and the EDA objects
   follow (credentials,
   projects, event streams, decision environments, rulebook activations).
 
