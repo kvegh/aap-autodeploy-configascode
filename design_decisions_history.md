@@ -41,6 +41,16 @@ back. Also open: nginx at boot needs libvirt's network up for the main AAP's
 name. Inventory 10 still holds the reservation name `aap` until the CaC is
 applied (or the inventory becomes Git-sourced).
 
+Live on hactar-ng (2026-12-04 CET): project 193 synced to `06c3d1c`
+(update 5598); job 5599 (JT 200, extra variable `net_internal` = the CaC value
+with the rendered name `aap27-v34`, because Inventory 10 is not reapplied in
+this run) changed the reservation, both NetworkManager files and reloaded
+NetworkManager; job 5602 rerun: changed=0. Ad hoc 5601: `/etc/resolv.conf`
+has only `nameserver 127.0.0.1`, NetworkManager's dnsmasq listens on
+127.0.0.1:53, `getent hosts aap27-v34.demo.internal` -> 192.168.42.125, the
+old `aap.demo.internal` no longer resolves, `www.redhat.com` resolves, v34's
+lease stays 192.168.42.125 (now hostname `aap27-v34`), `nginx -t` ok.
+
 ## Hypervisor split DNS with NetworkManager + dnsmasq (decided, not implemented) — 2026-12-04 16:51 CET
 
 User decision (2026-12-04 16:51 CET): the hypervisor resolves the internal libvirt names
