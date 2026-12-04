@@ -10,6 +10,10 @@
 # (vaulted_aap_instance_tokens[usecase_target_aap].mcp), also for its hub.
 # The use case tree must not define the login variables.
 #
+# One dispatch call with the role's default object list (CoP order); it
+# applies only the object types whose variables the tree defines. Sync waits
+# come from the job template (aap_configuration_async_retries/_delay).
+#
 # Credentials: the GitHub read credential of the private repository and its
 # vault credential (it also decrypts the use case vaults).
 #
@@ -37,20 +41,6 @@
     aap_validate_certs: true
     aap_configuration_secure_logging: true
     aap_configuration_async_dir: /tmp/.ansible_async  # empty default broke async_status ("could not find job") on ansible-core 2.20
-    # Organizations and teams before the users and maps that refer to them.
-    aap_configuration_dispatcher_roles:
-      - {role: controller_settings, var: controller_settings, tags: settings}
-      - {role: gateway_settings, var: gateway_settings, tags: settings}
-      - {role: gateway_organizations, var: aap_organizations, tags: organizations}
-      - {role: gateway_teams, var: aap_teams, tags: teams}
-      - {role: gateway_role_definitions, var: gateway_role_definitions, tags: role_definitions}
-      - {role: gateway_users, var: aap_user_accounts, tags: users}
-      - {role: gateway_authenticators, var: gateway_authenticators, tags: authenticators}
-      - {role: gateway_authenticator_maps, var: gateway_authenticator_maps, tags: authenticator_maps}
-      - {role: gateway_applications, var: aap_applications, tags: applications}
-      - {role: hub_collection_remote, var: hub_collection_remotes, tags: collection_remotes}
-      - {role: hub_ee_registry, var: hub_ee_registries, tags: ee_registries}
-      - {role: controller_credential_types, var: controller_credential_types, tags: credential_types}
   tasks:
     - name: Download the use case repository
       ansible.builtin.import_tasks: tasks/usecase-repository-download.yml

@@ -24,9 +24,12 @@
 # of the catalog, in that order, with the target's hub token (a job gets no
 # galaxy server configuration from AAP; without one ansible-galaxy would use
 # galaxy.ansible.com). So that the hub has them on a first deploy, this node
-# first applies the use case's hub collection remotes and repositories from
-# its aap-content/ tree and syncs them, as the content node does (which
-# repeats it: idempotent, and a content-only rerun still syncs). The token
+# first applies the hub part of the use case's aap-content/ tree: one
+# dispatch call with the role's default hub list (remotes, repositories and
+# their syncs; the controller objects follow in the content node, which
+# repeats the hub part: idempotent, and a content-only rerun still syncs).
+# The sync waits come from the job template's extra variables
+# aap_configuration_async_retries and aap_configuration_async_delay. The token
 # goes through a 0600 galaxy configuration file in the scratch directory, so
 # the install itself needs no no_log.
 #
@@ -62,11 +65,6 @@
     aap_validate_certs: true
     aap_configuration_secure_logging: true
     aap_configuration_async_dir: /tmp/.ansible_async  # empty default broke async_status ("could not find job") on ansible-core 2.20
-  module_defaults:
-    group/ansible.hub.hub:
-      aap_hostname: "{{ aap_hostname }}"
-      aap_token: "{{ aap_token }}"
-      validate_certs: "{{ aap_validate_certs }}"
   tasks:
     - name: Download the use case repository
       ansible.builtin.import_tasks: tasks/usecase-repository-download.yml
@@ -93,22 +91,11 @@
           ansible.builtin.include_role:
             name: infra.aap_configuration_extended.filetree_read
 
-        - name: Apply the use case's hub collection remotes and repositories
+        - name: Apply the hub part of the use case's content tree
           ansible.builtin.include_role:
             name: infra.aap_configuration.dispatch
           vars:
-            aap_configuration_dispatcher_roles:
-              - {role: hub_collection_remote, var: hub_collection_remotes, tags: collection_remotes}
-              - {role: hub_collection_repository, var: hub_collection_repositories, tags: collection_repositories}
-
-        - name: Sync the use case's collection repositories from their remotes
-          ansible.hub.collection_repository_sync:
-            name: "{{ item.name }}"
-            wait: true
-            timeout: "{{ item.timeout | default(omit) }}"
-          loop: "{{ hub_collection_repositories | default([]) | selectattr('remote', 'defined') }}"
-          loop_control:
-            label: "{{ item.name }}"
+            aap_configuration_dispatcher_roles: "{{ hub_configuration_dispatcher_roles }}"
 
         - name: Clone the public repository at its ref
           ansible.builtin.git:
