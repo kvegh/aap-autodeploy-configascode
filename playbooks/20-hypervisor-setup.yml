@@ -5,7 +5,8 @@
 # its own in playbooks/hypervisor/ and can be run alone on a finished hypervisor.
 #
 # Inventory: the host in group autodeploy_target, reached as the automation
-# account on the port recorded in the AAP inventory. Variables are listed in each stage's
+# account on the managed port (the CaC host's ansible_port, derived from
+# host_ssh_port). Variables are listed in each stage's
 # header; all configuration comes from the CaC inventory, secrets from
 # credentials.
 

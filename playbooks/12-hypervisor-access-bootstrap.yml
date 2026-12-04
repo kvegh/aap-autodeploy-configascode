@@ -21,10 +21,12 @@
 # port happens still on Rocky Linux, so the conversion, update and setup
 # stages already run on it. The conversion is in place and keeps the setting.
 # sshd first listens on the public address on port 22 and on the managed port;
-# the run switches to the managed port, proves login plus sudo and records the
-# port in the AAP inventory for later jobs. Only after that does sshd drop the
-# public port 22 and the firewall close it on the public zone. If the proof
-# fails, port 22 still works and the host can be fixed without a reinstall.
+# the run switches to the managed port and proves login plus sudo. Only after
+# that does sshd drop the public port 22 and the firewall close it on the
+# public zone. If the proof fails, port 22 still works and the host can be
+# fixed without a reinstall. Later jobs find the managed port in the CaC: the
+# host's ansible_port is derived from host_ssh_port. Nothing is written into
+# the AAP inventory.
 #
 # sshd also listens on the internal libvirt bridge address on port 22, where
 # the VMs reach the hypervisor. The bridge only appears when the host setup
@@ -40,9 +42,9 @@
 # changing addresses; key-only login and fail2ban protect it). Its default
 # public zone keeps the ssh service open until the proof.
 #
-# Required inventory: the host in group autodeploy_target. The reinstall stage
-# removes ansible_port from the AAP inventory host, so a fresh host is reached
-# on port 22.
+# Required inventory: the host in group autodeploy_target. Its CaC
+# ansible_port is the managed port; this play starts on host_bootstrap_port
+# instead (port 22 of the fresh installation) and switches itself.
 #
 # The machine credential's SSH key must be one of the keys the reinstall stage
 # installed for root (robot_ssh_keys) and one of the keys listed for the
@@ -68,25 +70,25 @@
 #   host_sshd_config_file  sshd drop-in file the sshd role writes as a whole
 #   host_sshd_hardening    sshd settings, for example PermitRootLogin; Port,
 #                          ListenAddress and AllowUsers are added here
-#   aap_inventory_name     AAP inventory that holds this host under its inventory name
-#   host_bootstrap_user    login of the fresh installation, root. Set it to
-#                          the automation account to rerun this stage once
-#                          root login is off;
-#                          a rerun connects on the recorded port.
+#   host_bootstrap_user    login of the fresh installation, root
+#   host_bootstrap_port    SSH port of the fresh installation, 22
+#                          To rerun this stage once root login is off and
+#                          port 22 is closed, set both to the automation
+#                          account and the managed port.
 #
-# Credentials: the machine credential, and the standard Red Hat Ansible
-# Automation Platform credential, which hands the controller URL and login to
-# ansible.controller as environment variables.
+# Credentials: the machine credential.
 
 - name: Create the accounts, turn off root login and move SSH to the managed port
   hosts: autodeploy_target
   become: true
   # The machine credential logs in as the automation account, which does not
-  # exist yet on a fresh installation. Play variables override the credential's
-  # user, so this play alone starts as root; the tasks below switch it to the
-  # automation account.
+  # exist yet on a fresh installation, and the CaC host's ansible_port is the
+  # managed port, not open yet. Play variables override both, so this play
+  # alone starts as root on port 22; the tasks below switch it to the
+  # automation account and the managed port.
   vars:
     ansible_user: "{{ host_bootstrap_user }}"
+    ansible_port: "{{ host_bootstrap_port | int }}"
     host_sshd_bootstrap_settings: >-
       {{ host_sshd_hardening | combine({'Port': host_ssh_port | int,
       'AllowUsers': host_ssh_allow_users | join(' ')}) }}
@@ -208,22 +210,6 @@
 
     - name: Prove login and sudo on the managed port
       ansible.builtin.ping:
-
-    # Later jobs read the port from the inventory instead of probing for it.
-    # The current host variables are read and merged, so nothing else is lost.
-    # The reinstall stage removes the port again.
-    - name: Record the managed port in the AAP inventory
-      ansible.controller.host:
-        name: "{{ inventory_hostname }}"
-        inventory: "{{ aap_inventory_name }}"
-        variables: "{{ aap_host_variables | combine({'ansible_port': host_ssh_port | int}) }}"
-      vars:
-        aap_host_variables: >-
-          {{ (lookup('ansible.controller.controller_api', 'hosts', expect_one=true,
-          query_params={'name': inventory_hostname, 'inventory__name': aap_inventory_name}).variables
-          | from_yaml) | default({}, true) }}
-      delegate_to: localhost
-      become: false
 
     - name: Listen on the public managed port and the bridge only
       ansible.builtin.include_role:

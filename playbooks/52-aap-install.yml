@@ -9,8 +9,10 @@
 # configuration (40-aap-vm-os-config.yml) ran before: registration, update,
 # snapshot before the install, CA trust, root filesystem, packages.
 #
-# The VM's plays target its AAP inventory host aap<AAP version>-<deployment
-# version>; the hypervisor's plays target autodeploy_target. The installer
+# The VM's plays target its in-memory host aap<AAP version>-<deployment
+# version>, which the first hypervisor play adds with the address derived as
+# in the VM create stage (tasks/aap-vm-host-add.yml); the AAP inventory holds
+# no host for it. The hypervisor's plays target autodeploy_target. The installer
 # secrets come from the private repository's vault file, downloaded at run
 # time and decrypted with the vault credential. The download stays in the
 # execution environment's scratch directory, which goes away with the job.
@@ -27,7 +29,10 @@
 #   cac_repository, cac_repository_ref, cac_usecase
 #                                   private repository, ref and use case whose
 #                                   env_variables.yml holds the vault values
-#   vm_name, vm_fqdn                VM / inventory host name and AAP name
+#   vm_name, vm_fqdn                VM / in-memory host name and AAP name
+#   aap_main_deployment_version, net_internal, vm_connection,
+#   vm_address_retries              VM address and connection, see
+#                                   tasks/aap-vm-host-add.yml
 #   vm_snapshot_names               dict: before_install, after_install
 #   vm_shutdown_timeout             seconds the guest may take to power off
 #   aap_install_user                owner of the setup bundle, runs the installer
@@ -61,6 +66,14 @@
   tasks:
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+- name: Add the VM to this run
+  hosts: autodeploy_target
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Add the AAP VM to this run
+      ansible.builtin.import_tasks: tasks/aap-vm-host-add.yml
 
 - name: Install AAP
   hosts: "aap*-{{ autodeploy_deployment_version }}"

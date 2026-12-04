@@ -11,8 +11,8 @@
 # Rerunnable: nginx is left running, and certbot is skipped once the
 # certificate exists.
 #
-# Runs as the automation account on the port the host access bootstrap
-# recorded in the AAP inventory.
+# Runs as the automation account on the managed port (the CaC host's
+# ansible_port, derived from host_ssh_port).
 #
 # Required variables, from the CaC inventory:
 #   vm_fqdn          AAP name, for example aap27.v29.example.com

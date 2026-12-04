@@ -7,7 +7,8 @@
 #
 # Required variables:
 #   vm_snapshot          snapshot name, one of vm_snapshot_names
-#   vm_name              VM name, also its AAP inventory host
+#   vm_name              VM name, also its in-memory host
+#                        (tasks/aap-vm-host-add.yml, added before)
 #   vm_shutdown_timeout  seconds the guest may take to power off
 
 # community.libvirt has no snapshot module. libvirt keeps each snapshot's

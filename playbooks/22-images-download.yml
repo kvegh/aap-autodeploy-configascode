@@ -11,8 +11,8 @@
 # qemu, and libvirt's dynamic ownership takes over the disks of a VM when it
 # starts.
 #
-# Runs as the automation account on the port the host access bootstrap
-# recorded in the AAP inventory.
+# Runs as the automation account on the managed port (the CaC host's
+# ansible_port, derived from host_ssh_port).
 #
 # Required variables, from the CaC inventory unless noted:
 #   images_download            list of {remote, dest, sha256}, e.g.

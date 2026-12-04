@@ -6,33 +6,30 @@
 # template, started by hand with the versions in the survey.
 #
 # Everything an instance owns is found by the version in its name; there is no
-# separate registry. This version cleans six things:
+# separate registry. This version cleans five things:
 #   1. the AAP VM's snapshots and the VM on the hypervisor (stopped and
 #      undefined; removing it also deletes its disk from the pool)
 #   2. the AAP vhost and the Let's Encrypt certificate of the AAP name on the
 #      hypervisor
-#   3. every host in the AAP inventory with the version as a whole part of
-#      its name, for example aap27-v24
-#   4. every A record in the zone with the version as a whole label, for
+#   3. every A record in the zone with the version as a whole label, for
 #      example host.v24 and aap.v24, but never host.v240
-#   5. the AAP VM's Gateway tokens in the private repository's vault; the
+#   4. the AAP VM's Gateway tokens in the private repository's vault; the
 #      tokens themselves go with the destroyed AAP, so they are not revoked
-#   6. the version in the live list of the deployment counter
+#   5. the version in the live list of the deployment counter
+# The AAP inventory holds only Git values and no host per instance; the VM
+# stages add the VM in memory at run time, so there is nothing to remove there.
 # The live list is written last, so a failure leaves the version live and a
 # rerun finds everything again.
 #
 # Extension rule: every later stage that creates something per instance (VMs,
-# vhosts, certificates, AAP inventory entries, generated secrets, monitoring)
-# adds its own cleanup step here when it is built. Removing the Red Hat
-# registration is a planned follow-up; it needs a Red Hat API token.
+# vhosts, certificates, generated secrets, monitoring) adds its own cleanup
+# step here when it is built. Removing the Red Hat registration is a planned
+# follow-up; it needs a Red Hat API token.
 #
 # Required variables, supplied by the job template, its survey, the CaC
 # inventory, the Git write credential, the DNS credential and the machine
-# credential of the hypervisor, the vault credential of the private
-# repository, and the standard Red Hat Ansible Automation
-# Platform credential, which hands the controller URL and token to the
-# ansible.controller lookup as environment variables and to the play as
-# aap_hostname and aap_token:
+# credential of the hypervisor and the vault credential of the private
+# repository:
 #   retire_versions        survey text, versions separated by commas or spaces
 #   counter_repository     private repository as owner/name
 #   counter_file_path      counter file in that repository, from the CaC inventory
@@ -47,7 +44,6 @@
 #   vm_name            AAP VM name, a template on autodeploy_deployment_version
 #   vm_fqdn            AAP name, the name of its certificate and vhost
 #   vm_snapshot_names  dict of the AAP VM's snapshot names
-#   aap_inventory_name     AAP inventory the VM's host is recorded in
 # From the vault: vaulted_cac_vault_password (to write the vault) and
 # vaulted_aap_instance_tokens (per AAP VM name).
 
@@ -151,7 +147,7 @@
       vars:
         autodeploy_deployment_version: "{{ item }}"
 
-- name: Remove the inventory hosts, DNS names, vault tokens and live list entries of the retired versions
+- name: Remove the DNS names, vault tokens and live list entries of the retired versions
   hosts: localhost
   connection: local
   gather_facts: false
@@ -166,31 +162,6 @@
       {{ vaulted_aap_instance_tokens | default({}) | dict2items | map(attribute='key')
       | select('search', '(?i)(^|[.-])(' ~ retire_labels | join('|') ~ ')([.-]|$)') | list }}
   tasks:
-    # Before DNS and the live list, so a failure leaves the version live.
-    # AAP refuses to delete a host while a job runs on its inventory, and this
-    # job does. Removing it from the inventory's host list deletes it without
-    # that check (documented API of the inventory's hosts list).
-    - name: Remove the AAP VMs' hosts from the AAP inventory
-      ansible.builtin.uri:
-        url: "{{ aap_hostname }}/api/controller/v2/inventories/{{ item.inventory }}/hosts/"
-        method: POST
-        headers:
-          Authorization: "Bearer {{ aap_token }}"
-        body_format: json
-        body:
-          id: "{{ item.id }}"
-          disassociate: true
-        status_code: 204
-        timeout: 30
-      loop: >-
-        {{ query('ansible.controller.controller_api', 'hosts',
-                 query_params={'inventory__name': aap_inventory_name,
-                               'name__iregex': '(^|[.-])(' ~ retire_labels | join('|') ~ ')([.-]|$)'}) }}
-      loop_control:
-        label: "{{ item.name }}"
-      changed_when: true
-      no_log: true
-
     # A partial list would let names survive while the version leaves the live
     # list, and no rerun would find them again.
     - name: Read all A records of the zone

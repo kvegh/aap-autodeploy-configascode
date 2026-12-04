@@ -1,0 +1,54 @@
+---
+# Add the AAP VM of a deployment version to this run's in-memory inventory,
+# reached through the hypervisor. Imported by the hypervisor plays of
+# 31-aap-vm-create.yml, 40-aap-vm-os-config.yml and 52-aap-install.yml,
+# before any play or task targets the VM.
+#
+# Nothing about the VM is stored in the AAP inventory, which holds only Git
+# values: every run derives the address again. The main AAP of the
+# hypervisor (aap_main_deployment_version) has the address of the internal
+# network's DHCP reservation 'aap', from the CaC. Every other AAP VM gets its
+# address from that network's DHCP; libvirt's lease of the VM is read here.
+# The address, not a DNS name: the VM's name is in no DNS the hypervisor
+# asks, and the SSH jump and nginx resolve on the hypervisor.
+#
+# Runs on the hypervisor (autodeploy_target) with become; the lease read
+# needs the system libvirt.
+#
+# Required variables, from the CaC inventory unless noted:
+#   autodeploy_deployment_version   from the workflow or at launch
+#   aap_main_deployment_version     deployment version of the main AAP
+#   net_internal                    its reservations list holds 'aap'
+#   vm_name                         VM and in-memory host name
+#   vm_connection                   ansible_fqdn, ansible_ssh_common_args
+#   vm_address_retries              attempts, 10 seconds apart, to wait for
+#                                   the lease
+
+- name: Add the AAP VM to this run
+  vars:
+    vm_address_main: "{{ autodeploy_deployment_version == aap_main_deployment_version }}"
+    # The reserved address, or the IPv4 address (type 0) of the lease; the VM
+    # has one NIC.
+    vm_address: >-
+      {{ (net_internal.reservations | selectattr('name', 'equalto', 'aap') | first).ip if vm_address_main else
+         (vm_leases | dict2items | map(attribute='value') | selectattr('addrs', 'defined')
+          | map(attribute='addrs') | flatten | selectattr('type', 'equalto', 0)
+          | map(attribute='addr') | first | default('')) }}
+  block:
+    - name: Wait for the AAP VM's DHCP lease
+      community.libvirt.virt:
+        name: "{{ vm_name }}"
+        command: get_ifaddresses
+        flags: [lease]
+      register: vm_leases
+      until: vm_address | length > 0
+      retries: "{{ vm_address_retries }}"
+      delay: 10
+      when: not vm_address_main
+
+    - name: Add the AAP VM with its address and the CaC connection values
+      ansible.builtin.add_host:
+        name: "{{ vm_name }}"
+        ansible_host: "{{ vm_address }}"
+        ansible_fqdn: "{{ vm_connection.ansible_fqdn }}"
+        ansible_ssh_common_args: "{{ vm_connection.ansible_ssh_common_args }}"
