@@ -32,7 +32,8 @@ Workflow "AutoDeploy-NGNG AAP deploy", once per AAP instance (survey
 `deployment_version`, empty draws the next number):
 
 3. AAP VM deploy: `30-deployment-version-assign`, `31-aap-vm-create` (golden
-   image copy, virt-customize, fixed MAC, inventory host, login via jump).
+   image copy, virt-customize, fixed MAC, login via jump; the VM is added in
+   memory, not as an inventory host).
 4. AAP VM OS config: `40-aap-vm-os-config` (registration, update, snapshot
    before the install, shared CA, root filesystem, packages).
 5. AAP software deployment: `11-dns-record-publish` with the AAP name (job
@@ -54,7 +55,7 @@ Workflow "AutoDeploy-NGNG AAP deploy", once per AAP instance (survey
 Parts 3–4 use generic `vm_` variables; the AAP values sit in the CaC.
 
 Started by hand: `instance-retire.yml` (removes the named versions' VM,
-snapshots, vhost, certificate, inventory host, DNS records, vault tokens and
+snapshots, vhost, certificate, DNS records, vault tokens and
 live list entry) and `aap-cac-apply.yml` (applies one use case's CaC tree to
 the deploying AAP).
 

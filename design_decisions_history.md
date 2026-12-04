@@ -1,5 +1,64 @@
 # Design decisions history
 
+## Inventory 10 holds only Git values: connection values derived, not written — 2026-12-04 12:05 CET
+
+User decision (2026-12-04 11:55 CET, bead bead-wd-0gnz.50; design approved
+by the user): AutoDeploy jobs no longer write into the AAP inventory
+AutoDeploy-NGNG (production Inventory 10). Why: prerequisite for the
+Git-sourced inventory with "update on launch" (entry "How CaC values reach
+AAP" below); AAP replaces such an inventory from Git before every job, so
+job-written state would be lost, and a full CaC apply already reset it
+(`ansible.controller.host` replaces the whole variables field). Replaces the
+job-written state of the stages 10, 12 and 31.
+Writers removed (file:line before the change, v0.9.1):
+- `10-provider-reinstall.yml:79-88` removed `ansible_port` from the
+  hypervisor's host (`ansible.controller.host`).
+- `12-hypervisor-access-bootstrap.yml:215-226` recorded `ansible_port` on it.
+- `31-aap-vm-create.yml:149-155` created/updated host `vm_name` with
+  `ansible_host` and `vm_connection`.
+- `instance-retire.yml:173-192` deleted the retired versions' hosts.
+Readers adapted: the VM plays of `40-aap-vm-os-config.yml` and
+`52-aap-install.yml` (`hosts: aap*-<version>`), `tasks/vm-cold-snapshot.yml:48`
+(`delegate_to: vm_name`), `40-aap-vm-os-config.yml:101` (`ansible_host` into
+`/etc/hosts`), `templates/aap-vhost.conf.j2:30,34`
+(`hostvars[vm_name].ansible_host` as nginx upstream); every hypervisor stage
+read the written `ansible_port`. Not affected: 30 (counter in Git), 60, 70
+and the use case deployer (AAP API by public URL, `localhost` only).
+Change (`8076d5c`, v0.10.0; private `50a2002`, v0.8.0):
+- Port: the CaC host hactar-ng sets `ansible_port: {{ host_ssh_port }}`.
+  12 sets `ansible_port` from the new CaC value `host_bootstrap_port` (22)
+  next to `ansible_user` in its play vars and switches itself as before.
+  10 runs on localhost only and needed nothing.
+- AAP VMs: new `tasks/aap-vm-host-add.yml`, imported by 31, 40 and 52 on the
+  hypervisor before anything targets the VM: address = reservation `aap`
+  for the main AAP, else the VM's libvirt DHCP lease (the same sources 31
+  used), then `add_host` with `vm_connection`. `/etc/hosts` and the nginx
+  upstream use that address.
+- The retire job no longer touches the inventory; 10, 12, 31 and the retire
+  job no longer get the AAP API credential; `aap_inventory_name` and
+  `aap_inventory_host_name` left the CaC.
+Agent choices (labelled; review welcome):
+- Address instead of the approved internal DNS name `<vm_name>.<domain>`.
+  Why (code analysis, not verified live): the SSH jump (`ProxyCommand ssh -W`
+  in `vm_connection`) and nginx resolve on the hypervisor; no stage points
+  the hypervisor's resolver at libvirt's dnsmasq (`net-internal.xml.j2:14`
+  only sets the domain, localOnly); and nothing registers `vm_name` in
+  dnsmasq: the reservation is named `aap` (CaC), a DHCP-only VM sends the
+  host name of its FQDN `aap27.vXY.<zone>` (31 `--hostname`), so at most
+  `aap27`, the same for every version. The address comes from the
+  sources 31 already used, so no new technology.
+- One shared task file instead of three copies (layout rule of
+  `playbooks/tasks/`).
+- `host_bootstrap_port` as a CaC value instead of a literal 22 (config rule).
+Checked: syntax check of all changed playbooks in
+`aap-autodeploy-ee-v1:1.0.0` (ansible-core 2.20.10; `community.hrobot`
+installed to a scratch path for 10, missing from the EE and the local
+collections); ansible-lint 26.11.1 on the changed files: 0 failures,
+production profile; render test in the EE: hactar-ng port 2222 in a normal
+play, 22 in the bootstrap play, 2222 after its switch; main AAP added as
+`aap27-v34` at 192.168.42.125 and matched by `aap*-v34`; lease expression on a
+sample lease. Not run: no live job, no AAP or host change.
+
 ## How CaC values reach AAP: Git-sourced inventories, manual apply for objects — 2026-12-04 11:47 CET
 
 User decisions (2026-12-04 11:47 CET, recorded in all affected repositories; not yet implemented):

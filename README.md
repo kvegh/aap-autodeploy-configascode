@@ -64,10 +64,41 @@ Workflow "AutoDeploy-NGNG Hypervisor deploy" runs parts 1–2 (10 → 22,
 behind the erase confirmation survey), once per hypervisor. Workflow
 "AutoDeploy-NGNG AAP deploy" runs parts 3–7 (30 → 70, survey
 `deployment_version`), once per AAP instance. Data passes between parts only
-through the version artifact `autodeploy_deployment_version`, the AAP
-inventory AutoDeploy-NGNG and the private vault (part 6 stores the new AAP's
-tokens, part 7 reads them). Parts 3–4 use generic `vm_` variables; the AAP
-values sit in the CaC.
+through the version artifact `autodeploy_deployment_version`, the CaC
+values of the AAP inventory AutoDeploy-NGNG and the private vault (part 6
+stores the new AAP's tokens, part 7 reads them). Parts 3–4 use generic `vm_`
+variables; the AAP values sit in the CaC.
+
+### Inventory: Git values only
+
+The AAP inventory AutoDeploy-NGNG holds only values from the private
+repository's CaC. No job writes into it: no host variables, no hosts (user
+decision 2026-12-04). This is the prerequisite for making it a Git-sourced
+inventory with "update on launch", which AAP replaces from Git before every
+job. Connection values that used to be written by jobs are derived instead:
+
+- Hypervisor SSH port: the CaC host `hactar-ng` sets `ansible_port` to
+  `{{ host_ssh_port }}`, the managed port. The only stage that runs while SSH
+  is still on port 22, the host access bootstrap (12), starts on
+  `host_bootstrap_port` (22) as `host_bootstrap_user` (root) through its own
+  play variables and switches to the automation account and the managed port
+  itself. The provider reinstall (10) runs on localhost and checks port 22 by
+  address; it never connects to the host.
+- AAP VMs (`aap27-vXY`): they are not inventory hosts. Every stage that
+  reaches a VM (31, 40, 52) first runs `tasks/aap-vm-host-add.yml` on the
+  hypervisor, which derives the address (the main AAP,
+  `aap_main_deployment_version`: the address of the internal network's DHCP
+  reservation `aap` from the CaC; every other AAP VM: its DHCP lease, read
+  from libvirt) and adds the VM with `add_host` under `vm_name` with the CaC
+  connection values `vm_connection` (FQDN, SSH jump through the hypervisor's
+  managed port). `/etc/hosts` on the VM and the nginx upstream of its vhost
+  use that address. The address, not an internal DNS name: the SSH jump and
+  nginx resolve names on the hypervisor, whose resolver does not ask the
+  internal network's dnsmasq, and nothing registers `vm_name` in dnsmasq (it
+  knows the reservation name `aap` and the host name a DHCP client sends,
+  derived from the VM's FQDN `aap27.vXY.<zone>`).
+  The stages 60 and 70 and the use case deployer reach the AAP through its
+  public URL and need no host.
 
 ### Status
 
@@ -75,27 +106,25 @@ Refactored, reviewed and committed:
 
 | Stage | Tasks before | Tasks after |
 |---|---|---|
-| Provider reinstall | 24 | 14 |
+| Provider reinstall | 24 | 13 |
 | Deployment version | 34 | 5 |
 | Host DNS | about 45 | 3 |
-| Host access bootstrap | part of host setup | 20 |
+| Host access bootstrap | part of host setup | 19 |
 | Conversion to RHEL | about 120 | 14 |
 | RHEL update | about 20 | 2 |
 | Host setup (8 stages) | about 368 | 32 + 5 handlers |
 | Reboot and verify | about 78 | 14 |
 | Image download | 68 | 9 |
-| AAP VM create | about 147 | 8 |
+| AAP VM create | about 147 | 6 + VM host task file (2) |
 | AAP DNS and certificate | about 50 | 2 (DNS reuses the host DNS stage) |
-| AAP VM OS config | part of AAP install | 7 + snapshot task file + 1 handler, plus the RHEL update stage |
-| AAP install | 49 | 11 + snapshot and download task files + 2 handlers |
+| AAP VM OS config | part of AAP install | 7 + VM host and snapshot task files + 1 handler, plus the RHEL update stage |
+| AAP install | 49 | 11 + VM host, snapshot and download task files + 2 handlers |
 | AAP platform config | part of AAP base config | 10 + download task file |
 | AAP base content config | about 300 (74 + about 230 in task files) | 10 + download task file |
-| Instance retire | 69 | 12 + 1 handler |
+| Instance retire | 69 | 11 + 1 handler |
 
-The reinstall stage removes `ansible_port` from the target's AAP inventory
-host before the erase, so later jobs reach the rebuilt host on port 22, and
-ends by proving the server presents the host keys the provider reports for the
-last installation. The deployment version stage reads
+The reinstall stage ends by proving the server presents the host keys the
+provider reports for the last installation. The deployment version stage reads
 the plaintext counter in the private repository, publishes it as
 `autodeploy_deployment_version` and writes the next number back, with the
 assigned version added to the list of live instances, through the GitHub
@@ -106,7 +135,8 @@ as it is and the counter is not changed. The host DNS stage creates or corrects 
 address. It never deletes names: older versions may still be live instances;
 the instance retire job removes them.
 
-The host access bootstrap runs as root on port 22, minutes after the
+The host access bootstrap runs as root on port 22 (`host_bootstrap_user`
+and `host_bootstrap_port`, set in its own play), minutes after the
 reinstall, because the host is exposed to the internet from the start. It
 creates the automation account `host_automation_user` (the AAP machine
 credential user, `ansible` in the CaC) with its keys and sudo rule, and the
@@ -123,9 +153,9 @@ opens the managed port to everyone; with `net.ipv4.ip_nonlocal_bind` set,
 sshd listens on the public address on port 22 and the managed port and on the
 internal libvirt bridge address on port 22 (the bridge appears with the host
 setup's libvirt network; nonlocal bind also covers boot), the run proves login
-and sudo on the managed port, records it as `ansible_port` on the AAP
-inventory host, then drops the public port 22 and closes it on the public
-zone. The bridge sits in firewalld's libvirt zone, which allows ssh (the
+and sudo on the managed port, then drops the public port 22 and closes it on
+the public zone. Later stages find the managed port in the CaC host's
+`ansible_port`, derived from `host_ssh_port`. The bridge sits in firewalld's libvirt zone, which allows ssh (the
 hypervisor setup's firewall stage later opens that zone fully). Every
 later stage runs as the automation account on the managed port; the conversion is in place
 and keeps it.
@@ -163,7 +193,7 @@ running and enabled, the certificate renewal timer, libvirt networks and
 storage pools in their configured state with autostart, sysctl and KSM values,
 then from outside: port 22 is closed on the public address and a real root
 login on the managed port is refused. The web ports are not checked, since
-nginx runs only after the AAP deployment. It runs as the automation account on the inventory port with no
+nginx runs only after the AAP deployment. It runs as the automation account on the managed port with no
 fallback to port 22 or root. The old workflow ran a separate verify before
 the reboot as well; it is dropped, since the host access bootstrap proves
 login and sudo itself and only the run after the reboot shows something new.
@@ -181,17 +211,17 @@ versions from the live list with the same SHA-guarded write as the deployment
 version stage. Before DNS it deletes each version's AAP VM snapshots, stops,
 undefines and deletes the AAP VM and disk on the hypervisor (names from the
 CaC templates), removes the AAP vhost and deletes the
-certificate of the AAP name with `certbot delete`, then removes the VM's host
-from the AAP inventory. VMs, hosts and DNS go before the list, so a failed delete leaves the version live and
+certificate of the AAP name with `certbot delete`. The AAP inventory holds no
+host per instance, so there is nothing to remove there. VMs and DNS go before the list, so a failed delete leaves the version live and
 a rerun finds its names again. After a reinstall the previous version stays
 live and in DNS until it is retired by hand; this is intended. Extension rule:
 every later stage that creates something per instance (VMs, vhosts,
-certificates, AAP inventory entries, generated secrets, monitoring) adds its
+certificates, generated secrets, monitoring) adds its
 own cleanup step to this job when it is built. Removing the Red Hat
 registration is a planned follow-up that needs a Red Hat API token.
 
 The image download stage (`22-images-download.yml`) runs as the automation
-account on the inventory port. If at least one image of the CaC list is
+account on the managed port. If at least one image of the CaC list is
 missing, it first requires the configured free space (`images_min_free_gib`)
 on `/opt`, read with `df`; with every image present the check is skipped, so a
 rerun after a complete download does not fail on the space the images use.
@@ -222,29 +252,30 @@ its reserved address. Every other AAP VM gets a MAC generated by libvirt and
 an address from the internal network's DHCP; `community.libvirt.virt`
 (`get_ifaddresses`, source `lease`) waits for its lease (`vm_address_retries`
 times 10 s) and reads its IPv4 address. Once the VM is defined, a rerun
-touches neither the disk nor the VM. The stage records the VM as host `vm_name` in the AAP inventory
-with that address as `ansible_host` plus the host variables of the CaC dict
-`vm_connection` (`ansible_fqdn`, and `ansible_ssh_common_args` with a
-ProxyCommand through the hypervisor's managed port), adds it to the run with
-`add_host` from the same values, waits for the connection and proves login
-and sudo with `ping`. The machine credential covers both hops. The filesystem
-is grown in the installation stage. The instance retire job removes the VM,
-its disk and its inventory host.
+touches neither the disk nor the VM. The VM is not recorded in the AAP
+inventory: `tasks/aap-vm-host-add.yml` adds it to the run with `add_host` as
+`vm_name`, with that address as `ansible_host` plus the host variables of the
+CaC dict `vm_connection` (`ansible_fqdn`, and `ansible_ssh_common_args` with
+a ProxyCommand through the hypervisor's managed port); the stage waits for
+the connection and proves login and sudo with `ping`. The machine credential
+covers both hops. The filesystem is grown in the installation stage. The
+instance retire job removes the VM and its disk.
 
 Several AAPs on one hypervisor: every name an instance owns carries its
-deployment version (VM `aap27-vXY`, disk, inventory host, AAP name
+deployment version (VM `aap27-vXY`, disk, AAP name
 `aap27.vXY.<zone>` and its DNS record, certificate, vhost, snapshots are per
 VM, vault tokens per VM name). The main AAP (`aap_main_deployment_version`)
 has the fixed address of the reservation `aap`; every other AAP's address
-comes from DHCP, so a second deployment version runs next to the first. The AAP VM's inventory host,
-written once by this stage, is where later stages find its address: the VM
-plays connect to it, the VM OS configuration stage writes its `ansible_host`
-into `/etc/hosts` and the installation stage proxies the vhost to
-`hostvars[vm_name].ansible_host`. The nginx login rate limit zone is shared
-by all vhosts. Known limitation (accepted, user 2026-11-23): DHCP leases expire, so an AAP
-VM that is off longer than its lease could come back with another address if a
-VM took it meanwhile; rerunning the VM creation stage corrects the inventory
-host and the vhost. The main AAP is not affected.
+comes from DHCP, so a second deployment version runs next to the first. Every
+stage that reaches the VM derives its address again (section "Inventory: Git
+values only"): the VM plays connect to it, the VM OS configuration stage
+writes it into `/etc/hosts` and the installation stage proxies the vhost to
+it (`hostvars[vm_name].ansible_host` of the in-memory host). The nginx login
+rate limit zone is shared by all vhosts. Known limitation (accepted, user
+2026-11-23): DHCP leases expire, so an AAP VM that is off longer than its
+lease could come back with another address if a VM took it meanwhile;
+rerunning the installation stage rewrites the vhost with the current lease.
+The main AAP is not affected.
 
 The AAP name `vm_fqdn` is published by the host DNS stage itself:
 `11-dns-record-publish.yml` runs unchanged under its own job template, whose
@@ -265,8 +296,9 @@ The old `aap.yml` dispatcher, which every job template ran first, is dropped
 as well: each job template points directly at its own playbook.
 
 The VM OS configuration stage (`40-aap-vm-os-config.yml`) takes the
-deployment version as an extra variable and targets the VM's inventory host
-(`aap*-<version>`) and the hypervisor group. It registers the VM with `rhc`
+deployment version as an extra variable, first adds the VM to the run
+(`tasks/aap-vm-host-add.yml`), then targets that host (`aap*-<version>`) and
+the hypervisor group. It registers the VM with `rhc`
 (the activation key of the conversion stage, no AAP repository), updates it
 by importing `14-rhel-update.yml` with `rhel_update_hosts` set to the VM's
 host pattern, takes a cold libvirt snapshot (shut down,
@@ -448,8 +480,7 @@ design history 2026-11-20, wf2-analysis `03-aap-install.md`).
 - Variables use `snake_case` with a prefix naming their source: `robot_` for
   provider API inputs and confirmations, `provider_` for values this automation
   derives at run time, `counter_` for the deployment counter, `dns_` for the host DNS stage, `rhsm_` for subscription inputs,
-  `host_` for host configuration, `aap_` for the AAP inventory the stages
-  update, `vm_` for the VM of parts 3–4 (generic names, AAP values in the CaC), `retire_` for the instance retire job, `cac_` for the CaC apply
+  `host_` for host configuration, `aap_` for AAP values, `vm_` for the VM of parts 3–4 (generic names, AAP values in the CaC), `retire_` for the instance retire job, `cac_` for the CaC apply
   job, `usecase_` for the use case deployer. Variables the CoP roles define keep their CoP names (`dir_orgs_vars`,
   `aap_hostname`). Registered
   values carry the stage name, for example `rhel_convert_`. Values published
