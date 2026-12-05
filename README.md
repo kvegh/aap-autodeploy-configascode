@@ -447,8 +447,12 @@ The web edge's port-80 catch-all serves `/.well-known/acme-challenge/` from
 the certbot webroot for every name and answers everything else with 444, so
 Let's Encrypt issuance and renewal need no per-name port-80 server.
 
-Both workflows have run end to end from bare metal on the test hypervisor
-(v30 on 22 November 2026, before the restructure into parts).
+Both workflows have run end to end from bare metal on the test hypervisor:
+v30 on 22 November 2026 (before the restructure into parts) and, with 0.15.0,
+on 5 December 2026 without a single rerun: instance retire of v34, hypervisor
+deploy, AAP deploy of v35 and v36 (two AAPs, each on its own reservation), then
+the use cases AIOps self-healing, CCNG, Disconnected Windows (all eight stages)
+and Active Directory (on v36) deployed and their functional tests passed.
 
 ## AAP installer inventory settings
 
@@ -597,7 +601,7 @@ Command line example:
 | Syntax check inside the AAP EE (ansible-core 2.20.10, Python 3.12.15, image `ee-proj-aap-cac@sha256:e6451a10…`) | pass, no deprecation warnings |
 | `reset_type: hardware` valid in community.hrobot 2.8.0 | yes (`software`, `hardware`, `power`, `manual`) |
 | APME (commit `9c4372f`, core 2.20; native, opa and ansible validators) | no defects; one lead open, deviations accepted below |
-| Executed against a real server | both workflows end to end on the test hypervisor (v30, 22 November 2026) |
+| Executed against a real server | both workflows end to end on the test hypervisor (v30, 22 November 2026; 0.15.0 from bare metal with v35 and v36, 5 December 2026) |
 | AAP job templates and workflows | all parts' job templates, both workflows and the job template "AutoDeploy-NGNG CaC apply" exist in AAP and the CaC |
 
 Accepted APME deviations:

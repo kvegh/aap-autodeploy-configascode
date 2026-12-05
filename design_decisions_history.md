@@ -1,5 +1,14 @@
 # Design decisions history
 
+## 0.15.0 verified live from bare metal (v35, v36) — 2026-12-05 19:40 CET
+
+User request (2026-12-05 CET, bead bead-wd-0gnz.59): complete end-to-end test. No decision and no code change; recorded as evidence. All on the production AAP against hactar-ng at `6507bf8`, every job on its first attempt:
+- Job 5610 (AutoDeploy-NGNG Instance retire, v34): VM, reservation, vhost, certificate, DNS and live-list entry removed (private counter `9d63bb7`), 92 s.
+- Workflow job 5613 (AutoDeploy-NGNG Hypervisor deploy), 11:27-12:05 CET: first clean run of the whole workflow (the 2026-12-03 run needed reruns after the convert2rhel fix).
+- Workflow jobs 5624 (v35, 41 min) and 5634 (v36, 44 min) (AutoDeploy-NGNG AAP deploy): stage 31 gave each AAP VM its own reservation from `net_internal.aap_address_range`; no job wrote into Inventory 10 (bead bead-wd-0gnz.50 verified).
+- Use cases through the deployer on v35 (CCNG, AIOps self-healing, Disconnected Windows) and v36 (Active Directory, its own guest AAP): all functional tests passed (AIOps workflow and agent-down scenario, Windows stages 1-8 with patching proof, AD smoke test); details in bead bead-wd-0gnz.59 and the use case histories.
+Observed, not changed: production job template "AutoDeploy-NGNG Instance retire" still carries the credential "AAP API-NGNG" that the CaC removed in 0.10.0 (CaC apply needs the user's approval).
+
 ## Fixed address per AAP VM from a DHCP reservation (0.15.0) — 2026-12-04 18:58 CET
 
 User decision (2026-12-04 CET): every AAP VM gets a fixed address through a libvirt DHCP reservation, not only the main AAP; no AAP depends on a DHCP lease. Range `net_internal.aap_address_range` .125–.134 (user confirmed; the first AAP keeps .125), DHCP pool moved from .100–.199 to .200–.254 (private CaC `f782155`, effective at the next network definition, i.e. hypervisor reinstall; user: no live change of the running network). Implementation `52969e4`.
