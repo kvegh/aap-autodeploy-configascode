@@ -1,5 +1,21 @@
 # Design decisions history
 
+## fail2ban default ban port limited to the web ports (0.15.1) — 2026-12-07 ~13:05 CET
+
+User decision (2026-12-07 ~12:55 CET): nginx fail2ban jails must ban only
+HTTP/HTTPS, in both hactarconfig and this hypervisor setup, in CaC style.
+Trigger: on the production hypervisor an nginx jail without its own port
+inherited fail2ban's built-in all-ports default; a ban of the user's own
+address for unknown-Host requests blocked SSH as well for an hour and
+survived a reboot. Change: the CaC's `host_fail2ban_jails.DEFAULT.port` is
+now the web edge's HTTP and HTTPS ports (private 0.13.0, `7bbc2fc`), so any
+use-case jail without its own port bans only those; the sshd jail keeps its
+own port. Docs: README and `09-web-edge.yml` header (`76f56d4`). Agent
+choice: set the default once in the DEFAULT section instead of a port per
+use-case jail (AutoDeploy defines no nginx jails itself; use cases add
+them). Verified by a local render of the jail template. Not applied to
+hactar-ng (no web edge stage run).
+
 ## sshd non-local bind confirmed for the hypervisor setup — 2026-12-07 ~12:45 CET
 
 User decision: the boot-order fix for sshd's internal bridge listener belongs
