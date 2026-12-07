@@ -20,7 +20,9 @@
 #   host_fail2ban_jails      dict jail name -> settings, rendered into the jail
 #                            file; DEFAULT.ignoreip must hold our own public
 #                            addresses (host_trusted_public_ips) and AAP, so the
-#                            post-reboot root login check cannot get AAP banned
+#                            post-reboot root login check cannot get AAP banned;
+#                            DEFAULT.port holds the web ports, so use-case jails
+#                            without their own port cannot ban SSH
 #
 # The sshd jail reads the journal (the RHEL default backend), so it needs no
 # log file.

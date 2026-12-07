@@ -184,7 +184,9 @@ the AAP deployment starts it and brings the AAP login rate limit
 (`limit_req_zone` in `conf.d`, used by the AAP vhost). fail2ban runs with the
 sshd jail only.
 Use cases add their own nginx vhosts, basic-auth files and fail2ban jails for
-their nginx logs.
+their nginx logs. The CaC sets fail2ban's default ban port to the web ports,
+so a jail without its own port bans only HTTP/HTTPS; fail2ban's built-in
+default is every port, where a web ban would also block SSH.
 
 The reboot and verify stage (`21-hypervisor-reboot-verify.yml`) reboots the finished
 host and proves that the host setup survives a boot: SELinux mode, services
