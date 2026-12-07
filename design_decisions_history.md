@@ -1,5 +1,16 @@
 # Design decisions history
 
+## sshd non-local bind confirmed for the hypervisor setup — 2026-12-07 ~12:45 CET
+
+User decision: the boot-order fix for sshd's internal bridge listener belongs
+in both hactarconfig and this repository's hypervisor setup. No code change
+here: `playbooks/12-hypervisor-access-bootstrap.yml` already sets
+`net.ipv4.ip_nonlocal_bind = 1` in `/etc/sysctl.d/80-sshd-nonlocal-bind.conf`
+before sshd binds its listeners. Trigger: after a reboot of the production
+hypervisor (managed by hactarconfig, which lacked the setting) sshd failed
+to bind the bridge address and internal SSH was refused. hactarconfig now
+uses the same setting and file (private repository, commit `8218f73`).
+
 ## 0.15.0 verified live from bare metal (v35, v36) — 2026-12-05 19:40 CET
 
 User request (2026-12-05 CET, bead bead-wd-0gnz.59): complete end-to-end test. No decision and no code change; recorded as evidence. All on the production AAP against hactar-ng at `6507bf8`, every job on its first attempt:
