@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Shared VM role replaces all own VM deployments (decision, not implemented) — 2026-12-08 09:18 CET
+
+User decision (2026-12-08 CET, in chat), extends the entry below: the shared
+VM role also eliminates every project's own VM-deployment playbooks and job
+templates (for example the VM parts of the AIOps and sniper `aap-infra`
+playbooks and the assistant team's "Generic Linux VM Deployment" and "Deploy
+AIOps Linux Demo VM"). Open: whether non-RHEL VMs (Windows guests, Zabbix
+appliance) also go through the shared role or stay exceptions. Status: decided,
+not implemented.
+
 ## Standard RHEL VM deployment as one shared role (decision, not implemented) — 2026-12-08 09:17 CET
 
 User decisions (2026-12-08 CET, in chat, WF6 assistant team review): all use
