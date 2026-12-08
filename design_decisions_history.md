@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Shared VM role covers all images, with project-specific parameters (decision) — 2026-12-08 09:19 CET
+
+User decision (2026-12-08 CET, in chat), resolves the open point below: the
+shared VM role builds all VMs (RHEL 9.9, Windows guests, Zabbix appliance);
+RHEL-only steps run only for RHEL. Requirement: every VM-specific setting the
+current project playbooks apply (for example firmware/UEFI, OS info, MAC and
+DHCP reservation, disk size, CPU/memory, network, snapshots) must be available
+as a role parameter and set from the project's private configuration, so no
+behaviour is lost. Before implementing, the settings of the AIOps, Windows, AD
+and sniper VM code are inventoried. Status: decided, not implemented.
+
 ## Shared VM role replaces all own VM deployments (decision, not implemented) — 2026-12-08 09:18 CET
 
 User decision (2026-12-08 CET, in chat), extends the entry below: the shared
