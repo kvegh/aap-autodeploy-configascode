@@ -1,5 +1,18 @@
 # Design decisions history
 
+## rhel_vm: host name default evaluated only without fqdn (0.19.1) — 2026-12-08 18:35 CET
+
+Found during the user-approved full test of hactar-ng (bead bead-wd-1lp9),
+before stage 31 ran. Problem: `rhel_vm` set the host name with
+`item.fqdn | default(item.name ~ '.' ~ rhel_vm_domain)`. Jinja evaluates a
+filter argument before the filter, so a caller with `fqdn` in every entry and
+no `rhel_vm_domain` (stage 31) fails with "'rhel_vm_domain' is undefined",
+contrary to the role README ("required unless every entry has `fqdn`").
+Confirmed in the AutoDeploy EE (ansible-core 2.20.10) with a one-task play.
+Fix: inline `if ... is defined else ...`, which evaluates the domain branch
+only when `fqdn` is missing; checked in the same EE for both cases.
+Commit: see git log (this entry's commit).
+
 ## Shared RHEL and Windows VM roles implemented, AAP VM on RHEL 9.9 (0.19.0) — 2026-12-08 13:40 CET
 
 User decisions (Karoly Vegh, 2026-12-08 CET, in chat; entries "Shared VM

@@ -67,7 +67,7 @@
       - "{{ rhel_vm_dir }}/{{ item.name }}.qcow2"
       - --no-network
       - --hostname
-      - "{{ item.fqdn | default(item.name ~ '.' ~ rhel_vm_domain) }}"
+      - "{{ item.fqdn if item.fqdn is defined else item.name ~ '.' ~ rhel_vm_domain }}"
       - --run-command
       - "id {{ rhel_vm_user }} || useradd {{ rhel_vm_user }}"
       - --run-command
