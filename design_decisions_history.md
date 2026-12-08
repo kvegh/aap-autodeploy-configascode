@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Shared Windows VM role for all Windows VMs (decision, not implemented) — 2026-12-08 12:43 CET
+
+User decision (2026-12-08 CET, in chat): all Windows VMs (disconnected Windows
+patching and Active Directory) are created by one shared "Windows VM" role in
+this repository, next to the RHEL VM role, instead of the two current copies
+(`disconnected-windows-patching/playbooks/aap-infra.yml:277-340`,
+`AAP-ActiveDirectory/playbooks/aap-infra.yml:177-237`): full sparse copy of
+the image (no thin overlay, user prefers the cost at install time over
+copy-on-write at runtime), virt-install with UEFI and OS type, wait for WinRM;
+image, VM count, MAC, memory, disk and network are parameters from each
+project's private configuration. Project steps after creation (evaluation
+rearm, domain setup) stay in the projects. Windows activation stays as it is
+(evaluation with rearm; no research on pre-activated images, user decision).
+Status: decided, not implemented.
+
 ## Shared VM role narrowed to RHEL guests (decision, not implemented) — 2026-12-08 12:31 CET
 
 User decision (2026-12-08 CET, in chat), supersedes "Shared VM role covers all
