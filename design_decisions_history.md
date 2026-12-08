@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Standard RHEL VM deployment as one shared role (decision, not implemented) — 2026-12-08 09:17 CET
+
+User decisions (2026-12-08 CET, in chat, WF6 assistant team review): all use
+cases build their RHEL VMs the same standard way, from the RHEL 9.9 KVM image,
+updated at install. Exceptions so far: the AAP VM (golden image with installer,
+may be separated later) and the sniper demo clients (RHEL 9.4). Implementation
+choice (option A of two): one shared VM role in this public repository (copy
+image, register with Red Hat, update, start), used by the use cases' `aap-infra`
+playbooks, which the deployer already runs with this repository checked out;
+each use case only lists its VMs in its private configuration. Rejected:
+option B, a copy of the VM code in every use case (AIOps 543 and sniper 313
+lines today). Tradeoff: use cases depend on this repository's version; AIOps
+and sniper patching are to be switched over. Status: decided, not implemented.
+
 ## Production AAP stays as the reference — 2026-12-08 06:23 CET
 
 User decision (2026-12-08 CET, in chat): production AAP stays as it is,
