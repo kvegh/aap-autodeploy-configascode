@@ -16,6 +16,11 @@
 # repository: the shared storage for values several use cases need (for
 # example the AutoDeploy CA in usecases/autodeploy/env_variables.yml).
 #
+# Roles: the nested run gets ANSIBLE_ROLES_PATH set to this checkout's
+# playbooks/roles, so use case playbooks include the shared VM roles rhel_vm
+# and windows_vm by name (from this repository's main branch, no pinning;
+# user decision 2026-12-08).
+#
 # Collections: the nested run sees the collections this job sees (the
 # deployer project's, through the inherited ANSIBLE_COLLECTIONS_PATH). If the
 # public repository has collections/requirements.yml, what is still missing
@@ -81,10 +86,16 @@
       vars:
         usecase_public_dir: "{{ usecase_public_scratch.path }}/repository"
         usecase_public_collections: "{{ usecase_public_scratch.path }}/collections"
-      # Scratch collections first, then what this job already has.
+      # Scratch collections first, then what this job already has. The
+      # shared VM roles (rhel_vm, windows_vm) come from this checkout's
+      # playbooks/roles first, so the nested use case playbook finds them by
+      # name; AAP's own roles path stays behind it.
       environment:
         ANSIBLE_COLLECTIONS_PATH: >-
           {{ [usecase_public_collections, lookup('ansible.builtin.env', 'ANSIBLE_COLLECTIONS_PATH')]
+             | select | join(':') }}
+        ANSIBLE_ROLES_PATH: >-
+          {{ [playbook_dir ~ '/roles', lookup('ansible.builtin.env', 'ANSIBLE_ROLES_PATH')]
              | select | join(':') }}
       block:
         - name: Read the use case's content tree

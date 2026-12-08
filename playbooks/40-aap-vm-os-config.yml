@@ -2,10 +2,13 @@
 # Prepare the operating system of the VM of a deployment version for the AAP
 # installer.
 #
-# Order: register the VM with Red Hat; update it with the RHEL update stage
-# (14-rhel-update.yml, reboot if anything changed); cold snapshot before the
-# install; trust the shared AutoDeploy CA, grow the root partition and XFS,
-# resolve the VM's name locally, install the packages the installer needs.
+# Registration, root growth and the package update happen once, when the VM
+# create stage builds the VM (role rhel_vm, user decision 2026-12-08: no
+# update or reboot on reruns). This stage: cold snapshot before the install;
+# trust the shared AutoDeploy CA, resolve the VM's name locally, create the
+# installer account with passwordless sudo and lingering, install the
+# packages the installer needs. The plain RHEL 9.9 image has none of this
+# (the golden image had the account and the packages).
 #
 # The first play adds the VM to this run's in-memory inventory as vm_name,
 # aap<AAP version>-<deployment version>, with the address derived as in the
@@ -17,8 +20,7 @@
 # Rerunnable: an existing snapshot is kept and the VM is not shut down for it
 # again; the other steps converge.
 #
-# Credentials: the hypervisor's machine credential (both SSH hops) and
-# "AutoDeploy - Red Hat Subscription" (rhsm_org_id, rhsm_activation_key).
+# Credentials: the hypervisor's machine credential (both SSH hops).
 #
 # Required variables, from the workflow or the CaC inventory:
 #   autodeploy_deployment_version   deployment version, for example v29
@@ -27,8 +29,9 @@
 #                                   see tasks/aap-vm-host-add.yml
 #   vm_snapshot_names               dict: before_install, after_install
 #   vm_shutdown_timeout             seconds the guest may take to power off
-#   vm_root_disk, vm_root_partition root disk and partition number
 #   vm_packages                     packages the installer needs
+#   aap_install_user                account that runs the installer and the
+#                                   AAP containers
 #   autodeploy_ca_cert              shared AutoDeploy CA certificate
 
 - name: Add the VM to this run
@@ -38,27 +41,6 @@
   tasks:
     - name: Add the AAP VM to this run
       ansible.builtin.import_tasks: tasks/aap-vm-host-add.yml
-
-- name: Register the VM with Red Hat
-  hosts: "aap*-{{ autodeploy_deployment_version }}"
-  become: true
-  gather_facts: false
-  tasks:
-    - name: Register with the activation key
-      ansible.builtin.include_role:
-        name: redhat.rhel_system_roles.rhc
-      vars:
-        rhc_auth:
-          activation_keys:
-            keys:
-              - "{{ rhsm_activation_key }}"
-        rhc_organization: "{{ rhsm_org_id }}"
-      no_log: true  # the rhc role receives the activation key; its internal masking was not reviewed here
-
-- name: Update the VM to the latest packages
-  ansible.builtin.import_playbook: 14-rhel-update.yml
-  vars:
-    rhel_update_hosts: "aap*-{{ autodeploy_deployment_version }}"
 
 - name: Take the cold snapshot before the install
   hosts: autodeploy_target
@@ -90,21 +72,6 @@
         mode: "0644"
       notify: Rebuild the trust store
 
-    # No module grows a partition. growpart answers NOCHANGE with rc 1 when
-    # the partition already fills the disk.
-    - name: Grow the root partition to the end of the disk
-      ansible.builtin.command:
-        argv: [growpart, "{{ vm_root_disk }}", "{{ vm_root_partition }}"]
-      register: vm_os_config_growpart
-      changed_when: vm_os_config_growpart.rc == 0
-      failed_when: vm_os_config_growpart.rc != 0 and 'NOCHANGE' not in vm_os_config_growpart.stdout
-
-    - name: Grow the root XFS filesystem to the partition
-      community.general.filesystem:
-        dev: "{{ vm_root_disk }}{{ vm_root_partition }}"
-        fstype: xfs
-        resizefs: true
-
     # Public DNS points the VM's name at the hypervisor; on the VM it must
     # resolve to the VM itself, at the address the first play derived.
     - name: Resolve the VM's name to the VM
@@ -116,3 +83,25 @@
       ansible.builtin.dnf:
         name: "{{ vm_packages }}"
         state: present
+
+    # The installer's prerequisite: a dedicated non-root account with sudo
+    # (install guide, "Prepare the Red Hat Enterprise Linux host"); it is
+    # also the service account of the AAP containers.
+    - name: Create the installer account
+      ansible.builtin.user:
+        name: "{{ aap_install_user }}"
+
+    - name: Allow the installer account passwordless sudo
+      community.general.sudoers:
+        name: "{{ aap_install_user }}"
+        user: "{{ aap_install_user }}"
+        commands: ALL
+        nopassword: true
+
+    # The installer runs through become_user, without a login session; with
+    # lingering the account's systemd user instance (rootless podman, the
+    # AAP container units) runs without one. No module enables lingering.
+    - name: Let the installer account's services run without a login
+      ansible.builtin.command:
+        argv: [loginctl, enable-linger, "{{ aap_install_user }}"]
+        creates: "/var/lib/systemd/linger/{{ aap_install_user }}"

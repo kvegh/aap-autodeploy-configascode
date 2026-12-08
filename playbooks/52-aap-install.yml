@@ -2,12 +2,14 @@
 # Install AAP on the prepared VM of a deployment version and publish it
 # through the hypervisor's nginx.
 #
-# Order: run the containerized installer from the setup bundle in the golden
-# image with an inventory rendered from this repository, prove the Gateway
-# answers on the VM; cold snapshot after the install; write the AAP vhost on
-# the hypervisor and prove the public URL answers through it. The VM OS
-# configuration (40-aap-vm-os-config.yml) ran before: registration, update,
-# snapshot before the install, CA trust, root filesystem, packages.
+# Order: unpack the setup bundle (copied into the VM when the VM create stage
+# built it), run the containerized installer from it with an inventory
+# rendered from this repository, prove the Gateway answers on the VM; cold
+# snapshot after the install; write the AAP vhost on the hypervisor and prove
+# the public URL answers through it. Ran before: the VM create stage
+# (registration, root filesystem, update, bundle copy) and the VM OS
+# configuration (snapshot before the install, CA trust, installer account,
+# packages).
 #
 # The VM's plays target its in-memory host aap<AAP version>-<deployment
 # version>, which the first hypervisor play adds with the address derived as
@@ -35,7 +37,10 @@
 #   vm_snapshot_names               dict: before_install, after_install
 #   vm_shutdown_timeout             seconds the guest may take to power off
 #   aap_install_user                owner of the setup bundle, runs the installer
-#   aap_installer_dir               setup bundle directory in the golden image
+#   aap_installer_bundle            setup bundle archive (its name in the VM)
+#   aap_installer_sources_dir       directory in the VM holding the archive,
+#                                   unpacked there
+#   aap_installer_dir               the unpacked setup bundle directory
 #   aap_installer_timeout           seconds the installer may run
 #   aap_installer_postgresql_admin_username, aap_installer_redis_mode,
 #   aap_installer_hub_seed_collections,
@@ -87,6 +92,17 @@
       ansible.builtin.include_vars:
         file: "{{ hostvars['localhost'].cac_scratch.path }}/usecases/{{ cac_usecase }}/env_variables.yml"
       no_log: true
+
+    # The bundle is unpacked once; a newer bundle comes with a new VM.
+    - name: Unpack the setup bundle
+      ansible.builtin.unarchive:
+        src: "{{ aap_installer_sources_dir }}/{{ aap_installer_bundle | basename }}"
+        dest: "{{ aap_installer_sources_dir }}"
+        remote_src: true
+        owner: "{{ aap_install_user }}"
+        group: "{{ aap_install_user }}"
+        creates: "{{ aap_installer_dir }}"
+      become_user: root
 
     - name: Give the installer the shared AutoDeploy CA key
       ansible.builtin.copy:

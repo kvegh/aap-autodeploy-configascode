@@ -123,10 +123,10 @@ Refactored, reviewed and committed:
 | Host setup (8 stages) | about 368 | 32 + 5 handlers |
 | Reboot and verify | about 78 | 14 |
 | Image download | 68 | 9 |
-| AAP VM create | about 147 | 12 + VM host task file (3) |
+| AAP VM create | about 147 | 8 + VM host task file (3) + role `rhel_vm` (9 + 9 setup) |
 | AAP DNS and certificate | about 50 | 2 (DNS reuses the host DNS stage) |
-| AAP VM OS config | part of AAP install | 7 + VM host and snapshot task files + 1 handler, plus the RHEL update stage |
-| AAP install | 49 | 11 + VM host, snapshot and download task files + 2 handlers |
+| AAP VM OS config | part of AAP install | 6 + VM host and snapshot task files + 1 handler |
+| AAP install | 49 | 12 + VM host, snapshot and download task files + 2 handlers |
 | AAP platform config | part of AAP base config | 16 + download task file |
 | AAP base content config | about 300 (74 + about 230 in task files) | 10 + download task file |
 | Instance retire | 69 | 17 + 1 handler |
@@ -235,7 +235,10 @@ certificates, generated secrets, monitoring) adds its
 own cleanup step to this job when it is built. Removing the Red Hat
 registration is a planned follow-up that needs a Red Hat API token.
 
-The image download stage (`22-images-download.yml`) runs as the automation
+The image download stage (`22-images-download.yml`) downloads the VM images
+and installer files (the RHEL 9.9 and 9.4 KVM guest images, the Windows
+Server images and the AAP setup bundle 2.7-12.5, which the AAP VM stage
+copies into each new AAP VM; the golden image is no longer downloaded). It runs as the automation
 account on the managed port. If at least one image of the CaC list is
 missing, it first requires the configured free space (`images_min_free_gib`)
 on `/opt`, read with `df`; with every image present the check is skipped, so a
@@ -253,34 +256,43 @@ libvirt takes over a VM's disks when it starts. The image list and its
 checksums are required CaC in the private repository.
 
 The AAP VM stage (`31-aap-vm-create.yml`), the first step of the AAP
-deployment, copies the golden image `vm_base_image` into the vms pool,
-grows it with `qemu-img resize` and prepares it offline with `virt-customize`:
-the FQDN `vm_fqdn` (`aap27.vXY.<zone>`, the AAP version from the CaC) as
-host name, the automation account with exactly its declared keys and its sudo
-rule, an empty machine-id, `subscription-manager clean` and a SELinux
-relabel. No cloud-init. `community.libvirt.virt_install` then imports it as
-`vm_name` (`aap27-vXY`) with the CaC sizes, the RHEL 9 OS type (virtio),
-autostart and one NIC on `vm_network`. Every AAP VM gets a fixed address
-(user decision 2026-12-04): before the VM exists, the stage adds a DHCP
-reservation to the running network with `community.libvirt.virt_net`
-(`command: modify`, live and persistent, matched by MAC), named `vm_name`,
-with a MAC generated from `vm_name` and the hypervisor
-(`community.general.random_mac` with a seed, so a rerun gets the same) and
-the lowest address of the CaC range `net_internal.aap_address_range` that no
-reservation of the network holds; the VM is created with that MAC. The first
-AAP on a hypervisor gets the first address of the range. The range lies
+deployment, builds the VM with the shared role `rhel_vm` (section "Shared VM
+roles") from the plain RHEL 9.9 KVM guest image `vm_image` (user decision
+2026-12-08, option A: the golden image is gone). The role, for a VM that is
+not defined yet, writes its DHCP host entry, copies the image to
+`<vm_dir>/<vm_name>.qcow2`, grows it to `vm_disk_size` and prepares it
+offline with `virt-customize`: the FQDN `vm_fqdn` (`aap27.vXY.<zone>`) as
+host name, the automation account with exactly its declared keys and
+passwordless sudo, an empty machine-id, `subscription-manager clean`,
+cloud-init removed, the AAP setup bundle `aap_installer_bundle` copied in to
+`aap_installer_sources_dir` (unpacked by the installation stage), and a
+SELinux relabel; then `community.libvirt.virt_install` imports it as
+`vm_name` (`aap27-vXY`) with the CaC sizes, OS type `rhel9.0` (virtio),
+autostart and one NIC on `vm_network`. A VM created in this run is then set
+up once by the role's setup entry point: registered with `rhc` (the
+activation key of the conversion stage, credential "AutoDeploy - Red Hat
+Subscription"), root partition and filesystem grown, all packages updated,
+rebooted only if `dnf needs-restarting -r` asks for it. A rerun with the VM
+defined touches neither the VM nor its disk and neither updates nor reboots
+it (user decision 2026-12-08: setup only at creation). Every AAP VM gets a fixed address
+(user decision 2026-12-04): the stage passes the role a MAC generated from
+`vm_name` and the hypervisor (`community.general.random_mac` with a seed, so a
+rerun gets the same) and the lowest address of the CaC range
+`net_internal.aap_address_range` that no reservation of the network holds
+(or the address its own MAC already holds, after a run that failed later);
+the role adds the reservation, named `vm_name`, to the running network with
+`community.libvirt.virt_net` (`command: modify`, live and persistent). The
+first AAP on a hypervisor gets the first address of the range. The range lies
 outside the DHCP pool, so no lease holds one of its addresses, and no AAP
-depends on a lease. For a defined VM the stage only names its reservation,
-found by the VM's MAC, `vm_name`; a reservation made before 0.15.0 (the main
-AAP's `aap`) is adopted with its address. A defined VM without a reservation
-(a DHCP-only AAP VM of an older version) stops the run: retire and recreate
-it. Once the VM is defined, a rerun touches neither the disk nor the VM. The VM is not recorded in the AAP
+depends on a lease. The adoption of pre-0.15.0 reservations and the check
+for DHCP-only AAP VMs are gone (no such VM is left; a defined VM without a
+reservation fails when the stage reads its address). The VM is not recorded in the AAP
 inventory: `tasks/aap-vm-host-add.yml` adds it to the run with `add_host` as
 `vm_name`, with that address as `ansible_host` plus the host variables of the
 CaC dict `vm_connection` (`ansible_fqdn`, and `ansible_ssh_common_args` with
 a ProxyCommand through the hypervisor's managed port); the stage waits for
-the connection and proves login and sudo with `ping`. The machine credential
-covers both hops. The filesystem is grown in the installation stage. The
+the connection and proves login and sudo with `ping`, also on reruns. The machine credential
+covers both hops. The
 instance retire job removes the VM, its disk and its reservation.
 
 Several AAPs on one hypervisor: every name an instance owns carries its
@@ -318,20 +330,24 @@ as well: each job template points directly at its own playbook.
 The VM OS configuration stage (`40-aap-vm-os-config.yml`) takes the
 deployment version as an extra variable, first adds the VM to the run
 (`tasks/aap-vm-host-add.yml`), then targets that host (`aap*-<version>`) and
-the hypervisor group. It registers the VM with `rhc`
-(the activation key of the conversion stage, no AAP repository), updates it
-by importing `14-rhel-update.yml` with `rhel_update_hosts` set to the VM's
-host pattern, takes a cold libvirt snapshot (shut down,
+the hypervisor group. Registration, update and root growth happen in the VM
+stage at creation, not here. It takes a cold libvirt snapshot (shut down,
 `virsh snapshot-create-as`, start, wait for SSH; names from
 `vm_snapshot_names`; a rerun skips an existing snapshot without shutting
 the VM down), adds the shared AutoDeploy CA to the
-VM's trust store, grows the root partition and XFS, resolves the AAP name to
-the VM in `/etc/hosts` and installs `ansible-core`. No vault is needed.
+VM's trust store, resolves the AAP name to the VM in `/etc/hosts`, installs
+`vm_packages` (`ansible-core`, `acl` for Ansible's become to the installer
+account, `passt` for the job containers' pasta networking) and creates the
+installer account `aap_install_user` with passwordless sudo
+(`community.general.sudoers`) and lingering (`loginctl enable-linger`, no
+module), which the golden image used to provide. No vault is needed.
 
 The installation stage (`52-aap-install.yml`) downloads the private
 repository with the GitHub credential (task file shared with the CaC apply
 job), decrypts the installer secrets (`vaulted_aap_installer`) with the vault
-credential, renders the installer inventory (growth topology, bundle install,
+credential, unpacks the setup bundle the VM stage copied in
+(`ansible.builtin.unarchive` into `aap_installer_sources_dir`, owned by
+`aap_install_user`, skipped once `aap_installer_dir` exists), renders the installer inventory (growth topology, bundle install,
 MCP server with write operations, Lightspeed chatbot with its MCP servers,
 `ca_tls_cert`/`ca_tls_key` from the shared CA, no hub seeding, plus the
 golden image baseline's controller memory share, Gateway runtime feature
@@ -478,6 +494,36 @@ deploy, AAP deploy of v35 and v36 (two AAPs, each on its own reservation), then
 the use cases AIOps self-healing, CCNG, Disconnected Windows (all eight stages)
 and Active Directory (on v36) deployed and their functional tests passed.
 
+## Shared VM roles
+
+Two roles in `playbooks/roles/` create every VM on the hypervisor (user
+decisions 2026-12-08, design history). Interface, parameters, exposed
+values and examples: [`rhel_vm`](playbooks/roles/rhel_vm/README.md) and
+[`windows_vm`](playbooks/roles/windows_vm/README.md).
+
+- `rhel_vm`: RHEL guests (AAP VMs of stage 31, AIOps, sniper Satellite and
+  clients, assistant team) from a VM list; DHCP entry, image copy, resize,
+  virt-customize, virt-install; then, for VMs created in this run only,
+  registration, root growth, update and a reboot only if needed. Per VM
+  `register: false` skips registration and update (sniper demo clients).
+- `windows_vm`: all Windows VMs (Windows patching, Active Directory); DHCP
+  entries per NIC, full sparse copy, virt-install with q35/SATA/e1000e/VNC,
+  UEFI per image; waits for the WinRM login.
+
+Both skip existing VMs entirely and expose the VMs they created (fact and
+in-memory group `rhel_vm_created` / `windows_vm_created`), so projects run
+first-boot steps only on new VMs. Removal stays in each project. Use case
+playbooks get the roles through `ANSIBLE_ROLES_PATH`, which the deployer's
+infra node (`usecase-aap-infra.yml`) sets to this checkout's
+`playbooks/roles`; they come from this repository's main branch (no pinning).
+
+Address plan of the internal network (private CaC `net_internal`,
+documentation data): .20-.29 Windows patching, .30-.39 Active Directory,
+.40-.49 assistant team, .50-.59 sniper patching, .60-.69 AIOps, .70-.124
+free, .125-.134 AAP VMs (`aap_address_range`), .200-.254 DHCP pool. The
+network definition carries no fixed DHCP host entries any more: every VM's
+entry is written to the running network when the VM is created.
+
 ## AAP installer inventory settings
 
 `playbooks/templates/aap-installer-inventory.j2` renders the AAP 2.7
@@ -501,7 +547,7 @@ purpose is given where a source records it. Values are in the private CaC
 | `ansible_connection=local` | All-in-one install, installer on the AAP node | The installer runs on the VM it installs | Install guide p39 |
 | `postgresql_admin_username`, `postgresql_admin_password` | Superuser of the installer-managed PostgreSQL | User name from the guide's growth example; further reason not documented | Design history 2026-11-20; install guide p37 |
 | `redis_mode` | Redis mode, `standalone` or `cluster` (default `cluster`) | `standalone` as in the guide's growth example; further reason not documented | Design history 2026-11-20; install guide p38, p117 |
-| `bundle_install`, `bundle_dir` | Offline install from the setup bundle's images | The bundle is unpacked in the golden image; no registry credentials needed (instead of `registry_username`/`registry_password`); kept from the old implementation | Design history 2026-11-20, 2026-12-03; wf2-analysis `03-aap-install.md`; install guide p35, p102 |
+| `bundle_install`, `bundle_dir` | Offline install from the setup bundle's images | The bundle (2.7-12.5) is downloaded by stage 22, copied into the new VM by stage 31 and unpacked by stage 52; no registry credentials needed (instead of `registry_username`/`registry_password`); kept from the old implementation | Design history 2026-11-20, 2026-12-03, 2026-12-08; wf2-analysis `03-aap-install.md`; install guide p35, p102 |
 | `ca_tls_cert`, `ca_tls_key` | CA that signs every service certificate | Shared AutoDeploy CA: the hypervisor's nginx verifies the VM's certificate, hubs in a chain trust each other | Design history 2026-11-20 "Shared AutoDeploy CA"; install guide p67, p102 |
 | `gateway_admin_password` | Platform admin password | The installer sets the final password, no rotation afterwards; later stages log in with it | wf2-analysis `03-aap-install.md`; design history 2026-11-20; memory note on the admin password lifecycle |
 | `controller_admin_password`, `hub_admin_password`, `eda_admin_password` | Component admin passwords | As in the guide's growth example; values from the shared secret set; further reason not documented | Install guide p38; private design history 2026-11-20 |
@@ -518,7 +564,8 @@ purpose is given where a source records it. Values are in the private CaC
 | `lightspeed_mcp_controller_enabled`, `lightspeed_mcp_lightspeed_enabled` | Chatbot MCP servers (default `false`) | Golden image; let the chatbot query and act on AAP | Design history 2026-12-03; extend guide p52; `intelligent-assistant-setup.md` |
 
 Not installer inventory settings but read by the install stage:
-`aap_installer_dir` (setup bundle in the golden image) and
+`aap_installer_bundle` (archive on the hypervisor), `aap_installer_sources_dir`
+(its directory in the VM), `aap_installer_dir` (the unpacked bundle) and
 `aap_installer_timeout` (7200 s async, kept from the old implementation;
 design history 2026-11-20, wf2-analysis `03-aap-install.md`).
 
@@ -560,6 +607,7 @@ assertions are read-only and safe to run at any time.
                               private repo's CaC)
     playbooks/hypervisor/files/ static files (public, no secrets)
     playbooks/tasks/          task files imported by more than one play
+    playbooks/roles/          shared VM roles rhel_vm and windows_vm (interface in each README.md)
     playbooks/templates/      file templates of the AAP stages
     collections/  collection requirements
 

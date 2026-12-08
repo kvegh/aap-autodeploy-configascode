@@ -1,6 +1,7 @@
 ---
-# Download the prebuilt VM images from Google Drive and prove their pinned
-# SHA-256 checksums.
+# Download the VM images and installer files (for example the AAP setup
+# bundle, which the AAP VM create stage copies into the AAP VM) from Google
+# Drive and prove their pinned SHA-256 checksums.
 #
 # Images already present are not downloaded again; every run checks the
 # checksums of all images. The free-space check runs only when at least one

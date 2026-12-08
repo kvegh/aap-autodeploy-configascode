@@ -1,0 +1,135 @@
+---
+# Create the RHEL VMs of rhel_vm_list that are not defined yet. Runs on the
+# hypervisor with become. A defined VM is never touched: no DHCP entry, no
+# disk step, no setup, whatever its values in the list say now.
+#
+# For each new VM: DHCP host entry on rhel_vm_network (MAC, address, name),
+# copy of its image to <rhel_vm_dir>/<name>.qcow2, resize to disk_size,
+# first-boot preparation with virt-customize, virt-install (import, started,
+# autostart). The new VMs are published as the fact rhel_vm_created (names)
+# and the in-memory group rhel_vm_created; the caller then runs
+# tasks_from: setup on that group (registration, root growth, update).
+#
+# Rerun after a failure before the VM was defined: the disk is copied fresh
+# (the customized leftover differs from the image) and prepared again.
+
+- name: List the defined VMs
+  community.libvirt.virt:
+    command: list_vms
+  register: rhel_vm_defined
+
+- name: Pick the VMs to create
+  ansible.builtin.set_fact:
+    rhel_vm_new: "{{ rhel_vm_list | rejectattr('name', 'in', rhel_vm_defined.list_vms) | list }}"
+
+# Matched by MAC; added live and persistent. Only for new VMs: an existing
+# VM keeps its entry even if the list now names another address.
+- name: Add the DHCP host entries of the new VMs
+  community.libvirt.virt_net:
+    name: "{{ rhel_vm_network }}"
+    command: modify
+    xml: "<host mac='{{ item.mac }}' name='{{ item.name }}' ip='{{ item.ip }}'/>"
+  loop: "{{ rhel_vm_new }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Copy the base images to the new VMs' disks
+  ansible.builtin.copy:
+    src: "{{ item.image | default(rhel_vm_image) }}"
+    dest: "{{ rhel_vm_dir }}/{{ item.name }}.qcow2"
+    remote_src: true
+    mode: "0600"
+  loop: "{{ rhel_vm_new }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# No module resizes a disk image file outside a pool volume definition.
+- name: Grow the new VMs' disks to their size
+  ansible.builtin.command:
+    argv: [qemu-img, resize, "{{ rhel_vm_dir }}/{{ item.name }}.qcow2", "{{ item.disk_size }}"]
+  loop: "{{ rhel_vm_new | selectattr('disk_size', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+
+# No module edits a disk image offline; virt-customize is libguestfs' tool.
+# Login by key as rhel_vm_user with exactly the given keys and passwordless
+# sudo, a unique machine-id, no registration left from the image, no
+# cloud-init (no data source here; it only delays the boot), the copy_in
+# files, and a SELinux relabel for everything written.
+- name: Prepare the new VMs' disks for their first boot
+  ansible.builtin.command:
+    argv: "{{ rhel_vm_customize_argv + rhel_vm_copy_in_argv + ['--selinux-relabel'] }}"
+  vars:
+    rhel_vm_customize_argv:
+      - virt-customize
+      - --add
+      - "{{ rhel_vm_dir }}/{{ item.name }}.qcow2"
+      - --no-network
+      - --hostname
+      - "{{ item.fqdn | default(item.name ~ '.' ~ rhel_vm_domain) }}"
+      - --run-command
+      - "id {{ rhel_vm_user }} || useradd {{ rhel_vm_user }}"
+      - --run-command
+      - "rm -f ~{{ rhel_vm_user }}/.ssh/authorized_keys"
+      - --ssh-inject
+      - "{{ rhel_vm_user }}:string:{{ rhel_vm_user_keys | join('\n') }}"
+      - --write
+      - "/etc/sudoers.d/{{ rhel_vm_user }}:# Managed by aap-autodeploy-configascode\n{{ rhel_vm_user }} ALL=(ALL) NOPASSWD: ALL\n"
+      - --chmod
+      - "0440:/etc/sudoers.d/{{ rhel_vm_user }}"
+      - --truncate
+      - /etc/machine-id
+      - --run-command
+      - subscription-manager clean
+      - --uninstall
+      - cloud-init
+    # One "--mkdir <dest> --copy-in <src>:<dest>" group per copy_in entry.
+    rhel_vm_copy_in_argv: >-
+      {%- set argv = [] -%}
+      {%- for file in item.copy_in | default([]) -%}
+      {%- set _ = argv.extend(['--mkdir', file.dest, '--copy-in', file.src ~ ':' ~ file.dest]) -%}
+      {%- endfor -%}
+      {{ argv }}
+  loop: "{{ rhel_vm_new }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+
+- name: Create and start the new VMs
+  community.libvirt.virt_install:
+    name: "{{ item.name }}"
+    import: true
+    osinfo:
+      name: rhel9.0
+    vcpus: "{{ item.vcpus }}"
+    memory: "{{ item.memory_mib }}"
+    disks:
+      - path: "{{ rhel_vm_dir }}/{{ item.name }}.qcow2"
+        format: qcow2
+    networks:
+      - network: "{{ rhel_vm_network }}"
+        mac:
+          address: "{{ item.mac }}"
+    autostart: true
+  loop: "{{ rhel_vm_new }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# The fact holds the VMs of this call; the group collects every VM created
+# in this run. The list entry goes along as host variable rhel_vm, which the
+# setup entry point reads. The caller adds the connection variables
+# (ansible_user, key, SSH arguments) to the same host names.
+- name: Publish the created VMs
+  ansible.builtin.set_fact:
+    rhel_vm_created: "{{ rhel_vm_new | map(attribute='name') | list }}"
+
+- name: Add the created VMs to the group rhel_vm_created
+  ansible.builtin.add_host:
+    name: "{{ item.name }}"
+    groups: rhel_vm_created
+    ansible_host: "{{ item.ip }}"
+    rhel_vm: "{{ item }}"
+  loop: "{{ rhel_vm_new }}"
+  loop_control:
+    label: "{{ item.name }}"

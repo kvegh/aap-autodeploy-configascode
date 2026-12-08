@@ -1,31 +1,26 @@
 ---
-# Create the AAP VM of a deployment version on the hypervisor.
+# Create the AAP VM of a deployment version on the hypervisor and set it up.
 #
-# The disk is a copy of the golden image (downloaded and checked by the image
-# download stage) in the vms pool, grown to the configured size. Its
-# filesystem is grown later, in the VM OS configuration stage. Before the first
-# boot, libguestfs (virt-customize) prepares the copy offline: the FQDN as
-# host name, the automation account with exactly its declared keys and its
-# sudo rule (as the host access bootstrap sets them on the hypervisor), an
-# empty machine-id and no Red Hat registration left from the image, and a
-# SELinux relabel for the files it wrote. No cloud-init. SSH host keys are
-# not touched: host key checking is off, as for the hypervisor.
+# The VM is built by the shared role rhel_vm (playbooks/roles/rhel_vm) from
+# the plain RHEL 9.9 KVM guest image (user decision 2026-12-08, option A:
+# no golden image): DHCP host entry, copy of the image grown to the
+# configured size, first-boot preparation with virt-customize (the FQDN
+# vm_fqdn as host name, the automation account with exactly its declared keys
+# and passwordless sudo, empty machine-id, no registration, no cloud-init,
+# SELinux relabel) and the AAP setup bundle copied in from the hypervisor to
+# aap_installer_sources_dir (unpacked by the install stage), then
+# virt-install with autostart. Only when the VM was created in this run, the
+# role's setup registers it with Red Hat, grows the root filesystem, updates
+# all packages and reboots if needed. A rerun with the VM defined touches
+# neither the VM nor its disk and does not update or reboot it.
 #
-# Every AAP VM gets a fixed address: a DHCP reservation on the internal
-# network named vm_name, with the VM's MAC and the lowest address of the CaC
-# range net_internal.aap_address_range that no reservation holds (user
-# decision 2026-12-04: the first AAP gets the first address, several AAP VMs,
-# one per deployment version, run side by side, none depends on a DHCP
-# lease). The range lies outside the DHCP pool, so no lease can hold one of its
-# addresses. A new VM's MAC is generated from vm_name and the hypervisor (the
-# same on a rerun). The reservation is added live and persistent with
-# community.libvirt.virt_net (command modify, matched by MAC) before the VM
-# exists; the instance retire job removes it. For a defined VM the stage only
-# names its reservation (found by the VM's MAC) vm_name, so a reservation
-# made before 0.15.0 (the main AAP's 'aap') is adopted with its address. A
-# defined VM without any reservation (a DHCP-only AAP VM of an older version)
-# stops the run: retire and recreate it. The VM starts with the host. Its RHEL
-# 9 OS type gives it virtio disk and network devices.
+# Every AAP VM gets a fixed address (user decision 2026-12-04): the lowest
+# address of the CaC range net_internal.aap_address_range that no DHCP
+# reservation of the network holds, with a MAC generated from vm_name and the
+# hypervisor (the same on a rerun, so a run that failed after writing the
+# reservation finds its own address again). The range lies outside the DHCP
+# pool. The role writes the reservation, named vm_name; the instance retire
+# job removes it.
 #
 # The VM is not recorded anywhere: the AAP inventory holds only Git values.
 # This run adds it to its in-memory inventory (tasks/aap-vm-host-add.yml: the
@@ -33,48 +28,39 @@
 # hypervisor as jump host) and proves login and sudo; every later stage that
 # reaches the VM derives it the same way.
 #
-# Rerunnable: once the VM is defined, the disk is neither resized nor
-# customized again and the VM is left as it is. A run that failed before the
-# VM was defined repeats the preparation on the same copy.
-#
 # Runs as the automation account on the managed port (ansible_port of the
 # CaC host). The machine credential logs in on both hops, the hypervisor and
 # the VM.
+#
+# Credentials: the hypervisor's machine credential and "AutoDeploy - Red Hat
+# Subscription" (rhsm_org_id, rhsm_activation_key).
 #
 # Required variables, from the CaC inventory unless noted:
 #   autodeploy_deployment_version   from the deployment version stage, for example v29
 #   vm_name                VM, short host and reservation name, for example aap27-v29
 #   vm_fqdn                host name set in the VM, for example aap27.v29.example.com
-#   vm_base_image          golden image on the hypervisor
-#   vm_disk_path           VM disk in the vms pool
+#   vm_image               base image on the hypervisor (RHEL 9.9 KVM guest image)
+#   vm_dir                 directory of the VM disks (the vms pool)
 #   vm_disk_size           disk size as qemu-img takes it, for example 60G
 #   vm_vcpus               virtual CPUs
 #   vm_memory_mib          memory in MiB
-#   vm_osinfo              libosinfo name of the guest OS
 #   vm_network             libvirt network
-#   net_internal           internal network: aap_address_range {start, end},
-#                          addresses of the AAP VMs' reservations (same first
-#                          three octets, the last one counts up)
-#   vm_autostart           start the VM with the host
 #   vm_connection          host variables of the VM besides its address:
 #                          ansible_fqdn, ansible_ssh_common_args (jump through
 #                          the hypervisor)
+#   net_internal           internal network: aap_address_range {start, end}
+#                          (same first three octets, the last one counts up)
+#   aap_installer_bundle   setup bundle on the hypervisor (image download stage)
+#   aap_installer_sources_dir   directory in the VM the bundle is copied to
 #   host_automation_user   automation account, the user of the AAP machine credential
 #   host_authorized_keys   dict user name -> list of public keys
-#   host_automation_sudo_rule  sudoers rule of the automation account
 
 - name: Create the AAP VM
   hosts: autodeploy_target
   become: true
   gather_facts: false
   vars:
-    # libvirt keeps the definition of every system VM here; the disk steps
-    # below must never touch the disk of a defined, possibly running VM.
-    vm_definition: "/etc/libvirt/qemu/{{ vm_name }}.xml"
-    vm_defined: "{{ vm_name in vm_list.list_vms }}"
-    vm_mac: >-
-      {{ vm_interfaces.get_interfaces.network_interfaces.interface_1.mac if vm_defined
-         else '52:54:00' | community.general.random_mac(seed=inventory_hostname ~ vm_name) }}
+    vm_mac: "{{ '52:54:00' | community.general.random_mac(seed=inventory_hostname ~ vm_name) }}"
     vm_reservations: "{{ vm_network_hosts.matches | default([]) | map(attribute='host') | list }}"
     vm_reservation_own: "{{ vm_reservations | selectattr('mac', 'equalto', vm_mac) | first | default({}) }}"
     vm_address_prefix: "{{ net_internal.aap_address_range.start | regex_replace('[.][0-9]+$', '') }}"
@@ -86,18 +72,6 @@
       {{ vm_reservation_own.ip if vm_reservation_own
          else vm_address_range | reject('in', vm_reservations | map(attribute='ip')) | first | default('') }}
   tasks:
-    - name: List the defined VMs
-      community.libvirt.virt:
-        command: list_vms
-      register: vm_list
-
-    - name: Read the defined AAP VM's MAC
-      community.libvirt.virt:
-        name: "{{ vm_name }}"
-        command: get_interfaces
-      register: vm_interfaces
-      when: vm_defined
-
     - name: Read the AAP VMs' network
       community.libvirt.virt_net:
         name: "{{ vm_network }}"
@@ -116,88 +90,61 @@
         vm_network_hosts.failed | default(false)
         and 'does not reference a node' not in vm_network_hosts.msg | default('')
 
-    - name: Require a reservation for a defined AAP VM and a free address for a new one
+    # A defined VM holds its own reservation (same generated MAC), so this
+    # fails only for a new VM when the range is full.
+    - name: Require a free address for the AAP VM
       ansible.builtin.assert:
-        that:
-          - not vm_defined or vm_reservation_own | length > 0
-          - vm_address | length > 0
+        that: vm_address | length > 0
         fail_msg: >-
-          {{ vm_name ~ ' is defined without a DHCP reservation (a DHCP-only AAP VM of an older version): retire and recreate it.'
-             if vm_defined else 'No free address left in ' ~ net_internal.aap_address_range.start ~ ' - '
-             ~ net_internal.aap_address_range.end ~ ': retire an AAP or widen the range.' }}
+          No free address left in {{ net_internal.aap_address_range.start }} -
+          {{ net_internal.aap_address_range.end }}: retire an AAP or widen the range.
 
-    - name: Reserve the AAP VM's address on its network
-      community.libvirt.virt_net:
-        name: "{{ vm_network }}"
-        command: modify
-        xml: "<host mac='{{ vm_mac }}' name='{{ vm_name }}' ip='{{ vm_address }}'/>"
-
-    - name: Copy the golden image into the VM pool
-      ansible.builtin.copy:
-        src: "{{ vm_base_image }}"
-        dest: "{{ vm_disk_path }}"
-        remote_src: true
-        force: false
-        mode: preserve
-
-    # No module resizes a disk image file without its volume XML.
-    - name: Grow the VM disk to its configured size
-      ansible.builtin.command:
-        argv: [qemu-img, resize, "{{ vm_disk_path }}", "{{ vm_disk_size }}"]
-        creates: "{{ vm_definition }}"
-
-    # No module edits a disk image offline; virt-customize is libguestfs' tool.
-    - name: Prepare the VM disk for its first boot
-      ansible.builtin.command:
-        argv:
-          - virt-customize
-          - --add
-          - "{{ vm_disk_path }}"
-          - --no-network
-          - --hostname
-          - "{{ vm_fqdn }}"
-          - --run-command
-          - "id {{ host_automation_user }} || useradd {{ host_automation_user }}"
-          - --run-command
-          - "rm -f ~{{ host_automation_user }}/.ssh/authorized_keys"
-          - --ssh-inject
-          - "{{ host_automation_user }}:string:{{ host_authorized_keys[host_automation_user] | join('\n') }}"
-          - --write
-          - "/etc/sudoers.d/{{ host_automation_user }}:# Managed by aap-autodeploy-configascode\n{{ host_automation_sudo_rule }}\n"
-          - --chmod
-          - "0440:/etc/sudoers.d/{{ host_automation_user }}"
-          - --truncate
-          - /etc/machine-id
-          - --run-command
-          - subscription-manager clean
-          - --selinux-relabel
-        creates: "{{ vm_definition }}"
-
-    - name: Create and start the AAP VM
-      community.libvirt.virt_install:
-        name: "{{ vm_name }}"
-        import: true
-        osinfo:
-          name: "{{ vm_osinfo }}"
-        vcpus: "{{ vm_vcpus }}"
-        memory: "{{ vm_memory_mib }}"
-        disks:
-          - path: "{{ vm_disk_path }}"
-            format: qcow2
-        networks:
-          - network: "{{ vm_network }}"
-            mac:
-              address: "{{ vm_mac }}"
-        autostart: "{{ vm_autostart }}"
+    - name: Create the AAP VM if it is not defined
+      ansible.builtin.include_role:
+        name: rhel_vm
+      vars:
+        rhel_vm_image: "{{ vm_image }}"
+        rhel_vm_dir: "{{ vm_dir }}"
+        rhel_vm_network: "{{ vm_network }}"
+        rhel_vm_user: "{{ host_automation_user }}"
+        rhel_vm_user_keys: "{{ host_authorized_keys[host_automation_user] }}"
+        rhel_vm_list:
+          - name: "{{ vm_name }}"
+            mac: "{{ vm_mac }}"
+            ip: "{{ vm_address }}"
+            fqdn: "{{ vm_fqdn }}"
+            vcpus: "{{ vm_vcpus }}"
+            memory_mib: "{{ vm_memory_mib }}"
+            disk_size: "{{ vm_disk_size }}"
+            copy_in:
+              - src: "{{ aap_installer_bundle }}"
+                dest: "{{ aap_installer_sources_dir }}"
 
     - name: Add the AAP VM to this run
       ansible.builtin.import_tasks: tasks/aap-vm-host-add.yml
 
+# Only a VM created above is in the group: registration, root growth,
+# update and the reboot run once, at creation.
+- name: Set up the new AAP VM
+  hosts: rhel_vm_created
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Register, grow and update the new VM
+      ansible.builtin.include_role:
+        name: rhel_vm
+        tasks_from: setup
+      vars:
+        rhel_vm_rhsm_org: "{{ rhsm_org_id }}"
+        rhel_vm_rhsm_activation_key: "{{ rhsm_activation_key }}"
+
+- name: Prove login and sudo on the AAP VM
+  hosts: "aap*-{{ autodeploy_deployment_version }}"
+  become: true
+  gather_facts: false
+  tasks:
     - name: Wait until the AAP VM accepts SSH logins through the hypervisor
       ansible.builtin.wait_for_connection:
-      delegate_to: "{{ vm_name }}"
 
-    - name: Prove login and sudo on the AAP VM
+    - name: Prove login and sudo
       ansible.builtin.ping:
-      delegate_to: "{{ vm_name }}"
-      become: true

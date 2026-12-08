@@ -27,19 +27,21 @@ Workflow "AutoDeploy - Hypervisor deploy", once per hypervisor:
 2. Hypervisor OS config: `20-hypervisor-setup` (eight stages in
    `playbooks/hypervisor/`: base, virtualization, SELinux, storage, networks,
    firewall, web edge, tuning), `21-hypervisor-reboot-verify`,
-   `22-images-download` (pinned images incl. the golden image).
+   `22-images-download` (pinned images and the AAP setup bundle).
 
 Workflow "AutoDeploy - AAP deploy", once per AAP instance (survey
 `deployment_version`, empty draws the next number):
 
-3. AAP VM deploy: `30-deployment-version-assign`, `31-aap-vm-create` (golden
-   image copy, virt-customize, fixed MAC, login via jump; the VM is added in
-   memory, not as an inventory host).
-4. AAP VM OS config: `40-aap-vm-os-config` (registration, update, snapshot
-   before the install, shared CA, root filesystem, packages).
+3. AAP VM deploy: `30-deployment-version-assign`, `31-aap-vm-create` (role
+   `rhel_vm`: RHEL 9.9 image, virt-customize with the setup bundle copied in,
+   fixed MAC and address; registration, root growth, update only at
+   creation; login via jump; the VM is added in memory, not as an inventory
+   host).
+4. AAP VM OS config: `40-aap-vm-os-config` (snapshot before the install,
+   shared CA, installer account, packages).
 5. AAP software deployment: `11-dns-record-publish` with the AAP name (job
    template 50), `51-aap-certificate-request` (Let's Encrypt),
-   `52-aap-install` (containerized installer with vault secrets, snapshot
+   `52-aap-install` (bundle unpack, containerized installer with vault secrets, snapshot
    after the install, vhost, public URL proof).
 6. AAP platform config: `60-aap-platform-config` (hub and MCP tokens into the
    vault, subscription, credential type and credentials).

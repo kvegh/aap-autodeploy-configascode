@@ -1,0 +1,9 @@
+---
+# Generic defaults; every caller passes its own values from its private
+# configuration where they differ. windows_vm_list has no default (README.md).
+
+# Directory of the VM disks, <windows_vm_dir>/<VM name>.qcow2 (the vms pool).
+windows_vm_dir: /opt/vms
+
+# Seconds a new VM may take until the WinRM login succeeds.
+windows_vm_wait_timeout: 1800

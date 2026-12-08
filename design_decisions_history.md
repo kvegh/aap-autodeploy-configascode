@@ -1,5 +1,83 @@
 # Design decisions history
 
+## Shared RHEL and Windows VM roles implemented, AAP VM on RHEL 9.9 (0.19.0) — 2026-12-08 13:40 CET
+
+User decisions (Karoly Vegh, 2026-12-08 CET, in chat; entries "Shared VM
+roles: detailed decisions", "Shared Windows VM role", "Shared VM role
+narrowed to RHEL guests", private "Address plan per project"), implemented
+by an agent, committed locally, not pushed, not run:
+- Role `rhel_vm` (`playbooks/roles/rhel_vm/`, on the hypervisor): for each VM
+  of the caller's list that is not defined: DHCP host entry
+  (`community.libvirt.virt_net` `modify`), image copy (default
+  `/opt/images/rhel-9.9-x86_64-kvm.qcow2`, per-VM `image`) to
+  `<vm_dir>/<name>.qcow2`, `qemu-img resize`, `virt-customize` (user, keys,
+  sudoers, machine-id, `subscription-manager clean`, cloud-init removed,
+  relabel), `virt_install`. Entry point `setup` (second play, group
+  `rhel_vm_created`) for VMs created in this run only: rhc, root growth,
+  `dnf` update, reboot only if `dnf needs-restarting -r` says so; per-VM
+  `register: false` skips registration and update. Exposes fact and group
+  `rhel_vm_created`.
+- Role `windows_vm`: skip existing VMs; DHCP entries per NIC; `qemu-img
+  convert -S 4k` full sparse copy (no overlay); `community.libvirt.virt_install`
+  with q35, SATA, e1000e, VNC on 127.0.0.1, UEFI per entry, 1..n NICs; waits
+  for a WinRM login; exposes fact and group `windows_vm_created`. AD's NIC
+  check dropped, activation unchanged.
+- `usecase-aap-infra.yml`: the nested use case run gets `ANSIBLE_ROLES_PATH`
+  = this checkout's `playbooks/roles` (then AAP's own roles path).
+- AAP VM (option A): stage 31 calls `rhel_vm` with the allocated MAC/address
+  (allocation from `net_internal.aap_address_range` kept in the stage), so
+  registration, root growth and update run once at creation; stage 40 loses
+  registration, update (import of stage 14) and root growth, and gains the
+  installer account (user, sudoers, linger) the golden image provided;
+  stage 52 unpacks the setup bundle 2.7-12.5. Stage 14's `rhel_update_hosts`
+  override and the network template's fixed reservations and DNS hosts are
+  removed as dead code; the pre-0.15.0 reservation adoption and the
+  DHCP-only VM check of stage 31 are removed.
+Why: one VM implementation instead of copies in four projects and stage 31
+(analysis `~/claude-wd/vm-roles-analysis/00-overview.md`); no golden image to
+maintain; setup only at creation, a newer patch level means a rebuild.
+Agent choices:
+- The bundle reaches the VM by `virt-customize --copy-in` at creation (role
+  key `copy_in`), not by `ansible.builtin.copy` in stage 52: the bundle is on
+  the hypervisor, and `copy` would move 4.7 GB through the execution
+  environment; stage 52 only unpacks (`unarchive remote_src`).
+- The roles rely on the caller for connection variables (`add_host`); the RHEL
+  role sets only `ansible_host` = `ip` and the host variable `rhel_vm`.
+- DHCP entries are written only for new VMs (existing VMs keep their entries
+  until rebuilt, matching "address changes take effect when the VMs are
+  rebuilt").
+- Root growth only when `disk_size` is set, device from the mount facts (no
+  `rhel_vm_root` parameter); OS type `rhel9.0` and autostart fixed in the
+  RHEL role; Windows VMs not autostarted (as today); NIC `ip` optional.
+- `windows_vm` uses `community.libvirt.virt_install` instead of raw
+  `virt-install`: 2.4.0 covers `boot: uefi`, `machine`, disk `bus`, NIC
+  `model`, `graphics listen` (command line rendered locally from the module's
+  builder, equal to the projects' argv).
+- Stage 40: installer account kept as `aap_service` with
+  `community.general.sudoers`; `loginctl enable-linger` added (the installer
+  runs through become_user without a login session); `acl` and `passt` added
+  to `vm_packages` (private).
+- JT 31 gets the credential "AutoDeploy - Red Hat Subscription", JT 40 drops
+  it (private).
+Verified: YAML load of all changed files; `ansible-playbook --syntax-check`
+in the AutoDeploy EE (ansible-core 2.20.10) for stages 14, 20, 22, 31, 40,
+52, retire, the deployer infra node and a static import of both roles;
+Jinja expressions of the roles evaluated in the EE with sample lists (new-VM
+selection, copy_in arguments, NIC list, DHCP loop, root device split); the
+virt-install command lines rendered by community.libvirt 2.4.0's builder;
+network template rendered with the new private values. ansible-lint not run
+(not functional on the workstation).
+Not tested (full hardware reset test planned by the user): every role and
+stage step on libvirt; free space for the 4.7 GB copy-in in the 9.9 image's
+root filesystem before growth (about 8 GiB expected); bundle top directory
+name `...-bundle-2.7-12.5-x86_64`; root partition layout of the 9.9 image;
+installer on the plain image (linger, firewalld, podman/passt); WinRM wait
+by delegation; `virt_install state: absent` deleting `<name>.qcow2` in the
+retire job (the module deletes the domain's volumes by path, as before).
+The use case callers (AIOps, sniper, Windows patching, AD, assistant team)
+are not switched yet; existing AAP VMs (v35, v36) cannot rerun stage 52
+with the new `aap_installer_dir` (no bundle copied in).
+
 ## Shared VM roles: detailed decisions (not implemented) — 2026-12-08 13:22 CET
 
 User decisions (2026-12-08 CET, in chat), based on the agent analysis

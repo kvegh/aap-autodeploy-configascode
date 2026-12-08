@@ -1,0 +1,95 @@
+---
+# Create the Windows VMs of windows_vm_list that are not defined yet and wait
+# until their WinRM login succeeds. Runs on the hypervisor with become. A
+# defined VM is never touched: no DHCP entry, no disk step, no wait.
+#
+# For each new VM: a DHCP host entry for every NIC with an address, a full
+# sparse copy of its image to <windows_vm_dir>/<name>.qcow2 (no overlay: the
+# copy costs time at install, not at runtime), virt-install (import, q35,
+# SATA disk, e1000e NICs, so the images need no VirtIO drivers; VNC on
+# 127.0.0.1; UEFI when the entry says so; not autostarted, as before). The
+# new VMs are published as the fact windows_vm_created (names) and the
+# in-memory group windows_vm_created; project steps such as the evaluation
+# rearm run on those only.
+#
+# The caller adds every VM of the list as inventory host (add_host, same
+# name) with its WinRM connection variables before this role runs; the wait
+# logs in with them.
+
+- name: List the defined VMs
+  community.libvirt.virt:
+    command: list_vms
+  register: windows_vm_defined
+
+- name: Pick the VMs to create
+  ansible.builtin.set_fact:
+    windows_vm_new: "{{ windows_vm_list | rejectattr('name', 'in', windows_vm_defined.list_vms) | list }}"
+
+# Matched by MAC; added live and persistent on each NIC's network (which must
+# have DHCP). Only for new VMs.
+- name: Add the DHCP host entries of the new VMs' NICs
+  community.libvirt.virt_net:
+    name: "{{ item.1.network }}"
+    command: modify
+    xml: "<host mac='{{ item.1.mac }}' name='{{ item.0.name }}' ip='{{ item.1.ip }}'/>"
+  loop: "{{ windows_vm_new | subelements('nics') }}"
+  loop_control:
+    label: "{{ item.0.name }} {{ item.1.network }}"
+  when: item.1.ip is defined
+
+# No module copies a disk image sparsely. A disk left by an earlier failed
+# run is overwritten, so virt-install only ever sees a complete copy.
+- name: Copy the base images to the new VMs' disks
+  ansible.builtin.command:
+    argv: [qemu-img, convert, -f, qcow2, -O, qcow2, -S, 4k, "{{ item.image }}", "{{ windows_vm_dir }}/{{ item.name }}.qcow2"]
+  loop: "{{ windows_vm_new }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+
+- name: Create and start the new VMs
+  community.libvirt.virt_install:
+    name: "{{ item.name }}"
+    import: true
+    machine: q35
+    osinfo:
+      name: "{{ item.osinfo }}"
+    vcpus: "{{ item.vcpus }}"
+    memory: "{{ item.memory_mib }}"
+    boot: "{{ 'uefi' if item.uefi | default(false) else omit }}"
+    disks:
+      - path: "{{ windows_vm_dir }}/{{ item.name }}.qcow2"
+        format: qcow2
+        bus: sata
+    # One NIC per nics entry, in list order.
+    networks: >-
+      {%- set nics = [] -%}
+      {%- for nic in item.nics -%}
+      {%- set _ = nics.append({'network': nic.network, 'mac': {'address': nic.mac}, 'model': {'type': 'e1000e'}}) -%}
+      {%- endfor -%}
+      {{ nics }}
+    graphics:
+      type: vnc
+      listen: 127.0.0.1
+  loop: "{{ windows_vm_new }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Publish the created VMs
+  ansible.builtin.set_fact:
+    windows_vm_created: "{{ windows_vm_new | map(attribute='name') | list }}"
+
+- name: Add the created VMs to the group windows_vm_created
+  ansible.builtin.add_host:
+    name: "{{ item }}"
+    groups: windows_vm_created
+  loop: "{{ windows_vm_created }}"
+
+# A WinRM login, not just the open port: the first boot finishes setup after
+# WinRM starts listening. Runs with each VM's own connection variables.
+- name: Wait until the new VMs accept the WinRM login
+  ansible.builtin.wait_for_connection:
+    timeout: "{{ windows_vm_wait_timeout }}"
+  delegate_to: "{{ item }}"
+  become: false
+  loop: "{{ windows_vm_created }}"

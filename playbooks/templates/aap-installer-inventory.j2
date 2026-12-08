@@ -10,7 +10,8 @@
 # Sources: "history" = design_decisions_history.md of this repository;
 # "install guide" / "extend guide" = AAP 2.7 PDFs, page numbers in brackets.
 # Settings marked "golden image" were restored from the golden image's baked
-# inventory (user decision 2026-12-03, history).
+# inventory (user decision 2026-12-03, history); the golden image itself is
+# no longer used (plain RHEL 9.9 VM since 2026-12-08).
 
 # Platform gateway: growth topology, all components on this host
 # (history 2026-11-20; install guide p37).
@@ -67,9 +68,10 @@ postgresql_admin_password={{ vaulted_aap_installer.postgresql_admin_password }}
 # 2026-11-20; install guide p38, p117: default cluster).
 redis_mode={{ aap_installer_redis_mode }}
 
-# Container images come from the bundle unpacked in the golden image, not
-# from a registry: offline bundle install, no registry credentials
-# (history 2026-11-20, 2026-12-03; install guide p35, p102).
+# Container images come from the setup bundle the install stage unpacks on
+# the VM, not from a registry: offline bundle install, no registry
+# credentials (history 2026-11-20, 2026-12-03, 2026-12-08; install guide
+# p35, p102).
 bundle_install=true
 bundle_dir={{ aap_installer_dir }}/bundle
 
