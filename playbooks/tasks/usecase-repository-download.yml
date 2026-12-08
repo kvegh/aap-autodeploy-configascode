@@ -30,6 +30,17 @@
     file: "{{ cac_scratch.path }}/usecases/{{ cac_usecase }}/env_variables.yml"
   no_log: true
 
+# The deployer survey takes the target AAP as free text (a fixed list would
+# be a snapshot from the base configuration run); the current vault is the
+# source of truth for which AAPs exist.
+- name: Check that the target AAP is known
+  ansible.builtin.assert:
+    that: usecase_target_aap in (vaulted_aap_instance_tokens | default({}, true))
+    fail_msg: >-
+      Unknown target AAP '{{ usecase_target_aap }}'. Available:
+      {{ (vaulted_aap_instance_tokens | default({}, true)).keys() | list | join(', ') }}
+    quiet: true
+
 - name: Load the use case catalog
   ansible.builtin.include_vars:
     file: "{{ cac_scratch.path }}/{{ usecase_catalog_file }}"

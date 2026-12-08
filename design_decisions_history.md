@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Target AAP as free text, checked against the current vault (0.18.0) — 2026-12-08 12:19 CET
+
+User decision (2026-12-08 CET, in chat, option A of three): the deployer
+survey's "Target AAP" was a fixed list rendered at the base configuration run
+(stage 70), so later AAPs were missing and retired ones stayed. Now it is a
+free-text field; the shared download step of every use case workflow asserts
+the name against `vaulted_aap_instance_tokens` right after loading the vault
+and lists the available AAPs when it is unknown (nothing has changed yet at
+that point). Rejected: refreshing the list on every AAP from stage 60 and
+retire (cross-AAP writes, fails on stopped AAPs); re-running stage 70 by hand.
+Agent choice: the check sits in the workflow step, not in the launcher job,
+because the launcher has no access to the private repository (no extra
+credentials). Existing AAPs keep the old list until stage 70 runs again there.
+
 ## Token store as marked blocks in the inline-vault file (0.17.0) — 2026-12-08 09:52 CET
 
 User decisions (Karoly Vegh, in chat, 2026-12-08 CET): the AutoDeploy vault

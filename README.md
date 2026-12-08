@@ -394,8 +394,10 @@ Route timeouts keep their defaults.
 
 The use case deployer (job template "Deploy UseCases to AAP",
 `usecase-deploy.yml`) runs, for each use case chosen in its survey, that use
-case's workflow on the AAP it lives on, passing the target AAP chosen in the
-second survey question (an AAP VM name with tokens in the vault). Each
+case's workflow on the AAP it lives on, passing the target AAP typed into the
+second survey question (free text, an AAP VM name; each workflow's first step
+checks it against the AAPs with tokens in the current vault and lists them if
+it is unknown). Each
 workflow has the same three generic nodes, infra → config → content
 (`usecase-aap-infra.yml`, `usecase-aap-config.yml`, `usecase-aap-content.yml`);
 only the workflow variable `usecase_name` differs. Each node downloads the
