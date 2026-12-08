@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Shared VM roles: detailed decisions (not implemented) — 2026-12-08 13:22 CET
+
+User decisions (2026-12-08 CET, in chat), based on the agent analysis
+`~/claude-wd/vm-roles-analysis/00-overview.md` (local, not in Git):
+- Roles come from this repository's main branch; no pinning or version
+  mechanism (all use case catalog refs are `main`); role changes land together
+  with the use case adjustments.
+- VM setup (Red Hat registration, root disk growth, package update with reboot
+  if needed) runs only for VMs created in the same run, detected by the
+  existence check; no stored flag; a newer patch level means rebuilding the VM.
+  Exceptions as values: sniper demo clients never registered or updated (RHEL
+  9.4); the Satellite is updated only at creation (afterwards only through
+  `satellite-maintain`), so the separate update in sniper's
+  `satellite-prepare.yml` goes away. AIOps guests are now updated at creation.
+- Disk files are named `<VM name>.qcow2` in both roles; the projects' destroy
+  jobs follow in the same release.
+- Windows role: waits for a successful WinRM login; AD's NIC check of existing
+  VMs is dropped.
+- The AAP VM (stage 31) moves to the RHEL role with the RHEL 9.9 image and the
+  new installer bundle 2.7-12.5 (Drive `aap-backups/2026-12-08/installers/`) in
+  the same round (option A), replacing the golden image; stage 52 copies and
+  unpacks the bundle.
+Removal (destroy/retire) stays in each project.
+
 ## Shared Windows VM role for all Windows VMs (decision, not implemented) — 2026-12-08 12:43 CET
 
 User decision (2026-12-08 CET, in chat): all Windows VMs (disconnected Windows
