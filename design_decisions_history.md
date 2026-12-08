@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Shared deploy and retire job templates per OS (decision, not implemented) — 2026-12-08 19:01 CET
+
+User decisions (2026-12-08 CET, in chat): VM removal moves into the shared roles
+too (RHEL: unregister from Red Hat if registered, then delete VM, disk and
+DHCP entry; Windows: VM, disk, UEFI NVRAM and stage snapshot files
+`<name>-*`), and AutoDeploy's base configuration creates four job templates on
+every AAP, separate per OS like the roles: "AutoDeploy - Deploy RHEL VMs",
+"AutoDeploy - Retire RHEL VMs", "AutoDeploy - Deploy Windows VMs",
+"AutoDeploy - Retire Windows VMs" (rejected: one shared pair calling both
+roles). They replace the projects' own destroy/retire jobs (AIOps
+`destroy.yml`, sniper `vms-destroy.yml`, `windows-vms-destroy.yml`, assistant
+team "Retire VM"). Fits the separate decision recorded in the private history
+(AutoDeploy owns generic guest provisioning). Timing: built after the running
+full test; until then the assistant team's own Retire also unregisters (user
+decision). Status: decided, not implemented.
+
 ## rhel_vm: host name default evaluated only without fqdn (0.19.1) — 2026-12-08 18:35 CET
 
 Found during the user-approved full test of hactar-ng (bead bead-wd-1lp9),
