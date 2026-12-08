@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Old repository archived, umbrella points here — 2026-12-08 06:21 CET
+
+User decision (2026-12-08 CET, in chat): the replaced repository
+`kvegh/aap_autodeploy_configascode` is archived on GitHub (read-only, history
+kept); the umbrella AAP-advanced-features uses this repository as its AutoDeploy
+submodule (umbrella `666bbd0`). Documentation only, no version change.
+
 ## AutoDeploy prefix naming, NGNG suffixes removed (0.16.0) — 2026-12-08 ~05:35 CET
 
 User decisions (Karoly Vegh, in chat, 2026-12-07 evening CET): remove every
