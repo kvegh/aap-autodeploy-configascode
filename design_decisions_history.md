@@ -1,5 +1,35 @@
 # Design decisions history
 
+## AutoDeploy prefix naming, NGNG suffixes removed (0.16.0) — 2026-12-08 ~05:35 CET
+
+User decisions (Karoly Vegh, in chat, 2026-12-07 evening CET): remove every
+NGNG / NG-NG / "hactar-ng" suffix-style object name and give all AutoDeploy
+AAP objects an "AutoDeploy" prefix; "try not to break anything, but don't
+overengineer; we test later". Why: the NG/NGNG suffixes are leftovers of the
+parallel rebuild next to the old implementation; sensible names with one
+common prefix, and labels where AAP allows them.
+Naming scheme (README Parts, TLDR): stage job templates `PS AutoDeploy -
+<what>` (for example "30 AutoDeploy - Deployment version"), other job
+templates and workflows `AutoDeploy - <what>` ("AutoDeploy - CaC apply",
+"AutoDeploy - Instance retire", "AutoDeploy - Hypervisor deploy",
+"AutoDeploy - AAP deploy"), inventory and project "AutoDeploy", credentials
+"AutoDeploy - <what>" ("AutoDeploy - CaC repository", "AutoDeploy -
+Hypervisor SSH", "AutoDeploy - AAP API", ...). Job templates, workflows and
+the inventory carry the new label `autodeploy_aap`; AAP has no labels for
+projects and credentials. Change (`36ffa83`): docs and playbook comments
+only; the objects themselves are defined in the private CaC (private 0.15.0,
+which also renames the vault keys atomically, without transition keys).
+Agent choices (approved by the user): the credential names "AutoDeploy - CaC
+repository" and "AutoDeploy - Hypervisor SSH". Agent choice: the README's
+17 November 2026 test record now names the job template by function ("the
+deployment version job template, then number 01") instead of its old name.
+Alternatives: an "AAP AutoDeploy" prefix (rejected by the user for now);
+dual vault keys for a transition (rejected as overengineering).
+Status: prepared locally, not pushed and not applied live; the live rename
+of the production and v35 objects needs the user's per-run approval, then
+push. Real host names and DNS labels ("hactar-ng") are configuration and
+unchanged.
+
 ## fail2ban default ban port limited to the web ports (0.15.1) — 2026-12-07 ~13:05 CET
 
 User decision (2026-12-07 ~12:55 CET): nginx fail2ban jails must ban only
