@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Shared VM role narrowed to RHEL guests (decision, not implemented) — 2026-12-08 12:31 CET
+
+User decision (2026-12-08 CET, in chat), supersedes "Shared VM role covers all
+images" of the same day: the shared role builds RHEL guests only (AIOps TRA and
+testserver1, sniper Satellite and clients with their image as a parameter, the
+assistant team VM; the AAP VM possibly later). Reason (agent analysis of the
+code): AIOps `aap-infra.yml:153-290`, sniper `aap-infra.yml:123-266` and stage
+31 `31-aap-vm-create.yml:90-177` use the same steps (DHCP entry, resize,
+virt-customize, virt_install, wait, rhc), while Windows and AD differ (raw
+virt-install, UEFI, WinRM; `aap-infra.yml:277-340` and AD `:177-237`), so one
+role for all would mainly add switches. Windows and AD keep their own code for
+now; the Zabbix appliance gets its own playbook in AIOps. Status: decided, not
+implemented.
+
 ## Target AAP as free text, checked against the current vault (0.18.0) — 2026-12-08 12:19 CET
 
 User decision (2026-12-08 CET, in chat, option A of three): the deployer
