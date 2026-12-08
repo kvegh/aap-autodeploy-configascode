@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Production AAP stays as the reference — 2026-12-08 06:23 CET
+
+User decision (2026-12-08 CET, in chat): production AAP stays as it is,
+including its older objects that still use the archived repository
+`kvegh/aap_autodeploy_configascode` (for example Job template 80 "Deploy AAP
+Autodeploy Configascode CaC" and Inventory 8 "AAP AutoDeploy - Rebuild
+Hypervisor"). It serves as the functional reference; the goal is to be able to
+rebuild its functionality from scratch with AutoDeploy and the use case
+repositories. No cleanup of production objects is planned.
+
 ## Old repository archived, umbrella points here — 2026-12-08 06:21 CET
 
 User decision (2026-12-08 CET, in chat): the replaced repository
