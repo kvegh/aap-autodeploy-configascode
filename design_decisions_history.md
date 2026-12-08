@@ -1,5 +1,28 @@
 # Design decisions history
 
+## Rocky Linux repositories from one pinned mirror (0.19.2) — 2026-12-08 19:05 CET
+
+User decision (Karoly Vegh, 2026-12-08 CET, in chat, relayed during the full
+test bead bead-wd-1lp9): pin one Rocky mirror verified current for BaseOS and
+AppStream instead of the mirrorlist, configured in the private CaC.
+Problem: jobs 5685 and 5686 (13 AutoDeploy - RHEL convert, workflow job 5679
+AutoDeploy - Hypervisor deploy) failed in "Update Rocky Linux to the latest
+packages": "nothing provides python3 = 3.9.25-17.el9_9.1 needed by
+python-unversioned-command-3.9.25-17.el9_9.1 from appstream". Cause (ad hoc
+5687-5689 on hactar-ng, mirror indexes): the build was released upstream on
+2026-12-08 04:31Z; the mirrorlist ordered mirror.rabisu.com (provider
+network, the stale mirror of the 2026-12-03 entry) and ftp.fau.de first,
+whose BaseOS lacked it, while AppStream came from a current mirror; fresh
+metadata did not help. Change: new task file `tasks/rocky-mirror-pin.yml`
+(`ansible.builtin.yum_repository`, one entry per repository of the CaC list
+`host_rocky_repos`, baseurl from `host_rocky_mirror_baseurl`, no
+mirrorlist), imported first in stage 12 (its system roles install firewalld
+and the SELinux tools) and in stage 13 after the RHEL check. Private 0.19.2
+`180cc5f` holds the values (RWTH Aachen mirror).
+Verified: the task in the AutoDeploy EE against copies of the host's repo
+files (sections rewritten with baseurl, other sections kept, second run
+unchanged); syntax check of stage 13. Live: rerun of JT 198 in this test.
+
 ## Shared deploy and retire job templates per OS (decision, not implemented) — 2026-12-08 19:01 CET
 
 User decisions (2026-12-08 CET, in chat): VM removal moves into the shared roles

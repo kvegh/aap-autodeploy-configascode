@@ -43,6 +43,9 @@
       ansible.builtin.meta: end_host
       when: ansible_facts['distribution'] == 'RedHat'
 
+    - name: Take the Rocky Linux packages from the pinned mirror
+      ansible.builtin.import_tasks: tasks/rocky-mirror-pin.yml
+
     # convert2rhel refuses to run unless the latest packages are installed
     # and the newest kernel is running.
     - name: Update Rocky Linux to the latest packages

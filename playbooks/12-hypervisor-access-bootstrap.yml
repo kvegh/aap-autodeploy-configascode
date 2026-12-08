@@ -94,6 +94,9 @@
       'AllowUsers': host_ssh_allow_users | join(' ')}) }}
     host_sshd_final_listen: ["{{ dns_host_ipv4 }}:{{ host_ssh_port }}", "{{ net_internal.address }}:{{ host_ssh_internal_port }}"]
   tasks:
+    - name: Take the Rocky Linux packages from the pinned mirror
+      ansible.builtin.import_tasks: tasks/rocky-mirror-pin.yml
+
     - name: Create the automation account
       ansible.builtin.user:
         name: "{{ host_automation_user }}"
