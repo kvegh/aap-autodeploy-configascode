@@ -1,5 +1,49 @@
 # Design decisions history
 
+## Token store as marked blocks in the inline-vault file (0.17.0) — 2026-12-08 09:52 CET
+
+User decisions (Karoly Vegh, in chat, 2026-12-08 CET): the AutoDeploy vault
+file in the private repository becomes plain YAML with inline `!vault` values
+(private 0.17.0, same format as RHEL-sniperpatching and Disconnected Windows
+since today), and the two playbooks that write AAP instance tokens stop
+decrypting and re-encrypting the whole file: they insert or remove the
+encrypted token lines with `ansible.builtin.blockinfile`; no helpers, native
+modules only, no overengineering.
+Change: `60-aap-platform-config.yml` keeps the GitHub contents API GET and the
+blob-SHA guarded PUT; in between it writes the downloaded file into a job-local
+`ansible.builtin.tempfile`, encrypts each token with the `ansible.builtin.vault`
+filter (vault ID `cac`, password `vaulted_cac_vault_password | string`),
+makes sure the bare key line `vaulted_aap_instance_tokens:` exists
+(`lineinfile`; also turns a former `{}` into the bare key), inserts the block
+`# BEGIN/END tokens of <vm_name>` after that line (`insertafter`), reads the
+copy with `slurp` and PUTs it. `instance-retire.yml` removes each retired
+AAP's block by its marker (`state: absent`) and writes only if a block was
+removed. Readers keep `vaulted_aap_instance_tokens[vm_name].hub/.mcp`; the two
+membership checks now use `default({}, true)` because a key line without
+blocks loads as null. Every task carrying secrets keeps `no_log: true`.
+Why: the whole-file round trip (`unvault | from_yaml | combine | to_nice_yaml |
+vault`) dropped comments and ruled out `!unsafe` and inline vault values.
+Alternatives rejected: a separate token file (option A, more files and loader
+changes for one mapping); keeping the whole-file round trip (loses comments,
+needs a whole-file vault).
+Agent choices: the encrypted lines are built in a `set_fact` before
+`blockinfile`, so rerunning the insert with the same fact is a no-op (the
+`vault` filter salts every call); a missing key line is appended at the end of
+the file; marker indented by two spaces under the key; the temporary copy is
+not deleted (it holds only encrypted values and goes away with the EE);
+`| string` is required on ansible-core 2.16, where an inline vault value is
+not a string for the `vault` filter (2.20 accepts both).
+Verified locally, no GitHub and no AAP: the tasks were extracted from the
+playbooks into a throwaway play and run on sample files (key missing, `{}`,
+existing marked block) on ansible-core 2.16.19 (local) and 2.20.10 (AutoDeploy
+EE): insert changed, second lineinfile and blockinfile unchanged, the result
+loads with the vault secret with the expected structure, retire removes only
+that block (second run unchanged; the file with an existing block is
+byte-identical to the original afterwards). Removing `aap27-v36` from a copy
+of the converted private file left exactly `aap27-v35` and all 24 keys.
+Not tested: stage 60 and the instance retire job against GitHub; they run at
+the next AAP deploy or retire (the user tests later).
+
 ## 2026-12-08 — AutoDeployer owns generic guest provisioning
 
 Recorded 2026-12-08 09:24:03 CET; the exact user-message time is unavailable. The user

@@ -127,9 +127,9 @@ Refactored, reviewed and committed:
 | AAP DNS and certificate | about 50 | 2 (DNS reuses the host DNS stage) |
 | AAP VM OS config | part of AAP install | 7 + VM host and snapshot task files + 1 handler, plus the RHEL update stage |
 | AAP install | 49 | 11 + VM host, snapshot and download task files + 2 handlers |
-| AAP platform config | part of AAP base config | 10 + download task file |
+| AAP platform config | part of AAP base config | 16 + download task file |
 | AAP base content config | about 300 (74 + about 230 in task files) | 10 + download task file |
-| Instance retire | 69 | 13 + 1 handler |
+| Instance retire | 69 | 17 + 1 handler |
 
 The reinstall stage ends by proving the server presents the host keys the
 provider reports for the last installation. The deployment version stage reads
@@ -224,7 +224,9 @@ CaC templates), deletes its DHCP reservation (`virsh net-update ... delete
 ip-dhcp-host`, matched by the name `vm_name`, live and persistent: the
 `community.libvirt.virt_net` `modify` command only adds or changes host
 entries), removes the AAP vhost and deletes the
-certificate of the AAP name with `certbot delete`. The AAP inventory holds no
+certificate of the AAP name with `certbot delete`. It also removes the AAP
+VM's token block from the private vault file (marked block, see the platform
+configuration stage). The AAP inventory holds no
 host per instance, so there is nothing to remove there. VMs and DNS go before the list, so a failed delete leaves the version live and
 a rerun finds its names again. After a reinstall the previous version stays
 live and in DNS until it is retired by hand; this is intended. Extension rule:
@@ -352,9 +354,18 @@ AAP's execution environment against the new AAP's public URL, logged in as
 `aap_base_user` (admin) with the installer's admin password from the vault.
 When the vault has no tokens for the AAP VM yet, it creates two Gateway
 tokens (read scope for the AAP's own hub, write scope for MCP clients) and
-writes them into the vault file through the GitHub contents API: decrypted
-with the vault password kept in the vault itself, the AAP's key added under
-`vaulted_aap_instance_tokens`, encrypted again, sent with the blob SHA. It
+writes them into the vault file through the GitHub contents API. The vault
+file is plain YAML with inline `!vault` values, so it is edited as text in a
+job-local copy and written back with the blob SHA (GitHub refuses the write if
+the file changed meanwhile): each token is encrypted on its own with the
+`ansible.builtin.vault` filter (vault ID `cac`, password
+`vaulted_cac_vault_password` from the vault), and `ansible.builtin.blockinfile`
+inserts them as one block marked `# BEGIN/END tokens of <vm_name>` right after
+the bare key line `vaulted_aap_instance_tokens:` (a `lineinfile` task first
+makes sure that line exists without a value; with no blocks the key loads as
+null, which the readers treat as empty). Comments and all other values stay
+untouched. The instance retire job removes the block of a retired AAP by its
+marker (`state: absent`) the same way. It
 attaches the subscription with the CoP role `controller_license` (Red Hat
 service account, filter from the CaC), then reads the private repository's
 AAP config tree (`aap_config_cac_dir`, `aap-config/`, outside `usecases/` so the CaC apply

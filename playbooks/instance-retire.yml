@@ -46,8 +46,8 @@
 #   vm_fqdn            AAP name, the name of its certificate and vhost
 #   vm_snapshot_names  dict of the AAP VM's snapshot names
 #   vm_network         libvirt network holding the AAP VM's reservation
-# From the vault: vaulted_cac_vault_password (to write the vault) and
-# vaulted_aap_instance_tokens (per AAP VM name).
+# From the vault: vaulted_aap_instance_tokens (per AAP VM name, one marked
+# block each).
 
 - name: Check the deployment versions to retire
   hosts: localhost
@@ -178,7 +178,7 @@
     retire_vault_path: "usecases/{{ cac_usecase }}/env_variables.yml"
     # Vault keys are AAP VM names; the version is a whole part of the name.
     retire_token_names: >-
-      {{ vaulted_aap_instance_tokens | default({}) | dict2items | map(attribute='key')
+      {{ vaulted_aap_instance_tokens | default({}, true) | dict2items | map(attribute='key')
       | select('search', '(?i)(^|[.-])(' ~ retire_labels | join('|') ~ ')([.-]|$)') | list }}
   tasks:
     # A partial list would let names survive while the version leaves the live
@@ -242,8 +242,36 @@
           register: retire_vault_file
           no_log: true
 
-        # Same rewrite as the base configuration job's token write: decrypt,
-        # replace the token dict, encrypt again; comments in the file are lost.
+        # Same text edit as the base configuration job's token write: in a
+        # job-local copy, each retired AAP's marked block is removed; comments
+        # and the other values stay as they are.
+        - name: Create a local copy of the vault file
+          ansible.builtin.tempfile:
+            suffix: .yml
+          register: retire_vault_copy
+
+        - name: Write the downloaded vault file into the copy
+          ansible.builtin.copy:
+            content: "{{ retire_vault_file.json.content | b64decode }}"
+            dest: "{{ retire_vault_copy.path }}"
+            mode: "0600"
+          no_log: true
+
+        - name: Remove the retired AAPs' token blocks from the copy
+          ansible.builtin.blockinfile:
+            path: "{{ retire_vault_copy.path }}"
+            marker: "  # {mark} tokens of {{ item }}"
+            state: absent
+          loop: "{{ retire_token_names }}"
+          register: retire_vault_blocks
+
+        - name: Read the edited copy
+          ansible.builtin.slurp:
+            src: "{{ retire_vault_copy.path }}"
+          register: retire_vault_edited
+          when: retire_vault_blocks is changed
+          no_log: true
+
         - name: Write the vault file without their tokens against the read blob SHA
           ansible.builtin.uri:
             url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ retire_vault_path }}"
@@ -259,16 +287,9 @@
               message: "Remove the tokens of {{ retire_token_names | join(', ') }}"
               branch: "{{ cac_repository_ref }}"
               sha: "{{ retire_vault_file.json.sha }}"
-              content: >-
-                {{ retire_vault_file.json.content | b64decode
-                | ansible.builtin.unvault(vaulted_cac_vault_password, vault_id='cac')
-                | from_yaml
-                | combine({'vaulted_aap_instance_tokens': vaulted_aap_instance_tokens
-                           | dict2items | rejectattr('key', 'in', retire_token_names) | items2dict})
-                | to_nice_yaml
-                | ansible.builtin.vault(vaulted_cac_vault_password, vault_id='cac')
-                | b64encode }}
+              content: "{{ retire_vault_edited.content }}"
             timeout: 30
+          when: retire_vault_blocks is changed
           changed_when: true
           no_log: true
 
