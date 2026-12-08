@@ -6,7 +6,7 @@ and dropping the rest. See [README.md](README.md) for the full picture.
 
 Rule: configuration is separated from execution code. This repository holds
 execution code only; all configuration lives in the private companion
-repository's CaC (inventory variables of AutoDeploy-NGNG), with no defaults in
+repository's CaC (inventory variables of AutoDeploy), with no defaults in
 the playbooks: accounts, sudo rules, host naming, ports, retry counts, the
 counter path and the CaC apply job's use case and ref included. Only
 third-party facts (software source URLs) stay in code. There only real
@@ -15,9 +15,10 @@ secrets are vault encrypted.
 ## What exists today
 
 Seven parts in two workflows; playbooks `PS-<subject>-<action>.yml`, job
-templates `AutoDeploy-NGNG PS <what>` (P part, S order).
+templates `PS AutoDeploy - <what>` (P part, S order), other job templates and
+workflows `AutoDeploy - <what>`, all with the label `autodeploy_aap`.
 
-Workflow "AutoDeploy-NGNG Hypervisor deploy", once per hypervisor:
+Workflow "AutoDeploy - Hypervisor deploy", once per hypervisor:
 
 1. Hypervisor install: `10-provider-reinstall` (erases and reinstalls Rocky
    Linux 9 after the survey confirmation), `11-dns-record-publish` (host name
@@ -28,7 +29,7 @@ Workflow "AutoDeploy-NGNG Hypervisor deploy", once per hypervisor:
    firewall, web edge, tuning), `21-hypervisor-reboot-verify`,
    `22-images-download` (pinned images incl. the golden image).
 
-Workflow "AutoDeploy-NGNG AAP deploy", once per AAP instance (survey
+Workflow "AutoDeploy - AAP deploy", once per AAP instance (survey
 `deployment_version`, empty draws the next number):
 
 3. AAP VM deploy: `30-deployment-version-assign`, `31-aap-vm-create` (golden

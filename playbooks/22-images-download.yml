@@ -18,7 +18,7 @@
 #   images_download            list of {remote, dest, sha256}, e.g.
 #                              {remote: 'drive:images/rhel9.qcow2', dest: /opt/vms/rhel9.qcow2, sha256: <64 hex>}
 #   images_rclone_conf         rclone configuration with the Drive remote,
-#                              supplied by the "Google Drive rclone-NGNG" credential
+#                              supplied by the "AutoDeploy - Google Drive" credential
 #   images_download_timeout    seconds per image; must stay below the job
 #                              template timeout
 #   images_min_free_gib        free GiB required on /opt when an image is missing

@@ -17,8 +17,8 @@
 # Rerunnable: an existing snapshot is kept and the VM is not shut down for it
 # again; the other steps converge.
 #
-# Credentials: the hypervisor's machine credential (both SSH hops) and Red Hat
-# Subscription-NGNG (rhsm_org_id, rhsm_activation_key).
+# Credentials: the hypervisor's machine credential (both SSH hops) and
+# "AutoDeploy - Red Hat Subscription" (rhsm_org_id, rhsm_activation_key).
 #
 # Required variables, from the workflow or the CaC inventory:
 #   autodeploy_deployment_version   deployment version, for example v29

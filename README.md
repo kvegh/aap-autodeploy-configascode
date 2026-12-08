@@ -41,14 +41,16 @@ This repository keeps what the old one proved and drops the rest.
   sysctl and KSM values, SELinux mode and booleans, sshd and fail2ban
   settings, paths, ports, sizes and timeouts that are design choices) lives in
   the private companion repository's CaC, as variables of the AAP inventory
-  AutoDeploy-NGNG. Playbooks carry no defaults for configuration values: a
+  AutoDeploy. Playbooks carry no defaults for configuration values: a
   missing value fails where it is used. Secrets come from AAP credentials.
 
 ### Parts
 
 Seven parts, two workflows. Playbooks are `PS-<subject>-<action>.yml` and
-job templates `AutoDeploy-NGNG PS <what>`, where P is the part and S the
-order inside it.
+job templates `PS AutoDeploy - <what>`, where P is the part and S the
+order inside it. Job templates and workflows outside the part order are
+`AutoDeploy - <what>`. Job templates, workflows and the inventory carry the
+label `autodeploy_aap` (AAP has no labels for projects and credentials).
 
 | Part | Playbooks (job template number) |
 |---|---|
@@ -60,18 +62,18 @@ order inside it.
 | 6 AAP platform config | `60-aap-platform-config` |
 | 7 AAP base content config | `70-aap-base-content-config`, ending with the use case deployer |
 
-Workflow "AutoDeploy-NGNG Hypervisor deploy" runs parts 1–2 (10 → 22,
+Workflow "AutoDeploy - Hypervisor deploy" runs parts 1–2 (10 → 22,
 behind the erase confirmation survey), once per hypervisor. Workflow
-"AutoDeploy-NGNG AAP deploy" runs parts 3–7 (30 → 70, survey
+"AutoDeploy - AAP deploy" runs parts 3–7 (30 → 70, survey
 `deployment_version`), once per AAP instance. Data passes between parts only
 through the version artifact `autodeploy_deployment_version`, the CaC
-values of the AAP inventory AutoDeploy-NGNG and the private vault (part 6
+values of the AAP inventory AutoDeploy and the private vault (part 6
 stores the new AAP's tokens, part 7 reads them). Parts 3–4 use generic `vm_`
 variables; the AAP values sit in the CaC.
 
 ### Inventory: Git values only
 
-The AAP inventory AutoDeploy-NGNG holds only values from the private
+The AAP inventory AutoDeploy holds only values from the private
 repository's CaC. No job writes into it: no host variables, no hosts (user
 decision 2026-12-04). This is the prerequisite for making it a Git-sourced
 inventory with "update on launch", which AAP replaces from Git before every
@@ -230,7 +232,7 @@ missing, it first requires the configured free space (`images_min_free_gib`)
 on `/opt`, read with `df`; with every image present the check is skipped, so a
 rerun after a complete download does not fail on the space the images use.
 It then installs rclone, writes the Google Drive rclone configuration from
-the AAP credential "Google Drive rclone-NGNG" (the same Drive access
+the AAP credential "AutoDeploy - Google Drive" (the same Drive access
 production uses, kept on purpose for the demo environment), downloads each
 image of the CaC list `images_download` that is not there yet (`rclone
 copyto` with the CaC retry counts, `creates:`, async with a 30 second poll) and requires the pinned SHA-256 of every image.
@@ -467,7 +469,7 @@ the project reason with its source; "reason not documented" means no project
 source records one. "Golden image" means restored from the golden image's
 baked inventory (user decision 2026-12-03, design history); the original
 purpose is given where a source records it. Values are in the private CaC
-(`aap_installer_*` in AutoDeploy-NGNG), secrets in the vault dict
+(`aap_installer_*` in AutoDeploy), secrets in the vault dict
 `vaulted_aap_installer` (one shared set, private design history 2026-11-20).
 
 | Setting | Purpose | Why we set it | Source |
@@ -552,13 +554,13 @@ encrypted `env_variables.yml`, reads the tree with `filetree_read`
 (`controller_configuration_filetree_read_layout: create`) and applies it with
 `dispatch`. Export and apply therefore use the same layout and variable names.
 
-What the job template needs (in AAP: "AutoDeploy-NGNG CaC apply"):
+What the job template needs (in AAP: "AutoDeploy - CaC apply"):
 
 - **Private repository.** An AAP job sees only its own project, so a second
   AAP project for the private repository is no use. The playbook downloads
   the repository itself: the GitHub contents API tarball of `cac_repository`
   (owner/name) at `cac_repository_ref`, with the account and
-  token of the existing credential "GitHub AutoDeploy CaC Secrets-NGNG"
+  token of the existing credential "AutoDeploy - CaC repository"
   (`counter_git_username`, `counter_git_token`), into a scratch directory it
   removes at the end. On the command line, `cac_repository_path` points at a
   local checkout instead and nothing is downloaded. The playbook has no
@@ -604,7 +606,7 @@ Command line example:
 | `reset_type: hardware` valid in community.hrobot 2.8.0 | yes (`software`, `hardware`, `power`, `manual`) |
 | APME (commit `9c4372f`, core 2.20; native, opa and ansible validators) | no defects; one lead open, deviations accepted below |
 | Executed against a real server | both workflows end to end on the test hypervisor (v30, 22 November 2026; 0.15.0 from bare metal with v35 and v36, 5 December 2026) |
-| AAP job templates and workflows | all parts' job templates, both workflows and the job template "AutoDeploy-NGNG CaC apply" exist in AAP and the CaC |
+| AAP job templates and workflows | all parts' job templates, both workflows and the job template "AutoDeploy - CaC apply" exist in AAP and the CaC |
 
 Accepted APME deviations:
 
@@ -625,8 +627,8 @@ Accepted APME deviations:
 Deployment version, tested offline only: inside the EE, a simulated contents
 API response built from the real counter file rendered the expected write
 (assigns v26, writes 27, keeps the file comments). Then run for real on
-17 November 2026 through AAP job template "AutoDeploy-NGNG 01 Deployment
-version": assigned v26, committed the counter at 27 with live list [25, 26],
+17 November 2026 through the AAP job template of the deployment version
+(then number 01): assigned v26, committed the counter at 27 with live list [25, 26],
 no token in the job output.
 
 Host DNS, tested with GoDaddy replaced by a local stand-in inside the EE and

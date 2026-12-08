@@ -8,7 +8,7 @@
 # Required inventory: the rebuilt host in group autodeploy_target, reachable
 # over SSH as the automation account the host access bootstrap created.
 #
-# Required variables, injected by the Red Hat Subscription-NGNG credential:
+# Required variables, injected by the "AutoDeploy - Red Hat Subscription" credential:
 #   rhsm_org_id           Red Hat subscription organization ID
 #   rhsm_activation_key   activation key that registers the host
 #

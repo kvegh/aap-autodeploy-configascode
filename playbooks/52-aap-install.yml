@@ -20,8 +20,8 @@
 # Rerunnable: the installer is designed to be rerun; an existing snapshot is
 # kept and the VM is not shut down for it again.
 #
-# Credentials: the hypervisor's machine credential (both SSH hops), GitHub
-# AutoDeploy CaC Secrets-NGNG (counter_git_username, counter_git_token) and
+# Credentials: the hypervisor's machine credential (both SSH hops),
+# "AutoDeploy - CaC repository" (counter_git_username, counter_git_token) and
 # the vault credential of the private repository.
 #
 # Required variables, from the job template, the workflow or the CaC inventory:

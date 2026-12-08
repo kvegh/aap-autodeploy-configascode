@@ -20,7 +20,7 @@
 # Rerunnable: tokens are created once per AAP (the vault entry is the record);
 # the rest converges. Retiring an instance removes its vault entry.
 #
-# Credentials: GitHub AutoDeploy CaC Secrets-NGNG (counter_git_username,
+# Credentials: "AutoDeploy - CaC repository" (counter_git_username,
 # counter_git_token; read and write) and the vault credential of the private
 # repository. No AAP credential: every task logs in to the new AAP.
 #

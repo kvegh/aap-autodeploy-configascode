@@ -14,7 +14,7 @@
 #                          needed for the download
 #   counter_git_username   GitHub account and token that can read the private
 #   counter_git_token      repository, from the credential
-#                          "GitHub AutoDeploy CaC Secrets-NGNG"
+#                          "AutoDeploy - CaC repository"
 #
 # AAP connection: from the "Red Hat Ansible Automation Platform" credential's
 # environment variables. The ansible.controller modules read the login

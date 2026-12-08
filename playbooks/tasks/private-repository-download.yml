@@ -9,7 +9,7 @@
 #   cac_repository         private repository as owner/name
 #   cac_repository_ref     branch, tag or commit, e.g. main
 #   counter_git_username   GitHub account and token that can read it, from
-#   counter_git_token      the credential "GitHub AutoDeploy CaC Secrets-NGNG"
+#   counter_git_token      the credential "AutoDeploy - CaC repository"
 
 - name: Create a scratch directory for the private repository
   ansible.builtin.tempfile:
