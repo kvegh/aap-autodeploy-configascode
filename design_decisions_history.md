@@ -43,6 +43,9 @@ byte-identical to the original afterwards). Removing `aap27-v36` from a copy
 of the converted private file left exactly `aap27-v35` and all 24 keys.
 Not tested: stage 60 and the instance retire job against GitHub; they run at
 the next AAP deploy or retire (the user tests later).
+Commit `c8f038f`, pushed right after private 0.17.0 `ebce30e`: the new
+tasks cannot edit the old whole-file vault and the old tasks cannot read the
+new file, so both landed back-to-back with no AAP run in between.
 
 ## 2026-12-08 — AutoDeployer owns generic guest provisioning
 
