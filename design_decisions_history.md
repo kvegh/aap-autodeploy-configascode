@@ -17,7 +17,7 @@ installed. This corrects the already-declared Linux-appliance support.
 Thirteen offline lifecycle regression checks passed under core 2.20.10: eight
 retirement checks and five shutdown checks. They verify OS dispatch, selection,
 async compatibility and unchanged escalation; they do not prove live shutdown.
-Implementation commit will be recorded after the source commit.
+Implementation commit: `cdf142ce55c4c2247c5b4f6ee9cd94dac3a43cf0`.
 
 ## Correct generic VM retirement selection (0.21.1) — 2026-12-09 CET
 
