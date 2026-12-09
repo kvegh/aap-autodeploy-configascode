@@ -26,7 +26,7 @@ All eight regression checks passed inside the existing EE with ansible-core
 No dependencies were installed. Full playbook syntax validation remains pending
 because the local base image lacks the project's certified collection runtime;
 live retirement and AAP inventory deletion remain unverified. Implementation
-commit will be recorded after the source commit.
+commit: `9d2876d35657b6076bb3a852f453b871e50202d6`.
 
 ## Generic VM job templates (0.21.0) — 2026-12-09 08:40 CET
 
