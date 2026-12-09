@@ -1,5 +1,49 @@
 # Design decisions history
 
+## Support encrypted use-case input paths (0.23.0) — 2026-12-10 CET
+
+The user authorized source implementation of the received development-host
+capability while its protected Vault binding and MCP profile choices remain
+unanswered. Generic provisioning stays in AutoDeploy and development bootstrap
+stays in Setup; this component selects no target, credential or caller design.
+
+Agent implementation choice: let the existing trusted catalog set an optional
+`secrets_file`, keeping `env_variables.yml` as the legacy default. Native
+`include_vars` can already read whole-file Vault YAML. Selecting that existing
+encrypted file avoids plaintext mirrors and a second configuration store.
+The path must be relative and resolve within the downloaded repository. An
+explicit missing file or decryption key fails without a fallback. Secret-bearing
+checks and loading remain protected; no Vault ID/password default is introduced.
+
+Implementation: `1a8f0739250eaffcb8667740a758ed6bf8eb3903`, based on current
+0.22.0 source and versioned 0.23.0. Five native Ansible/Vault fixtures passed
+under core 2.20.10 and Python 3.12.15 in 9.778 seconds: legacy path, custom
+whole-file Vault, missing key, missing explicit file despite an existing legacy
+file, and absolute/traversing path refusal. Only temporary synthetic inputs
+were used, with no new dependency or network access. The tested loader and
+fixture were transferred byte-identically onto current source.
+
+This verifies the independent input-loading component. The complete base
+launcher, protected bindings, cross-project flow and development deployment
+remain unfinished; source publication does not establish those outcomes.
+
+## Receive standalone development-host requirements — 2026-12-09 23:43:48 CET
+
+Recorded at the time above; exact user-message times are unavailable. The user
+required the development capability through fresh-AAP base content: a standalone,
+unversioned guest on the selected hypervisor, initially 2 vCPUs, 8 GiB RAM and
+20 GiB disk, with the existing automation CLI/Linux/Zabbix/AAP MCP capabilities
+and CCNG `main`. The separately selected development HTTPS pattern is unchanged.
+
+Retain the existing ownership: generic provisioning in AutoDeploy, development
+bootstrap/protected inputs in Setup, and CCNG as an existing-target application
+installer. This avoids a second VM provisioner and keeps the development guest
+independent of a demo instance's lifecycle. Receipt is confirmed. Guest-only
+Setup bootstrap source is now implemented separately; the complete base launcher
+and protected integration remain unfinished. No actual environment identities,
+credentials, MCP profile choices or live deployment are introduced by this
+record. Existing native Vault-binding and MCP-profile questions remain open.
+
 ## Temporary AD deployment readiness (0.22.0) — 2026-12-09 22:44 CET
 
 The user authorized a temporary, version-specific AAP-102555 workaround so
