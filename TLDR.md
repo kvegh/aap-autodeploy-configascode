@@ -55,7 +55,9 @@ Workflow "AutoDeploy - AAP deploy", once per AAP instance (survey
    infra runs the use case's own playbook for what lies outside AAP, if it
    declares one; config applies what changes AAP itself (`aap-config/`);
    content applies what AAP uses (`aap-content/`, incl. EDA, activations
-   enabled). No use case job template is launched. Also the generic VM job
+   enabled). Active Directory additionally runs its existing functional test
+   after a version-specific AAP-102555 readiness step; other use cases launch
+   no runtime jobs. See the README for scope and removal. Also the generic VM job
    templates "AutoDeploy - Deploy RHEL VMs", "- Deploy Windows VMs",
    "- Shutdown VMs" and "- Retire VMs" (survey: use case, VM names or all).
 

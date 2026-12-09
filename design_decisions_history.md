@@ -1,5 +1,43 @@
 # Design decisions history
 
+## Temporary AD deployment readiness (0.22.0) — 2026-12-09 22:44 CET
+
+The user authorized a temporary, version-specific AAP-102555 workaround so
+the AD demo is ready after deployment, with removal after a vendor fix is
+verified. Exact approval time is unavailable; this is the documentation time.
+
+Add one AD-only include after the content node applies team grants. On the
+verified gateway 2.7/controller 4.8.14 pair, authenticate the twelve configured
+demo users, run native resource/assignment reconciliation, and then run the
+existing expanded functional test. Other versions run the functional test
+without reconciliation. Reuse existing protected connection metadata, vault
+values, SSH key and collections; preserve normal authentication, native
+permissions and vendor packages. Reject incomplete user lists, unexplained
+controller users and command output lacking error-free terminal completion.
+The temporary SSH key is always removed.
+
+This is a bounded deployment recovery step, not a correction of the vendor
+first-login implementation or support for arbitrary future users. Alternatives
+of vendor patching, a timer/service, a new credential source and full infra
+replay were not adopted. Removal requires authorized cold-login,
+membership-change/revocation and complete matrix verification without sync.
+The standalone regression and earlier manual repair do not establish that
+condition. Source integration and deployment acceptance remain separate.
+
+Local checks: content-playbook syntax and strict offline production lint
+passed using installed core 2.16.19; lint's environment diagnostics note
+community.general/core incompatibility and unresolved job-launch FQCN
+metadata. Twenty-one evaluations of the actual Ansible expressions passed,
+including native completion followed by the finish marker, exit-zero errors,
+partial/missing resource data, version mismatch/blank values and unexplained
+users. These checks do not replace the required normal-job run in the target
+core 2.20 EE. An initial fixture exposed backslash ambiguity in regex
+templating; plain pipe character classes corrected it before the passing run.
+
+Implementation commit: pending main-agent commit. No Git mutation or live
+execution is performed by this implementation stream.
+
+
 ## Target nested infra tasks with native tags (0.21.3) — 2026-12-09 20:00:39 CET
 
 The user requested correction of a frontend login and its configuration as code.

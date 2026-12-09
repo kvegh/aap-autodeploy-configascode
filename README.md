@@ -497,9 +497,82 @@ role); an existing project re-syncs on a rerun only with `update_project:
 true` (and waits with `wait: true`, the module default), so the job
 templates find its current playbooks. Deploy
 means ready to demonstrate: rulebook activations are created as their tree
-says (enabled), no job template or workflow of a use case is launched.
+says (enabled). Active Directory then runs its existing functional test,
+with the temporary version-specific readiness step below; other use cases
+launch no runtime job templates or workflows.
 Deployed to v31 (23 November 2026): AIOps self-healing, RHEL sniper patching,
 CCNG, Disconnected Windows, Assistant team, Automation Orchestrator.
+
+### Temporary AD readiness (AAP-102555)
+
+Version 0.22.0 adds an AD-only final step to the existing content node,
+after resources and team grants. AAP-102555 can leave a newly authenticated
+user without controller memberships even when gateway mappings are correct.
+A successful login or a later synchronization alone does not establish that
+first-login propagation is fixed.
+
+Only the verified affected pair, gateway API version **2.7** and controller
+**4.8.14**, receives the workaround: authenticate the twelve users declared
+by the private **Active Directory - Smoke Test** template, run native
+controller `resource_sync user team organization --retries 1 --retrysleep 1
+--no-color`, then launch that existing smoke test and wait for its result.
+Other versions skip reconciliation and still run the functional test. No
+vendor code, recurring task, service or permission policy is changed.
+
+The content job already loads the AD and AutoDeploy vaults. The temporary
+SSH key comes from the existing shared automation-key variable and is removed
+in an `always` block. Protected AutoDeploy inventory data supplies the
+hypervisor, internal SSH port, automation account, VM network and container
+owner. The target guest address comes from its named DHCP reservation; access
+is directly over the existing internal network. Native SSH host-key policy
+is retained. No addresses, account values or credentials are embedded in
+public code. Existing collections provide the network/XML reads and
+`ansible.controller.job_launch`; no dependency is added.
+
+The direct API reads are necessary to exercise ordinary AD authentication
+and inspect the caller's component state; configuration modules would manage
+objects instead of testing that login path. The native management command
+has no equivalent controller configuration module. It runs through standard
+`ansible.builtin.command` in the existing rootless controller task container,
+as its configured owner. Raw authentication and command output are protected;
+failure identifies the stage without printing protected responses.
+
+Before reconciliation, both user lists must be complete and every existing
+controller username must exist in gateway. Unexpected users stop deployment
+for investigation rather than being deliberately removed. Native assignment
+reconciliation still follows gateway desired state across the selected AAP.
+Exit zero is insufficient: all three resource summaries, an assignment
+summary reporting `Errors 0` and the native finish marker are required.
+Nonzero error/conflict/unavailable counts, missing manifests and incomplete
+fetches stop deployment. The later
+smoke test checks all twelve users' exact memberships, scoped resources and
+effective launch/edit permissions without launching the mock regional jobs.
+
+**Repeatable verification:** use the existing **Deploy UseCase AAP content**
+job with the Active Directory use case and the authorized target AAP; full
+VM/infra provisioning is unnecessary. Prerequisites are completed AD infra
+and config, reachable LDAPS and internal SSH, the existing protected inputs,
+and the expanded twelve-user smoke template in the private content tree.
+Success requires the content job and its **Active Directory - Smoke Test**
+child job to finish successfully. Rerunning reconciles drift; ephemeral key
+files and job history are expected, with no user reset or fabricated cold
+test. A changed-version run is a regression check, not proof of a vendor fix.
+
+**Removal condition:** remove this include and its content-node call only
+after the vendor correction passes an explicitly authorized cold first-login
+test plus membership-change/revocation and the full access matrix without
+manual synchronization. This workaround prepares the configured demo cohort;
+it does not repair first-login behavior for arbitrary future users.
+
+Local verification: the installed Ansible-core 2.16.19 accepted the content
+playbook syntax, and strict offline production lint passed (eight discovered
+files, no lint findings). Tool diagnostics still report that the installed
+community.general does not support this older local core and that lint could
+not resolve the job-launch FQCN metadata. Twenty-one cases evaluated the actual
+Ansible expressions against native-format completion, errors and partial
+results, version gates and user preservation. No target was contacted.
+The authoritative deployed EE uses core 2.20; the normal content job and its
+child smoke test must still verify that runtime before acceptance.
 
 The web edge's port-80 catch-all serves `/.well-known/acme-challenge/` from
 the certbot webroot for every name and answers everything else with 444, so
