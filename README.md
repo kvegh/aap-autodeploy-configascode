@@ -569,6 +569,21 @@ shutdown and destroy jobs (AIOps, sniper, Windows patching, assistant team).
 Deploy creates bare VMs only; use case guest setup (evaluation rearm, domain,
 applications) stays in each use case's deployer infra node.
 
+Deployed existing-guest verification passed on 2026-12-09 CET: two consecutive
+runs selected one already defined RHEL VM. Both produced empty new/created VM
+lists, skipped all six provisioning loops and guest setup, and reported zero
+hypervisor changes. Before/after snapshots matched VM UUID, inactive domain
+XML, disk capacity, CPU, memory, running state, autostart and DHCP reservation.
+Temporary checkout/key bookkeeping still reports changes on localhost; this
+does not mean that the VM changed. This verifies safe existing-guest repeats,
+not fresh provisioning or the Windows, shutdown and retirement paths.
+
+To repeat this check during an authorized deployment, record those VM/network
+invariants, select the exact existing VM in the RHEL job survey, run the same
+job twice and compare the final snapshot. Both jobs must succeed, report no
+new/created guests and skip guest setup; the target invariants must match.
+Do not substitute `all` or use shutdown/retirement to test an existing app VM.
+
 Guest shutdown uses the normal asynchronous command for `rhel` entries and a
 Python-independent raw command for other `linux` appliances. This lets a guest
 with an older system Python shut itself down through the shared automation

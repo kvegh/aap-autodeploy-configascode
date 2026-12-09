@@ -2918,3 +2918,26 @@ environment used by the old workflow, `ee-proj-aap-cac` at digest
 `sha256:e6451a10…`, on ansible-core 2.20.10 with Python 3.12.15, with
 deprecation warnings enabled and none reported. `reset_type: hardware` is a
 valid choice in community.hrobot 2.8.0.
+
+
+## 2026-12-09 20:15 CET — Verify existing-guest repeats and limited infra selection
+
+- The authorized generic base integration is applied: the project source
+  update finishes before dependent generic VM templates are managed, and
+  all four templates are available with their selected-target bindings.
+- Two consecutive RHEL deployment jobs selected only the same existing
+  guest. They succeeded in 14.459 and 13.152 seconds, each with empty
+  new/created lists, all six provisioning loops skipped, no guest setup
+  and zero hypervisor changes. Temporary local preparation still changes.
+- Read-only snapshots before and after the runs match UUID, inactive XML,
+  disk capacity, CPU, memory, running state, autostart and DHCP reservation.
+  This is safe repeat verification, not fresh or destructive lifecycle
+  acceptance. The wider shared VM implementation keeps its separate scope.
+- The limited frontend authentication apply also succeeded with exactly
+  thirteen nested preparation/auth-copy/cleanup tasks. No VM, appliance,
+  DNS, certificate, vhost or nginx reload task ran. Live protected-file
+  comparison and unchanged automation login passed; human browser login
+  remains pending. The optional native tag filter did not expand scope.
+- Executed public source: `f5f66b710d99bcece1d5beeab3297a87568c1f39`;
+  tag forwarding implementation: `1cac08afe54917fba0f1b80d46579c00479cca49`.
+  This entry documents evidence only and changes no executable content.
