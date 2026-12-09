@@ -15,8 +15,9 @@ Both run in a play on the hypervisor with `become: true`.
 
 1. `tasks/shutdown.yml` (`tasks_from: shutdown`): for the running VMs of
    the list, escalating, each wait ending as soon as all are off:
-   1. from inside the guest, delegated to the VM's inventory host: Linux
-      `shutdown -h +0` (SSH, sudo, in the background), Windows
+   1. from inside the guest, delegated to the VM's inventory host: RHEL
+      `shutdown -h +0` (SSH, sudo, in the background); other Linux appliances
+      use the same command through `raw`, without guest Python or async; Windows
       `shutdown.exe /s /t 5` (`ansible.windows.win_command`, WinRM); a failed
       login or command is shown and ignored;
    2. wait up to `libvirt_vm_shutdown_wait` seconds;

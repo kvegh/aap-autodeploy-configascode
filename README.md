@@ -560,6 +560,11 @@ shutdown and destroy jobs (AIOps, sniper, Windows patching, assistant team).
 Deploy creates bare VMs only; use case guest setup (evaluation rearm, domain,
 applications) stays in each use case's deployer infra node.
 
+Guest shutdown uses the normal asynchronous command for `rhel` entries and a
+Python-independent raw command for other `linux` appliances. This lets a guest
+with an older system Python shut itself down through the shared automation
+account and sudo. Windows and the wait/ACPI/power-off escalation are unchanged.
+
 Retirement also removes an explicitly declared `inventory_alias` of a selected
 VM, in addition to its VM name and fully qualified name. Windows file cleanup
 recognizes only `<VM>-stage-[1-8]-<description>.qcow2` and `.nvram`, with literal

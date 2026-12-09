@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Shut Python-less appliances down through the shared account (0.21.2) — 2026-12-09 CET
+
+User decision: configure the Zabbix appliance with the current shared automation
+account/key and matching passwordless sudo during deployment, so generic guest
+shutdown can use the same login as the other VMs. The user explicitly approved
+the required `NOPASSWD: ALL` privilege. No account or sudo rule is installed by
+this role; the AIOps deployment owns that guest configuration.
+
+Confirmed capability gap: the tested appliance has Python 3.6.8, unsupported by
+Ansible core 2.20. Agent choice: keep `command` with async for `rhel` entries,
+use native `raw` without async only for `linux` appliances, and preserve the
+Windows path and escalation behavior. No interpreter, dependency or helper is
+installed. This corrects the already-declared Linux-appliance support.
+
+Thirteen offline lifecycle regression checks passed under core 2.20.10: eight
+retirement checks and five shutdown checks. They verify OS dispatch, selection,
+async compatibility and unchanged escalation; they do not prove live shutdown.
+Implementation commit will be recorded after the source commit.
+
 ## Correct generic VM retirement selection (0.21.1) — 2026-12-09 CET
 
 User decision: correct the inventory cleanup and Windows filename-selection

@@ -23,12 +23,24 @@
     libvirt_vm_still_running: "{{ libvirt_vm_list | map(attribute='name') | select('in', libvirt_vm_running.list_vms) | list }}"
 
 # In the background: the shutdown closes the SSH connection.
-- name: Shut the Linux guests down from inside
+- name: Shut the RHEL guests down from inside
   ansible.builtin.command: shutdown -h +0
   async: 30
   poll: 0
   delegate_to: "{{ item.name }}"
-  loop: "{{ libvirt_vm_shutdown_targets | rejectattr('os', 'equalto', 'windows') | list }}"
+  loop: "{{ libvirt_vm_shutdown_targets | selectattr('os', 'equalto', 'rhel') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+  ignore_unreachable: true
+  ignore_errors: true  # escalation continues with the ACPI step (see header)
+
+# Appliances may lack Python supported by this Ansible runtime; raw only
+# needs SSH. Raw has no async support, so issue the shutdown request directly.
+- name: Shut the Python-less Linux guests down from inside
+  ansible.builtin.raw: shutdown -h +0
+  delegate_to: "{{ item.name }}"
+  loop: "{{ libvirt_vm_shutdown_targets | selectattr('os', 'equalto', 'linux') | list }}"
   loop_control:
     label: "{{ item.name }}"
   changed_when: true
