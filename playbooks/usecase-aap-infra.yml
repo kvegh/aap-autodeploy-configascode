@@ -160,14 +160,23 @@
             mode: "0600"
           no_log: true
 
+        # The job environment fails on an empty inventory; localhost is the
+        # nested run's only start host. Local connection as for the implicit
+        # localhost: a host list "localhost," connects by SSH, which breaks
+        # tasks delegated to localhost (for example the selinux role's
+        # module checksum).
+        - name: Write the nested run's inventory
+          ansible.builtin.copy:
+            content: "localhost ansible_connection=local\n"
+            dest: "{{ usecase_public_scratch.path }}/inventory"
+            mode: "0600"
+
         - name: Run the use case's infra playbook
           ansible.builtin.command:
             argv:
               - ansible-playbook
-              # The job environment fails on an empty inventory; localhost
-              # is the nested run's only start host.
               - --inventory
-              - localhost,
+              - "{{ usecase_public_scratch.path }}/inventory"
               - --vault-id
               - "cac@{{ usecase_public_scratch.path }}/vault-password"
               - --extra-vars

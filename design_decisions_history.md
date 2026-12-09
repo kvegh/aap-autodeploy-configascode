@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Nested infra run: localhost with local connection (0.19.3) — 2026-12-09 03:50 CET
+
+Found in the full test (bead bead-wd-1lp9): v37 Job 159 (Deploy UseCase AAP
+infra, Assistant team -> aap27-v37) failed in the nested run at the selinux
+system role's "Get checksum" of `ac_agents_codex.cil`: "assistant-team ->
+localhost: UNREACHABLE ... connect to host localhost port 22: Connection
+refused". Cause (confirmed): the nested `ansible-playbook` got the host list
+`--inventory localhost,` (entry of 2026-11-23); an explicitly listed
+localhost has no local connection, unlike the implicit one, so every task
+delegated to localhost from a remote host connects by SSH. The use cases
+that passed before delegate nothing to localhost. Fix: the infra node writes
+the one-line inventory `localhost ansible_connection=local` into its scratch
+directory and passes that file. Reproduced and verified in the AutoDeploy EE
+(ansible-core 2.20.10) with a play delegating `stat` to localhost: host list
+unreachable, inventory file ok. Rerun: the failed deployer step.
+
 ## Rocky Linux repositories from one pinned mirror (0.19.2) — 2026-12-08 19:05 CET
 
 User decision (Karoly Vegh, 2026-12-08 CET, in chat, relayed during the full
