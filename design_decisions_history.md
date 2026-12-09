@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Correct generic VM retirement selection (0.21.1) — 2026-12-09 CET
+
+User decision: correct the inventory cleanup and Windows filename-selection
+issues found during the receiving session's focused sanity check, before
+publication and live tests. The original implementation remains local.
+
+Inventory cleanup previously searched only VM names and their fully qualified
+names, missing an explicitly configured inventory alias. It now includes only
+aliases declared by the selected VMs and deduplicates the exact names.
+
+Agent choice: replace the broad Windows `<name>-*` filename glob with anchored,
+escaped names for the base disk and existing stage-1–8 `.qcow2`/`.nvram` naming
+contract. The old glob matched another VM's disk in a synthetic reproduction.
+This keeps the existing demo layout without adding metadata files or helpers.
+Arbitrary snapshot names and VM names colliding with another VM's stage-file
+stem are outside this bounded contract. Live snapshot-metadata enumeration was
+considered but would add reads and recovery complexity for this correction.
+
+Added offline regression checks using the playbooks' expressions and Ansible's
+file filter. They also exposed that an empty native find pattern list matches
+every file; an empty VM selection now uses a nonmatching filename expression.
+All eight regression checks passed inside the existing EE with ansible-core
+2.20.10 and Python 3.12.15 (image digest `e6451a10cf50ed78db85282ecbd89bce6639dafeadb185124d7b743d9f7c495b`).
+No dependencies were installed. Full playbook syntax validation remains pending
+because the local base image lacks the project's certified collection runtime;
+live retirement and AAP inventory deletion remain unverified. Implementation
+commit will be recorded after the source commit.
+
 ## Generic VM job templates (0.21.0) — 2026-12-09 08:40 CET
 
 User decisions (Karoly Vegh, 2026-12-08 and 2026-12-09 CET, in chat; recorded

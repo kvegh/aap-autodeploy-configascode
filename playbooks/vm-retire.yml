@@ -5,8 +5,8 @@
 # unreachable guest is skipped), then on the hypervisor power the VMs off at
 # once and remove definition, disk(s), Windows NVRAM and stage snapshot files
 # and DHCP host entries (role libvirt_vm, tasks_from retire), last delete
-# this AAP's inventory hosts of the VMs (host name = VM name or
-# <VM name>.<internal domain>). Never touches the use case's Git
+# this AAP's inventory hosts of the VMs (VM name, <VM name>.<internal domain>
+# or an explicitly configured inventory_alias). Never touches the use case's Git
 # configuration: it still defines the VMs, and its deployer infra node
 # creates them again. Already removed parts are skipped.
 #
@@ -63,9 +63,13 @@
   vars:
     aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
     aap_token: "{{ vaulted_aap_instance_tokens[usecase_target_aap].mcp }}"
+    # Inventory aliases may differ from VM names; use only aliases declared
+    # by the selected VMs, with exact name matching in the lookup below.
     usecase_vm_host_names: >-
-      {{ usecase_vms | map(attribute='name') | list
-         + usecase_vms | map(attribute='name') | map('regex_replace', '$', '.' ~ usecase_vm_domain) | list }}
+      {{ (usecase_vms | map(attribute='name') | list
+          + usecase_vms | map(attribute='name') | map('regex_replace', '$', '.' ~ usecase_vm_domain) | list
+          + usecase_vms | selectattr('inventory_alias', 'defined') | map(attribute='inventory_alias') | list)
+         | unique(case_sensitive=true) | list }}
   module_defaults:
     group/ansible.controller.controller:
       aap_hostname: "{{ aap_hostname }}"

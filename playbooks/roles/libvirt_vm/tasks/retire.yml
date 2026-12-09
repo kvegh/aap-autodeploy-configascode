@@ -4,8 +4,8 @@
 # definition with its snapshot, checkpoint and managed-save metadata and its
 # UEFI NVRAM, delete the disk <libvirt_vm_dir>/<name>.qcow2 (internal
 # snapshots are inside it) and, for Windows VMs, the stage snapshot files
-# <name>-* (overlays and NVRAM copies), then delete the DHCP host entry of
-# every NIC. The VM's internal DNS name comes from that DHCP entry, so it
+# <name>-stage-[1-8]-<description>.qcow2/.nvram, then delete every NIC's DHCP
+# host entry. The VM's internal DNS name comes from that DHCP entry, so it
 # goes with it. Base images are never touched. Runs on the hypervisor with
 # become; everything already gone is skipped, so a second run changes nothing.
 # Unregistering a RHEL guest from Red Hat happens before, in the guest
@@ -35,16 +35,21 @@
     flags: [managed_save, snapshots_metadata, checkpoints_metadata, nvram]
   loop: "{{ libvirt_vm_retire_names }}"
 
-# <name>-* only for Windows: the Windows stage snapshots are the only
-# <name>-<stage> files; for other VMs the pattern could match a different
-# VM's files (for example zabbix-legacy.qcow2 for zabbix).
+# Match the Windows demo's stage-file contract, not every <name>-* file:
+# that broader prefix also matches another VM such as <name>-other.qcow2.
+# VM names must not equal another VM's stage-file stem (../README.md).
 - name: Find the VM files
   ansible.builtin.find:
     paths: "{{ libvirt_vm_dir }}"
+    use_regex: true
+    # find treats an empty pattern list as matching everything; no basename is empty.
     patterns: >-
-      {{ libvirt_vm_list | map(attribute='name') | map('regex_replace', '$', '.qcow2') | list
+      {{ (libvirt_vm_list | map(attribute='name') | map('regex_escape')
+         | map('regex_replace', '^', '^') | map('regex_replace', '$', '[.]qcow2$') | list
          + libvirt_vm_list | selectattr('os', 'equalto', 'windows') | map(attribute='name')
-           | map('regex_replace', '$', '-*') | list }}
+           | map('regex_escape') | map('regex_replace', '^', '^')
+           | map('regex_replace', '$', '-stage-[1-8]-[A-Za-z0-9-]+[.](qcow2|nvram)$') | list)
+         or ['^$'] }}
   register: libvirt_vm_files
 
 - name: Delete the VM files

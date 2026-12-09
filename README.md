@@ -539,7 +539,7 @@ repository's use case deployer tree next to "Deploy UseCases to AAP":
 | AutoDeploy - Deploy RHEL VMs | `vm-deploy-rhel.yml` | `rhel_vm` for the chosen `rhel` VMs not defined yet, then registration, growth, update |
 | AutoDeploy - Deploy Windows VMs | `vm-deploy-windows.yml` | `windows_vm` for the chosen `windows` VMs not defined yet, waits for WinRM |
 | AutoDeploy - Shutdown VMs | `vm-shutdown.yml` | any OS: guest shutdown (SSH or WinRM), wait ≤ 1 min, ACPI, wait ≤ 1 min, power off |
-| AutoDeploy - Retire VMs | `vm-retire.yml` | RHEL: unregister if reachable; then power off, undefine, disks, Windows NVRAM and `<name>-*` stage files, DHCP entries, this AAP's inventory hosts |
+| AutoDeploy - Retire VMs | `vm-retire.yml` | RHEL: unregister if reachable; then power off, undefine, exact VM disks, Windows stage-1–8 disk/NVRAM files, DHCP entries, this AAP's inventory hosts |
 
 Survey: use case (free text, a catalog key, checked against the catalog) and
 VMs (names separated by commas or spaces, or `all`; every name is checked
@@ -559,6 +559,30 @@ VMs and the next deploy creates them again. These replace the projects' own
 shutdown and destroy jobs (AIOps, sniper, Windows patching, assistant team).
 Deploy creates bare VMs only; use case guest setup (evaluation rearm, domain,
 applications) stays in each use case's deployer infra node.
+
+Retirement also removes an explicitly declared `inventory_alias` of a selected
+VM, in addition to its VM name and fully qualified name. Windows file cleanup
+recognizes only `<VM>-stage-[1-8]-<description>.qcow2` and `.nvram`, with literal
+VM names and complete filename matching. Other VM disks, backups and arbitrary
+prefix matches are preserved. VM names must not equal another VM's stage-file
+stem; arbitrary snapshot naming is outside this demo's supported contract.
+
+Run the offline retirement regression checks inside the existing Ansible 2.20
+execution environment, from the repository root:
+
+```sh
+python3 -m unittest discover -s tests -p test_vm_retire.py -v
+```
+
+These use synthetic VM definitions and filenames, the actual playbook
+expressions and Ansible's file filter. They contact no host or API and return a
+nonzero exit status on failure. They cover aliases, all eight Windows stages,
+unrelated-file preservation and repeat selection; they do not establish live
+VM retirement, inventory deletion or complete deployed functionality.
+
+For 0.21.1, all eight checks passed with ansible-core 2.20.10 and Python
+3.12.15. An empty VM selection matches no files. Live retirement and AAP
+inventory deletion remain unverified for this correction.
 
 Address plan of the internal network (private CaC `net_internal`,
 documentation data): .20-.29 Windows patching, .30-.39 Active Directory,

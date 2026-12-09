@@ -26,10 +26,10 @@ Both run in a play on the hypervisor with `become: true`.
 2. `tasks/retire.yml` (`tasks_from: retire`): power off at once, undefine
    with managed-save, snapshot and checkpoint metadata and NVRAM
    (`flags`), delete `<libvirt_vm_dir>/<name>.qcow2` and, for Windows VMs
-   only, the stage snapshot files `<name>-*` (for other VMs the pattern
-   could hit another VM's files, for example `zabbix-legacy.qcow2` for
-   `zabbix`), then delete the DHCP host entry of every NIC by MAC (`virsh
-   net-update`, because `community.libvirt.virt_net` can only add or change
+   only, the stage snapshot files
+   `<name>-stage-[1-8]-<description>.qcow2` and `.nvram`, then delete the
+   DHCP host entry of every NIC by MAC (`virsh net-update`, because
+   `community.libvirt.virt_net` can only add or change
    entries). The VM's internal DNS name comes from that DHCP entry and goes
    with it. Base images are never touched. Unregistering from Red Hat is not
    part of the role: it runs in the guest before (see `vm-retire.yml`).
@@ -65,3 +65,11 @@ entries. Retire powers off without a guest shutdown (user decision). A
 paused or crashed VM is not "running" and is left alone by shutdown.
 Windows may ignore the ACPI button while its display sleeps; the power off
 after the second wait covers that.
+
+Windows snapshot cleanup follows the existing demo's stage-1 through stage-8
+filenames, with descriptions made of letters, digits and hyphens. It matches
+the whole filename and treats VM names literally, preserving unrelated files
+such as `<name>-other.qcow2`. This uses the demo's shared filename namespace:
+a VM name must not equal another VM's stage-file stem (for example,
+`demo-stage-1-OS-install` alongside `demo`). Arbitrary snapshot names are not
+covered by this cleanup contract.
