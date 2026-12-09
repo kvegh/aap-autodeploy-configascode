@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Publish generic VM lifecycle changes — 2026-12-09 19:30 CET
+
+The user explicitly approved publication of the prepared AutoDeploy and AIOps
+public/private repositories before live testing. The normal SSH push published
+0.21.2 at `8e735ae`; an independent remote-reference read matched that commit.
+Implementation references remain `9d2876d` (retirement selection) and `cdf142c`
+(Python-independent Linux shutdown). All thirteen focused target-core offline
+checks passed before publication. Live generic lifecycle acceptance remains
+pending; publication does not establish deployed behavior.
+
 ## Shut Python-less appliances down through the shared account (0.21.2) — 2026-12-09 CET
 
 User decision: configure the Zabbix appliance with the current shared automation
