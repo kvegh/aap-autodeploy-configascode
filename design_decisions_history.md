@@ -1,5 +1,53 @@
 # Design decisions history
 
+## 0.19.x verified live from bare metal (v37, v38), all rewritten use cases — 2026-12-09 04:00 CET
+
+User-approved full test (Karoly Vegh, 2026-12-08 CET, approval card "Approve
+all"; bead bead-wd-1lp9). All on the production AAP against hactar-ng, then
+on the guest AAPs; no production object changed except the standing-approved
+Inventory 10 variable sync. Times CET.
+- Workflow job 5679 (AutoDeploy - Hypervisor deploy) 18:08-18:18: 5680 (10
+  Provider reinstall) 8 min, 5683 (11), 5684 (12) ok; 5685 (13 RHEL convert)
+  and rerun 5686 failed on lagging Rocky mirrors. Fix: Rocky repositories
+  from one pinned mirror (0.19.2, `104b442`, private `180cc5f`, user
+  decision). The rest as single job templates (a workflow relaunch would
+  erase again): 5691 (13) 19:13-19:28, 5697 (14), 5698 (20) 4 min, 5699
+  (21), 5700 (22 Images download) 19:37-19:47.
+- Workflow job 5701 (AutoDeploy - AAP deploy) v37, 19:48-20:28, first pass:
+  31 with the new role `rhel_vm` (RHEL 9.9, bundle copy-in) 6 min, 52
+  (bundle 2.7-12.5) 25 min. The role's host name default was fixed before
+  the run (0.19.1, `5585663`).
+- Workflow job 5713 (AutoDeploy - AAP deploy) v38 for Active Directory,
+  00:39-01:16: 5721 (60 AAP platform config) failed on a hub HTTP 503 right
+  after the install (suspected transient); reruns 5722 (60) and 5723 (70)
+  with `autodeploy_deployment_version: v38` ok by 01:26.
+- v37: Job 2 (Deploy UseCases to AAP: CCNG, AIOps self-healing) 19 min;
+  workflow 18 (AIOps - Deploy and test) 9 nodes ok 20:48-20:57; agent down:
+  EDA Job 49 (AIOps - Run Claude analyse and fix) 282 s, 81 turns, about
+  5.06 USD, launched Job 53 (AIOps - Deploy Zabbix Agent), alarm recovered.
+- v37: Job 57 (Deploy UseCases to AAP: Disconnected Windows, role
+  `windows_vm`) 11 min; workflow 63 (Disconnected Windows - Deploy and test,
+  snapshots) stages 1-8 ok 21:18-00:34; proof: win2022 20348.169 ->
+  20348.5020 (KB5082142), win2025 26100.1742 -> 26100.32690 (KB5082063),
+  apps baseline -> upgrade.
+- v38: Job 2 (Deploy UseCases to AAP: Active Directory) 25 min; Smoke Test
+  Jobs 14, 16, 18 failed (the NZ executor's gateway memberships had not
+  reached the controller; DK reader correct), Job 20 ok at 02:07 after a
+  10 minute pause with no change: delayed gateway-to-controller claims sync
+  on AAP 2.7-12.5 (suspected caching), no code change.
+- v37: Job 124 (Deploy UseCases to AAP: RHEL sniper patching) 16 min;
+  workflow 131 (RHEL sniper patching rhel9 - Deploy and test) 18 nodes ok
+  02:27-03:24.
+- v37: Job 156 (Deploy UseCases to AAP: Assistant team) failed in Job 159
+  (infra): tasks delegated to localhost connected by SSH. Fix: nested run
+  inventory with a local localhost (0.19.3, `c9802e2`); Job 161 ok
+  03:40-03:53; Job 168 (Assistant Team - Functional Test) ok.
+Tested VMs were shut down between use cases (job templates where they exist,
+else `virsh shutdown` by ad hoc on hactar-ng). End state: aap27-v37 and
+assistant-team running; aap27-v38, AIOps, Windows, win-ad and sniper VMs
+off. v35 and v36 stay in the live list and DNS (not retired; their VMs went
+with the reinstall).
+
 ## Nested infra run: localhost with local connection (0.19.3) — 2026-12-09 03:50 CET
 
 Found in the full test (bead bead-wd-1lp9): v37 Job 159 (Deploy UseCase AAP
