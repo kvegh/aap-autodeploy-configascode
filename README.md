@@ -14,6 +14,17 @@ application/development-specific setup stays in the existing setup and project
 repositories. See the
 [ownership decision](design_decisions_history.md#2026-12-08--autodeployer-owns-generic-guest-provisioning).
 
+The received development-host requirement adds a launcher to fresh-AAP base
+content for a standalone, unversioned guest on the selected hypervisor. Its
+initial sizing baseline is 2 vCPUs, 8 GiB RAM and 20 GiB disk. Generic VM
+provisioning remains in AutoDeploy; the Setup repositories own development
+bootstrap and native CLI/Linux/Zabbix/AAP MCP configuration, and CCNG `main`
+installs onto the resulting existing guest. The guest-only Setup bootstrap
+source is implemented separately; the complete base launcher and protected
+bindings remain unfinished. The separately approved development HTTPS pattern
+is unchanged. This source delivery selects no actual target, credential or MCP
+profile and does not establish a deployed development environment.
+
 ## This repository is a refactor
 
 It replaces [`aap_autodeploy_configascode`](https://github.com/kvegh/aap_autodeploy_configascode)
@@ -428,8 +439,14 @@ workflow has the same three generic nodes, infra → config → content
 only the workflow variable `usecase_name` differs. Each node downloads the
 private repository (vault and use case catalog), then the use case's -secrets
 repository with the GitHub token the catalog names (one vault variable per
-repository) and loads the repository's vault (`env_variables.yml` at its
-root). The sections follow the user's rule of 23 November 2026:
+repository) and loads its `env_variables.yml` by default. An optional catalog
+`secrets_file` can name that repository's existing encrypted YAML file instead,
+for example `environments/example/inputs.vault.yml`. This changes only the
+input path: the job still requires the separately approved Vault credential;
+no password, Vault ID, connection profile or data layout is selected for it.
+The path must remain inside that downloaded repository. An explicit missing
+file or decryption failure stops the run; neither falls back to another file.
+The sections follow the user's rule of 23 November 2026:
 
 - infra = outside AAP (hosts, VMs, hypervisor, RHEL under AAP, client
   machines): the node runs the use case's own playbook if its catalog entry
@@ -698,6 +715,25 @@ documentation data): .20-.29 Windows patching, .30-.39 Active Directory,
 free, .125-.134 AAP VMs (`aap_address_range`), .200-.254 DHCP pool. The
 network definition carries no fixed DHCP host entries any more: every VM's
 entry is written to the running network when the VM is created.
+
+## Use-case input loading checks
+
+Run inside the existing Ansible 2.20 execution environment, from the repository
+root; no real Vault credentials, hosts or network access are needed:
+
+```sh
+python3 -m unittest discover -s tests -p test_usecase_secret_file.py -v
+```
+
+The small standard-library Python driver runs the actual `include_vars` task
+through native `ansible-playbook` and encrypts temporary synthetic inputs with
+native `ansible-vault`. Python only manages fixtures, subprocess outcomes and
+secret-output assertions; it adds no production helper or test dependency.
+The five tests verify the legacy path, an explicit whole-file Vault path,
+missing-key failure, missing-file failure without fallback, and refusal of
+absolute/traversing paths. All five passed with core 2.20.10 in the existing
+offline execution environment. This proves input loading, not development-host
+provisioning or selection of a real Vault source.
 
 ## AAP installer inventory settings
 
