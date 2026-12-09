@@ -1,12 +1,18 @@
 ---
-# Retire deployment instances named by hand, for example "v24, v25".
+# Retire deployment instances named by hand, for example "v24, v25", or all
+# live instances with "all".
 #
-# Not part of any deployment workflow: several instances may be live at the
-# same time, and only a person decides which one is finished. Its own job
-# template, started by hand with the versions in the survey.
+# Named versions: started by hand with the versions in the survey; several
+# instances may be live at the same time, and only a person decides which one
+# is finished.
+# "all": every version in the live list of the deployment counter. The first
+# node of the workflow "AutoDeploy - Hypervisor deploy" runs it before the
+# reinstall (user decision 2026-12-09). It skips the hypervisor steps 1 and 2:
+# the reinstall erases VMs, vhosts and certificates, and a broken hypervisor
+# must not block its own reinstall. An empty live list changes nothing.
 #
 # Everything an instance owns is found by the version in its name; there is no
-# separate registry. This version cleans five things:
+# separate registry. For named versions this cleans five things:
 #   1. the AAP VM's snapshots and the VM on the hypervisor (stopped and
 #      undefined; removing it also deletes its disk from the pool), then its
 #      DHCP reservation (named vm_name) on its network, which frees the address
@@ -31,7 +37,8 @@
 # inventory, the Git write credential, the DNS credential and the machine
 # credential of the hypervisor and the vault credential of the private
 # repository:
-#   retire_versions        survey text, versions separated by commas or spaces
+#   retire_versions        survey text, versions separated by commas or spaces,
+#                          or all
 #   counter_repository     private repository as owner/name
 #   counter_file_path      counter file in that repository, from the CaC inventory
 #   counter_git_username   GitHub account that owns the token
@@ -79,23 +86,28 @@
       ansible.builtin.set_fact:
         counter_text: "{{ retire_counter_file.json.content | b64decode }}"
         counter_number: "{{ (retire_counter_file.json.content | b64decode | from_yaml).autodeploy_deployment_counter_next }}"
-        counter_live: "{{ (retire_counter_file.json.content | b64decode | from_yaml).autodeploy_deployment_instances_live }}"
+        counter_live: "{{ retire_live }}"
+        retire_all: "{{ retire_all_requested }}"
         retire_labels: "{{ retire_tokens | map('regex_replace', '^v?', 'v') | unique | list }}"
         retire_numbers: "{{ retire_tokens | map('regex_replace', '^v?', '') | map('int') | unique | list }}"
       vars:
-        retire_tokens: "{{ retire_versions | lower | regex_replace('[,\\s]+', ' ') | trim | split(' ') }}"
+        retire_live: "{{ (retire_counter_file.json.content | b64decode | from_yaml).autodeploy_deployment_instances_live }}"
+        retire_all_requested: "{{ retire_versions | trim | lower == 'all' }}"
+        retire_tokens: >-
+          {{ retire_live | map('string') | list if retire_all_requested
+          else retire_versions | lower | regex_replace('[,\s]+', ' ') | trim | split(' ') }}
 
     # The live line check makes sure the write below changes exactly that line.
     - name: Require two-digit versions that are all live
       ansible.builtin.assert:
         that:
           - retire_labels | reject('match', '^v[0-9]{2}$') | list | length == 0
-          - retire_numbers | length > 0
+          - retire_all or retire_numbers | length > 0
           - retire_numbers | difference(counter_live | map('int')) | length == 0
           - counter_number | int not in retire_numbers
           - counter_text is ansible.builtin.regex(counter_live_pattern)
         fail_msg: >-
-          Give live versions as vXY, separated by commas or spaces. Live now:
+          Give live versions as vXY, separated by commas or spaces, or all. Live now:
           {{ counter_live | join(', ') }}. Nothing was changed.
 
 # A failure here must stop the whole run before DNS and the live list change.
@@ -110,61 +122,65 @@
         name: nginx
         state: reloaded
   tasks:
-    # libvirt refuses to undefine a VM that still has snapshots.
-    # community.libvirt has no snapshot module; the metadata file exists
-    # as long as the snapshot does.
-    - name: Delete the AAP VM's snapshots
-      ansible.builtin.command:
-        argv: [virsh, snapshot-delete, --domain, "{{ vm_name }}", --snapshotname, "{{ item.1 }}"]
-        removes: "/var/lib/libvirt/qemu/snapshot/{{ vm_name }}/{{ item.1 }}.xml"
-      loop: "{{ hostvars['localhost'].retire_labels | product(vm_snapshot_names.values()) | list }}"
-      vars:
-        autodeploy_deployment_version: "{{ item.0 }}"
+    # Skipped for "all": the reinstall that follows erases all of it.
+    - name: Clean the hypervisor
+      when: not hostvars['localhost'].retire_all
+      block:
+        # libvirt refuses to undefine a VM that still has snapshots.
+        # community.libvirt has no snapshot module; the metadata file exists
+        # as long as the snapshot does.
+        - name: Delete the AAP VM's snapshots
+          ansible.builtin.command:
+            argv: [virsh, snapshot-delete, --domain, "{{ vm_name }}", --snapshotname, "{{ item.1 }}"]
+            removes: "/var/lib/libvirt/qemu/snapshot/{{ vm_name }}/{{ item.1 }}.xml"
+          loop: "{{ hostvars['localhost'].retire_labels | product(vm_snapshot_names.values()) | list }}"
+          vars:
+            autodeploy_deployment_version: "{{ item.0 }}"
 
-    # The CaC names are templates on the deployment version; each item sets it.
-    - name: Stop and undefine the AAP VM
-      community.libvirt.virt_install:
-        name: "{{ vm_name }}"
-        state: absent
-      loop: "{{ hostvars['localhost'].retire_labels }}"
-      vars:
-        autodeploy_deployment_version: "{{ item }}"
+        # The CaC names are templates on the deployment version; each item sets it.
+        - name: Stop and undefine the AAP VM
+          community.libvirt.virt_install:
+            name: "{{ vm_name }}"
+            state: absent
+          loop: "{{ hostvars['localhost'].retire_labels }}"
+          vars:
+            autodeploy_deployment_version: "{{ item }}"
 
-    - name: Read the AAP VMs' network
-      community.libvirt.virt_net:
-        name: "{{ vm_network }}"
-        command: get_xml
-      register: retire_network_definition
+        - name: Read the AAP VMs' network
+          community.libvirt.virt_net:
+            name: "{{ vm_network }}"
+            command: get_xml
+          register: retire_network_definition
 
-    # community.libvirt.virt_net modify only adds or changes a host entry;
-    # virsh net-update deletes it, live and persistent, matched by name.
-    - name: Remove the AAP VM's DHCP reservation
-      ansible.builtin.command:
-        argv: [virsh, net-update, "{{ vm_network }}", delete, ip-dhcp-host, "<host name='{{ vm_name }}'/>", --live, --config]
-      loop: "{{ hostvars['localhost'].retire_labels }}"
-      vars:
-        autodeploy_deployment_version: "{{ item }}"
-      when: ("name='" ~ vm_name ~ "'") in retire_network_definition.get_xml
-      changed_when: true
+        # community.libvirt.virt_net modify only adds or changes a host entry;
+        # virsh net-update deletes it, live and persistent, matched by name.
+        - name: Remove the AAP VM's DHCP reservation
+          ansible.builtin.command:
+            argv: [virsh, net-update, "{{ vm_network }}", delete, ip-dhcp-host, "<host name='{{ vm_name }}'/>", --live, --config]
+          loop: "{{ hostvars['localhost'].retire_labels }}"
+          vars:
+            autodeploy_deployment_version: "{{ item }}"
+          when: ("name='" ~ vm_name ~ "'") in retire_network_definition.get_xml
+          changed_when: true
 
-    - name: Remove the AAP vhost
-      ansible.builtin.file:
-        path: "/etc/nginx/conf.d/{{ vm_fqdn }}.conf"
-        state: absent
-      loop: "{{ hostvars['localhost'].retire_labels }}"
-      vars:
-        autodeploy_deployment_version: "{{ item }}"
-      notify: Reload nginx
+        - name: Remove the AAP vhost
+          ansible.builtin.file:
+            path: "/etc/nginx/conf.d/{{ vm_fqdn }}.conf"
+            state: absent
+          loop: "{{ hostvars['localhost'].retire_labels }}"
+          vars:
+            autodeploy_deployment_version: "{{ item }}"
+          notify: Reload nginx
 
-    # certbot keeps a certificate in three directories plus its renewal
-    # configuration; its own delete removes all of them.
-    - name: Delete the certificate of the AAP name
-      ansible.builtin.command:
-        argv: [certbot, delete, --cert-name, "{{ vm_fqdn }}", --non-interactive]
-        removes: "/etc/letsencrypt/live/{{ vm_fqdn }}"
-      loop: "{{ hostvars['localhost'].retire_labels }}"
-      vars:
-        autodeploy_deployment_version: "{{ item }}"
+        # certbot keeps a certificate in three directories plus its renewal
+        # configuration; its own delete removes all of them.
+        - name: Delete the certificate of the AAP name
+          ansible.builtin.command:
+            argv: [certbot, delete, --cert-name, "{{ vm_fqdn }}", --non-interactive]
+            removes: "/etc/letsencrypt/live/{{ vm_fqdn }}"
+          loop: "{{ hostvars['localhost'].retire_labels }}"
+          vars:
+            autodeploy_deployment_version: "{{ item }}"
 
 - name: Remove the DNS names, vault tokens and live list entries of the retired versions
   hosts: localhost
@@ -181,6 +197,12 @@
       {{ vaulted_aap_instance_tokens | default({}, true) | dict2items | map(attribute='key')
       | select('search', '(?i)(^|[.-])(' ~ retire_labels | join('|') ~ ')([.-]|$)') | list }}
   tasks:
+    # "all" with an empty live list: nothing to retire. An empty version
+    # pattern below must never be built.
+    - name: End here when no version is live
+      ansible.builtin.meta: end_play
+      when: retire_labels | length == 0
+
     # A partial list would let names survive while the version leaves the live
     # list, and no rerun would find them again.
     - name: Read all A records of the zone

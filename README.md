@@ -69,8 +69,9 @@ label `autodeploy_aap` (AAP has no labels for projects and credentials).
 | 6 AAP platform config | `60-aap-platform-config` |
 | 7 AAP base content config | `70-aap-base-content-config`, ending with the use case deployer |
 
-Workflow "AutoDeploy - Hypervisor deploy" runs parts 1–2 (10 → 22,
-behind the erase confirmation survey), once per hypervisor. Workflow
+Workflow "AutoDeploy - Hypervisor deploy" first retires every live instance
+(instance retire job with `retire_versions: all`, see below), then runs parts
+1–2 (10 → 22, behind the erase confirmation survey), once per hypervisor. Workflow
 "AutoDeploy - AAP deploy" runs parts 3–7 (30 → 70, survey
 `deployment_version`), once per AAP instance. Data passes between parts only
 through the version artifact `autodeploy_deployment_version`, the CaC
@@ -129,7 +130,7 @@ Refactored, reviewed and committed:
 | AAP install | 49 | 12 + VM host, snapshot and download task files + 2 handlers |
 | AAP platform config | part of AAP base config | 16 + download task file |
 | AAP base content config | about 300 (74 + about 230 in task files) | 10 + download task file |
-| Instance retire | 69 | 17 + 1 handler |
+| Instance retire | 69 | 19 + 1 handler |
 
 The reinstall stage ends by proving the server presents the host keys the
 provider reports for the last installation. The deployment version stage reads
@@ -210,9 +211,10 @@ login and sudo itself and only the run after the reboot shows something new.
 Every value that a setup stage sets and this stage checks is defined once, as
 a CaC inventory variable, and read by both.
 
-The instance retire job (`instance-retire.yml`) is not part of any deployment
-workflow. Several instances may be live at once, so a person names the
-versions to retire in its survey, for example `v24, v25`. Only versions in the
+The instance retire job (`instance-retire.yml`) runs by hand or with `all`
+as the first node of the hypervisor deploy workflow. Several instances may be
+live at once, so by hand a person names the versions to retire in its survey,
+for example `v24, v25`. Only versions in the
 live list are accepted, never the counter's next number. Everything an
 instance owns is found by the version in its name, without a separate
 registry. It deletes every A record in the zone that has the version as a
@@ -228,8 +230,13 @@ certificate of the AAP name with `certbot delete`. It also removes the AAP
 VM's token block from the private vault file (marked block, see the platform
 configuration stage). The AAP inventory holds no
 host per instance, so there is nothing to remove there. VMs and DNS go before the list, so a failed delete leaves the version live and
-a rerun finds its names again. After a reinstall the previous version stays
-live and in DNS until it is retired by hand; this is intended. Extension rule:
+a rerun finds its names again. `all` (user decision 2026-12-09) takes every
+version in the live list; the hypervisor deploy workflow passes it as node
+extra data, which answers the job template's survey. It skips the hypervisor
+steps (snapshots, VM, DHCP reservation, vhost, certificate): the reinstall
+erases them, and a broken hypervisor must not block its own reinstall. DNS
+records, vault token blocks and live list entries go as for named versions;
+an empty live list ends the run without a change. Extension rule:
 every later stage that creates something per instance (VMs, vhosts,
 certificates, generated secrets, monitoring) adds its
 own cleanup step to this job when it is built. Removing the Red Hat
@@ -782,7 +789,10 @@ to `v24, v25`; a live version without a record deletes nothing and still
 updates the list; a version not live, the next number, a malformed or an empty
 input, and a rerun after a successful retire fail at the assertion before any
 write; a multi-page record list fails before any delete. The real GoDaddy and
-GitHub calls have not run.
+GitHub calls have not run. `all` (0.20.0), tested inside the EE with sample
+counter data: live `[37, 38]` gives `v37, v38` and an empty list; an empty
+live list ends before DNS; `allx` fails at the assertion; the hypervisor play
+skips without connecting to an unreachable host.
 
 Open: `M005` flags a registered value used in a template as possibly untrusted
 on ansible-core 2.19 or later. The same lead appeared for the counter file

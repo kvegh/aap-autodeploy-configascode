@@ -20,6 +20,8 @@ workflows `AutoDeploy - <what>`, all with the label `autodeploy_aap`.
 
 Workflow "AutoDeploy - Hypervisor deploy", once per hypervisor:
 
+0. Instance retire with `retire_versions: all`: DNS records, vault tokens and
+   live list entries of every live instance (the reinstall erases their VMs).
 1. Hypervisor install: `10-provider-reinstall` (erases and reinstalls Rocky
    Linux 9 after the survey confirmation), `11-dns-record-publish` (host name
    at GoDaddy), `12-hypervisor-access-bootstrap` (accounts, root and password
@@ -59,7 +61,7 @@ Parts 3–4 use generic `vm_` variables; the AAP values sit in the CaC.
 
 Started by hand: `instance-retire.yml` (removes the named versions' VM,
 snapshots, vhost, certificate, DNS records, vault tokens and
-live list entry) and `aap-cac-apply.yml` (applies one use case's CaC tree to
+live list entry; also the first node of the hypervisor deploy workflow) and `aap-cac-apply.yml` (applies one use case's CaC tree to
 the deploying AAP).
 
 ## Before you run it

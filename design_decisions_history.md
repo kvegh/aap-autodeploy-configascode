@@ -1,5 +1,31 @@
 # Design decisions history
 
+## Hypervisor deploy retires all instances first (0.20.0) — 2026-12-09 06:12 CET
+
+User decision (Karoly Vegh, 2026-12-09 CET, in chat): "the hypervisor workflow
+should retire all instances first in future" — yes.
+Why: after the hardware reset of 2026-12-08 the reinstall erased the AAP VMs
+v35 and v36, but they stayed in the live list, in DNS and in the vault,
+because the reinstall does not retire; they were retired by hand on
+2026-12-09 with Job 5728 (AutoDeploy - Instance retire).
+Change: `playbooks/instance-retire.yml` accepts `retire_versions: all`, every
+version in the deployment counter's live list (read as before). The workflow
+"AutoDeploy - Hypervisor deploy" (private CaC) gets "AutoDeploy - Instance
+retire" as its first node with extra data `retire_versions: all` (node extra
+data answering the job template's survey, accepted by AAP when the job
+template has a survey asking that variable); 10 Provider reinstall runs on its
+success. Named versions keep the full behaviour.
+Agent choice (explained to the user before implementation): in `all` mode the
+hypervisor steps (snapshots, VM, DHCP reservation, vhost, certificate) are
+skipped: the reinstall erases them, and a broken hypervisor must not block its
+own reinstall. DNS A records, vault token blocks and live list entries are
+removed as for named versions; an empty live list ends the run without a
+change (also guards against an empty version pattern).
+Tested inside the EE ee-proj-aap-cac:2.0.0: syntax check; sample counter data
+(see README, instance retire tests). Not run against GitHub, GoDaddy or a host.
+Production workflow 203 and job template 205 not yet changed (pending per-run
+approval).
+
 ## 0.19.x verified live from bare metal (v37, v38), all rewritten use cases — 2026-12-09 04:00 CET
 
 User-approved full test (Karoly Vegh, 2026-12-08 CET, approval card "Approve
