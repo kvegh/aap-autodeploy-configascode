@@ -2979,3 +2979,31 @@ valid choice in community.hrobot 2.8.0.
 - Executed public source: `f5f66b710d99bcece1d5beeab3297a87568c1f39`;
   tag forwarding implementation: `1cac08afe54917fba0f1b80d46579c00479cca49`.
   This entry documents evidence only and changes no executable content.
+
+## AD readiness implementation reference
+
+Implementation reference: `92e8ae6060ccab7f980e4fcda31c07c287e3b24d`
+(AutoDeploy0.22.0). Matching AD source `ab678e9` and private smoke expectations
+`b5a0766` were published before the live content deployment. Native packaged
+code remains unchanged. Live acceptance is recorded below after completion.
+
+## 2026-12-09 23:09:03 CET — Verify the deployed AD readiness workaround
+
+Two normal AD content deployments and both expanded 12-user smoke jobs passed
+on AAP 2.7/controller 4.8.14 with Python 3.12.15/core 2.20.10 in the existing
+immutable EE. A separately owned first-login reader had no controller record
+after gateway authentication. The integrated reconciliation completed before
+the periodic fallback, and its exact scoped access then passed eight API checks.
+
+The unchanged repeat preserved all identity and role-assignment IDs in both
+components. The temporary identity was removed from AD, gateway and controller;
+the original identities, resources and grants were preserved. Transient job
+history, project synchronization and temporary-key tasks are expected changes.
+
+The tested executable revisions are AD `ab678e9` and AutoDeploy `92e8ae6`,
+with private AD smoke inputs `b5a0766`. Later documentation commits do not
+change that tested behavior. This acceptance covers the content stage with
+working infrastructure/configuration, not a fresh infrastructure rebuild or
+a formal full-project audit. No vendor files, service restarts, new timer,
+credential source or permission policy were changed. The upstream first-login
+bug and the limitation for later users remain as documented.

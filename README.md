@@ -570,9 +570,15 @@ files, no lint findings). Tool diagnostics still report that the installed
 community.general does not support this older local core and that lint could
 not resolve the job-launch FQCN metadata. Twenty-one cases evaluated the actual
 Ansible expressions against native-format completion, errors and partial
-results, version gates and user preservation. No target was contacted.
-The authoritative deployed EE uses core 2.20; the normal content job and its
-child smoke test must still verify that runtime before acceptance.
+results, version gates and user preservation without contacting a target.
+
+Deployed verification on 9 December 2026 used Python 3.12.15/core 2.20.10 in the
+existing immutable EE. The normal content job and full twelve-user Smoke Test
+passed. A separate cold identity had no controller record after its first
+gateway login; the integrated reconciliation restored its exact reader access
+before the periodic fallback was due. Repeat and preservation results are
+recorded in the decision history. This verifies the content-stage workaround;
+it does not claim a fresh VM rebuild or a vendor first-login fix.
 
 The web edge's port-80 catch-all serves `/.well-known/acme-challenge/` from
 the certbot webroot for every name and answers everything else with 444, so
