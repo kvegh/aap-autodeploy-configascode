@@ -22,8 +22,9 @@ collection paths, with the input omitted and explicitly selected. The environmen
 is attached only to the nested command. The coordinated AIOps target-core
 `--list-tasks` check also passed with exactly the thirteen intended setup, auth
 copy and cleanup tasks; appliance, VM, DNS, certificate, vhost and reload tasks
-were excluded. Deployed login verification remains pending. Implementation
-commit is not yet assigned. Exact user-message time is unavailable.
+were excluded. Deployed login verification remains pending. Implementation:
+`1cac08afe54917fba0f1b80d46579c00479cca49`.
+Exact user-message time is unavailable.
 
 ## Publish generic VM lifecycle changes — 2026-12-09 19:30 CET
 
