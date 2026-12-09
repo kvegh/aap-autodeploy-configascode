@@ -50,6 +50,10 @@
 #                          see tasks/usecase-repository-download.yml
 #   usecase_name           use case, from the workflow
 #   usecase_target_aap     target AAP VM name, from the deployer's survey
+# Optional variable:
+#   usecase_infra_tags     comma-separated tags for only the nested playbook;
+#                          defaults to all. The use case owns tagged setup
+#                          and cleanup; outer preparation still runs normally.
 # From the catalog: usecase_catalog, usecase_target_aap_fqdn and
 # usecase_hub_distributions. From the private vault:
 # vaulted_cac_vault_password and vaulted_aap_instance_tokens.
@@ -172,6 +176,8 @@
             mode: "0600"
 
         - name: Run the use case's infra playbook
+          environment:
+            ANSIBLE_RUN_TAGS: "{{ usecase_infra_tags | default('all') }}"
           ansible.builtin.command:
             argv:
               - ansible-playbook

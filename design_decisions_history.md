@@ -1,5 +1,30 @@
 # Design decisions history
 
+## Target nested infra tasks with native tags (0.21.3) — 2026-12-09 20:00:39 CET
+
+The user requested correction of a frontend login and its configuration as code.
+A full infra replay now also includes appliance account administration, which
+is outside that login repair. Preserve the existing job and allow its nested
+playbook to select the use case's tagged repair tasks.
+
+Add optional `usecase_infra_tags` as standard `ANSIBLE_RUN_TAGS` on only the
+nested `ansible-playbook` command. Its default is `all`, preserving ordinary
+full runs. Outer preparation and cleanup remain unchanged. No helper, job,
+service, collection or credential mechanism is added. The use case declares
+its own tagged prerequisites and cleanup.
+
+The existing EE reports Ansible-core 2.20.10 and supports `ANSIBLE_RUN_TAGS` via
+its native `TAGS_RUN` list setting. Target-core syntax and local `--list-tasks`
+checks passed: `all` includes ordinary tasks, while a selected tag excludes an
+unrelated task. A benign local play using the exact wrapper environment mappings
+also verified that task-level tag selection preserves both block-level role and
+collection paths, with the input omitted and explicitly selected. The environment
+is attached only to the nested command. The coordinated AIOps target-core
+`--list-tasks` check also passed with exactly the thirteen intended setup, auth
+copy and cleanup tasks; appliance, VM, DNS, certificate, vhost and reload tasks
+were excluded. Deployed login verification remains pending. Implementation
+commit is not yet assigned. Exact user-message time is unavailable.
+
 ## Publish generic VM lifecycle changes — 2026-12-09 19:30 CET
 
 The user explicitly approved publication of the prepared AutoDeploy and AIOps

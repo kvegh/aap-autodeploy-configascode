@@ -468,6 +468,15 @@ root). The sections follow the user's rule of 23 November 2026:
   projects, event streams, decision environments, rulebook activations);
   team role assignments last.
 
+For a bounded infra update, launch the existing "Deploy UseCase AAP infra"
+job with optional `usecase_infra_tags` as a comma-separated string, for example
+`usecase_infra_tags: aiops_frontend_auth`. Only the nested `ansible-playbook`
+receives this selection through standard `ANSIBLE_RUN_TAGS`. Omit the input to
+run all tasks as before. Outer repository downloads, hub preparation and scratch
+cleanup still run normally. The use case owns its tagged prerequisites and
+cleanup; normal Ansible tag rules apply, including skip-tag precedence. See
+[Ansible-core 2.20 tag configuration](https://docs.ansible.com/projects/ansible-core/2.20/reference_appendices/config.html#tags-run).
+
 Both AAP nodes read their section with `filetree_read` and apply it with
 one `dispatch` call and the role's default object list (CoP order, user
 decision 2026-12-04), logged in to the target with the target's MCP token.
