@@ -1,0 +1,67 @@
+---
+# Shut the running VMs of libvirt_vm_list down, OS-independent, escalating
+# (user decision 2026-12-09): from inside the guest, wait; still running:
+# ACPI power button, wait; still running: power off. Each wait ends as soon
+# as every VM is off, at the latest after libvirt_vm_shutdown_wait seconds.
+# Runs on the hypervisor with become. VMs already off or not defined are
+# skipped, so a second run changes nothing.
+#
+# The guest step is delegated to the VM's inventory host, which the caller
+# adds with its connection variables (SSH with sudo for linux and rhel,
+# WinRM for windows). A failed login or command there must not stop the
+# escalation: the next step works from the hypervisor alone.
+
+- name: List the running VMs
+  community.libvirt.virt:
+    command: list_vms
+    state: running
+  register: libvirt_vm_running
+
+- name: Pick the running VMs of the list
+  ansible.builtin.set_fact:
+    libvirt_vm_shutdown_targets: "{{ libvirt_vm_list | selectattr('name', 'in', libvirt_vm_running.list_vms) | list }}"
+    libvirt_vm_still_running: "{{ libvirt_vm_list | map(attribute='name') | select('in', libvirt_vm_running.list_vms) | list }}"
+
+# In the background: the shutdown closes the SSH connection.
+- name: Shut the Linux guests down from inside
+  ansible.builtin.command: shutdown -h +0
+  async: 30
+  poll: 0
+  delegate_to: "{{ item.name }}"
+  loop: "{{ libvirt_vm_shutdown_targets | rejectattr('os', 'equalto', 'windows') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+  ignore_unreachable: true
+  ignore_errors: true  # escalation continues with the ACPI step (see header)
+
+# Returns at once; Windows shuts down 5 seconds later (reason p:0:0 =
+# planned, other). become is sudo of the hypervisor play, not for WinRM.
+- name: Shut the Windows guests down from inside
+  ansible.windows.win_command: shutdown.exe /s /t 5 /d p:0:0
+  delegate_to: "{{ item.name }}"
+  become: false
+  loop: "{{ libvirt_vm_shutdown_targets | selectattr('os', 'equalto', 'windows') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+  ignore_unreachable: true
+  ignore_errors: true  # escalation continues with the ACPI step (see header)
+
+- name: Wait until the VMs are off after the guest shutdown
+  ansible.builtin.include_tasks: shutdown-wait.yml
+
+- name: Press the ACPI power button of the VMs still running
+  community.libvirt.virt:
+    name: "{{ item }}"
+    state: shutdown
+  loop: "{{ libvirt_vm_still_running }}"
+
+- name: Wait until the VMs are off after the ACPI shutdown
+  ansible.builtin.include_tasks: shutdown-wait.yml
+
+- name: Power the VMs still running off
+  community.libvirt.virt:
+    name: "{{ item }}"
+    state: destroyed
+  loop: "{{ libvirt_vm_still_running }}"

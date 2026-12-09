@@ -1,0 +1,95 @@
+---
+# Retire VMs of one use case for a redeploy (job template "AutoDeploy -
+# Retire VMs", on every AAP from the base content; user decisions
+# 2026-12-09): unregister the RHEL guests from Red Hat if they answer (an
+# unreachable guest is skipped), then on the hypervisor power the VMs off at
+# once and remove definition, disk(s), Windows NVRAM and stage snapshot files
+# and DHCP host entries (role libvirt_vm, tasks_from retire), last delete
+# this AAP's inventory hosts of the VMs (host name = VM name or
+# <VM name>.<internal domain>). Never touches the use case's Git
+# configuration: it still defines the VMs, and its deployer infra node
+# creates them again. Already removed parts are skipped.
+#
+# Inventory hosts: the use case's AAP content creates them again on the
+# next deploy (or its inventory source sync, for hosts from a Git inventory).
+# Login to this AAP: its MCP token from the private vault, as the deployer's
+# AAP nodes.
+#
+# Inputs, credentials and the VM lists: tasks/usecase-vms-load.yml.
+
+- name: Load the use case's VMs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    usecase: "{{ usecase_catalog[usecase_name] }}"
+  tasks:
+    - name: Load the VMs and the hypervisor
+      ansible.builtin.import_tasks: tasks/usecase-vms-load.yml
+
+# Entries with register: false were never registered.
+- name: Unregister the RHEL guests from Red Hat
+  hosts: usecase_vms_rhel
+  gather_facts: false
+  become: true
+  # A guest that is off or already gone has nothing to unregister.
+  ignore_unreachable: true
+  tasks:
+    - name: Unregister
+      ansible.builtin.include_role:
+        name: redhat.rhel_system_roles.rhc
+      vars:
+        rhc_state: absent
+      when: (hostvars['localhost'].usecase_vms | selectattr('name', 'equalto', inventory_hostname) | first).register | default(true)
+
+- name: Remove the VMs from the hypervisor
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Remove the VMs, their files and DHCP entries
+      ansible.builtin.include_role:
+        name: libvirt_vm
+        tasks_from: retire
+      vars:
+        libvirt_vm_list: "{{ hostvars['localhost'].usecase_vms }}"
+
+- name: Remove the VMs from this AAP's inventories
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
+    aap_token: "{{ vaulted_aap_instance_tokens[usecase_target_aap].mcp }}"
+    usecase_vm_host_names: >-
+      {{ usecase_vms | map(attribute='name') | list
+         + usecase_vms | map(attribute='name') | map('regex_replace', '$', '.' ~ usecase_vm_domain) | list }}
+  module_defaults:
+    group/ansible.controller.controller:
+      aap_hostname: "{{ aap_hostname }}"
+      aap_token: "{{ aap_token }}"
+      aap_validate_certs: true
+  tasks:
+    - name: Find the inventory hosts of the VMs
+      ansible.builtin.set_fact:
+        usecase_vm_aap_hosts: >-
+          {{ query('ansible.controller.controller_api', 'hosts',
+                   query_params={'name__in': usecase_vm_host_names | join(',')},
+                   host=aap_hostname, aap_token=aap_token, verify_ssl=true, return_all=true) }}
+      no_log: true  # the lookup's arguments carry the token
+
+    - name: Delete the inventory hosts of the VMs
+      ansible.controller.host:
+        name: "{{ item.name }}"
+        inventory: "{{ item.inventory }}"
+        state: absent
+      loop: "{{ usecase_vm_aap_hosts }}"
+      loop_control:
+        label: "{{ item.summary_fields.inventory.name }}: {{ item.name }}"
+
+    - name: Remove the SSH private key file
+      ansible.builtin.file:
+        path: "{{ usecase_vm_ssh_key.path }}"
+        state: absent

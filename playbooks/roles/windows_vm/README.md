@@ -106,6 +106,8 @@ VM list entries (private configuration of the project):
 A second run with the VMs defined changes nothing (every step is restricted
 to undefined VMs). A run that failed before `virt_install` converts the
 image again over the leftover disk. Values changed later are not applied to
-existing VMs. Snapshots, removal (including the UEFI NVRAM file and the
-DHCP entries) and activation stay in the projects. The former NIC check of
+existing VMs. Snapshots and activation stay in the projects; removal
+(including the UEFI NVRAM file, the stage snapshot files and the DHCP
+entries) is the generic job template "AutoDeploy - Retire VMs" (role
+`libvirt_vm`). The former NIC check of
 existing VMs (Active Directory) is dropped (user decision 2026-12-08).

@@ -1,0 +1,13 @@
+---
+# Generic defaults. libvirt_vm_list has no default (README.md).
+
+# Directory of the VM disks, <libvirt_vm_dir>/<VM name>.qcow2 (the vms pool
+# of rhel_vm and windows_vm).
+libvirt_vm_dir: /opt/vms
+
+# libvirt network of entries without nics (rhel_vm format: ip and mac).
+libvirt_vm_network: internal
+
+# Seconds each shutdown step waits before the next, harder one (user
+# decision 2026-12-09: at most one minute each).
+libvirt_vm_shutdown_wait: 60

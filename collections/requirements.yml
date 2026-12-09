@@ -15,6 +15,9 @@ collections:
     version: 2.4.0
   - name: ansible.controller
     version: 4.8.11
+  # WinRM shutdown in the generic VM job templates (libvirt_vm role).
+  - name: ansible.windows
+    version: 3.8.0
   # CoP collections for playbooks/aap-cac-apply.yml. They depend on
   # ansible.platform and ansible.hub, which come from the same hub.
   - name: infra.aap_configuration

@@ -1,0 +1,96 @@
+---
+# Remove the VMs of libvirt_vm_list from the hypervisor (user decision
+# 2026-12-09): power off at once (no graceful shutdown), remove the
+# definition with its snapshot, checkpoint and managed-save metadata and its
+# UEFI NVRAM, delete the disk <libvirt_vm_dir>/<name>.qcow2 (internal
+# snapshots are inside it) and, for Windows VMs, the stage snapshot files
+# <name>-* (overlays and NVRAM copies), then delete the DHCP host entry of
+# every NIC. The VM's internal DNS name comes from that DHCP entry, so it
+# goes with it. Base images are never touched. Runs on the hypervisor with
+# become; everything already gone is skipped, so a second run changes nothing.
+# Unregistering a RHEL guest from Red Hat happens before, in the guest
+# (the caller's play), while the VM still runs.
+
+- name: List the defined VMs
+  community.libvirt.virt:
+    command: list_vms
+  register: libvirt_vm_defined
+
+- name: Pick the defined VMs of the list
+  ansible.builtin.set_fact:
+    libvirt_vm_retire_names: "{{ libvirt_vm_list | map(attribute='name') | select('in', libvirt_vm_defined.list_vms) | list }}"
+
+- name: Power the VMs off
+  community.libvirt.virt:
+    name: "{{ item }}"
+    state: destroyed
+  loop: "{{ libvirt_vm_retire_names }}"
+
+# nvram also covers the BIOS VMs (nothing to remove); without the metadata
+# flags libvirt refuses to undefine a VM with snapshots.
+- name: Remove the VM definitions with their metadata and NVRAM
+  community.libvirt.virt:
+    name: "{{ item }}"
+    command: undefine
+    flags: [managed_save, snapshots_metadata, checkpoints_metadata, nvram]
+  loop: "{{ libvirt_vm_retire_names }}"
+
+# <name>-* only for Windows: the Windows stage snapshots are the only
+# <name>-<stage> files; for other VMs the pattern could match a different
+# VM's files (for example zabbix-legacy.qcow2 for zabbix).
+- name: Find the VM files
+  ansible.builtin.find:
+    paths: "{{ libvirt_vm_dir }}"
+    patterns: >-
+      {{ libvirt_vm_list | map(attribute='name') | map('regex_replace', '$', '.qcow2') | list
+         + libvirt_vm_list | selectattr('os', 'equalto', 'windows') | map(attribute='name')
+           | map('regex_replace', '$', '-*') | list }}
+  register: libvirt_vm_files
+
+- name: Delete the VM files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ libvirt_vm_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# One entry per NIC: windows_vm format (nics) or rhel_vm format (mac on
+# libvirt_vm_network).
+- name: List the NICs of the VMs
+  ansible.builtin.set_fact:
+    libvirt_vm_nics: >-
+      {{ libvirt_vm_nics | default([])
+         + (item.nics | default([{'network': libvirt_vm_network, 'mac': item.mac}])) }}
+  loop: "{{ libvirt_vm_list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# A network that does not exist (use case never deployed) has no entries.
+- name: List the networks
+  community.libvirt.virt_net:
+    command: list_nets
+  register: libvirt_vm_networks
+
+- name: Read the networks of the NICs
+  community.libvirt.virt_net:
+    name: "{{ item }}"
+    command: get_xml
+  loop: "{{ libvirt_vm_nics | map(attribute='network') | unique | select('in', libvirt_vm_networks.list_nets) | list }}"
+  register: libvirt_vm_network_xml
+
+# community.libvirt.virt_net modify only adds or changes a host entry;
+# virsh net-update deletes it, live and persistent, matched by MAC (as
+# instance-retire.yml does by name).
+- name: Delete the DHCP host entries of the NICs
+  ansible.builtin.command:
+    argv: [virsh, net-update, "{{ item.network }}", delete, ip-dhcp-host, "<host mac='{{ item.mac }}'/>", --live, --config]
+  loop: "{{ libvirt_vm_nics }}"
+  loop_control:
+    label: "{{ item.network }} {{ item.mac }}"
+  when:
+    - item.network in libvirt_vm_networks.list_nets
+    - >-
+      ("mac='" ~ item.mac | lower ~ "'")
+      in (libvirt_vm_network_xml.results | selectattr('item', 'equalto', item.network) | first).get_xml | lower
+  changed_when: true

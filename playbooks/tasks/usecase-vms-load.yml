@@ -1,0 +1,145 @@
+---
+# Load the VMs of one use case and make them and the hypervisor reachable,
+# for the generic VM job templates (vm-deploy-rhel.yml, vm-deploy-windows.yml,
+# vm-shutdown.yml, vm-retire.yml). Runs on localhost.
+#
+# The VMs are the use case's own private configuration: the catalog entry
+# names the variables of its aap-infra/*.yml that hold them (vm_variables,
+# one list per kind; a variable holds one VM or a list). Kinds:
+#   rhel     rhel_vm list entries (name, mac, ip, ...): SSH login as the
+#            AutoDeploy automation account, Red Hat registration
+#   linux    other Linux VMs with name, mac, ip (shutdown and retire only;
+#            not built by rhel_vm, so never deployed by these templates)
+#   windows  windows_vm list entries (name, nics, image, ...): WinRM login
+#            as Administrator with the base image password
+# Hypervisor, network domain, automation account and keys come from the
+# AutoDeploy private repository (its inventory file and vault), as the use
+# case infra playbooks read them.
+#
+# Sets on localhost: usecase_vms (the chosen VMs, each with os: rhel, linux
+# or windows), usecase_vm_domain, usecase_vm_automation_user,
+# usecase_vm_automation_keys, usecase_vm_ssh_key (temporary key file; the
+# caller's last play removes it). Adds the inventory host hypervisor and one
+# host per chosen VM (same name as the libvirt domain), in the groups
+# usecase_vms_rhel, usecase_vms_linux or usecase_vms_windows.
+#
+# Required variables (job template, survey): usecase_name, usecase_vm_names
+# ("all" or names separated by commas or spaces), usecase_target_aap (this
+# AAP, templated by the base content run) and those of
+# usecase-repository-download.yml.
+
+- name: Download the use case repository
+  ansible.builtin.import_tasks: usecase-repository-download.yml
+
+- name: Check that the use case has VMs in the catalog
+  ansible.builtin.assert:
+    that: usecase.vm_variables is defined
+    fail_msg: "The use case '{{ usecase_name }}' declares no VMs (vm_variables) in the catalog."
+    quiet: true
+
+- name: Load the use case's infra configuration
+  ansible.builtin.include_vars:
+    dir: "{{ usecase_scratch.path }}/aap-infra"
+    extensions: [yml]
+
+# include_vars reads its !unsafe values; only the values picked below are
+# templated.
+- name: Load the AutoDeploy inventory file
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/usecases/{{ cac_usecase }}/aap-content/Default/controller_inventories.d/AutoDeploy/AutoDeploy.yaml"
+    name: usecase_vm_autodeploy_inventory
+
+- name: Pick the shared values of the AutoDeploy inventory
+  ansible.builtin.set_fact:
+    usecase_vm_hypervisor: "{{ shared.net_internal.address }}"
+    usecase_vm_hypervisor_port: "{{ shared.host_ssh_internal_port }}"
+    usecase_vm_domain: "{{ shared.net_internal.domain }}"
+    usecase_vm_automation_user: "{{ shared.host_automation_user }}"
+    usecase_vm_automation_keys: "{{ shared.host_authorized_keys[shared.host_automation_user] }}"
+  vars:
+    shared: >-
+      {{ (usecase_vm_autodeploy_inventory.controller_inventories
+          | selectattr('name', 'equalto', 'AutoDeploy') | first).variables }}
+
+# One list of every VM of the use case, each tagged with its kind (os).
+- name: Collect the use case's VMs
+  ansible.builtin.set_fact:
+    usecase_vms_all: >-
+      {{ usecase_vms_all | default([])
+         + query('ansible.builtin.vars', *item.value) | flatten(levels=1) | map('combine', {'os': item.key}) | list }}
+  loop: "{{ usecase.vm_variables | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Pick the chosen VMs
+  ansible.builtin.set_fact:
+    usecase_vms: >-
+      {{ usecase_vms_all if usecase_vm_names | trim == 'all'
+         else usecase_vms_all | selectattr('name', 'in', usecase_vm_names_list) | list }}
+  vars:
+    usecase_vm_names_list: "{{ usecase_vm_names | regex_findall('[^,\\s]+') }}"
+
+- name: Check that every chosen name is a VM of the use case
+  ansible.builtin.assert:
+    that: usecase_vm_names | trim == 'all' or usecase_vms | length == usecase_vm_names_list | unique | length
+    fail_msg: >-
+      Unknown VM in '{{ usecase_vm_names }}'. VMs of {{ usecase_name }}:
+      {{ usecase_vms_all | map(attribute='name') | join(', ') }}
+    quiet: true
+  vars:
+    usecase_vm_names_list: "{{ usecase_vm_names | regex_findall('[^,\\s]+') }}"
+
+# SSH needs the private key as a file; it lives only in this job's
+# temporary directory and the caller's last play removes it.
+- name: Create a temporary file for the SSH private key
+  ansible.builtin.tempfile:
+    state: file
+    suffix: .key
+  register: usecase_vm_ssh_key
+
+- name: Write the SSH private key
+  ansible.builtin.copy:
+    content: "{{ vaulted_controller_credentials_hypervisor_ssh_key_data }}"
+    dest: "{{ usecase_vm_ssh_key.path }}"
+    mode: "0600"
+  no_log: true
+
+# The job runs on an AAP VM of the same internal network: the hypervisor
+# and the VMs are reached directly.
+- name: Add the hypervisor
+  ansible.builtin.add_host:
+    name: hypervisor
+    ansible_host: "{{ usecase_vm_hypervisor }}"
+    ansible_port: "{{ usecase_vm_hypervisor_port }}"
+    ansible_user: "{{ usecase_vm_automation_user }}"
+    ansible_ssh_private_key_file: "{{ usecase_vm_ssh_key.path }}"
+    ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+
+- name: Add the Linux VMs
+  ansible.builtin.add_host:
+    name: "{{ item.name }}"
+    groups: "usecase_vms_{{ item.os }}"
+    ansible_host: "{{ item.ip }}"
+    ansible_user: "{{ usecase_vm_automation_user }}"
+    ansible_ssh_private_key_file: "{{ usecase_vm_ssh_key.path }}"
+    ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+  loop: "{{ usecase_vms | rejectattr('os', 'equalto', 'windows') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# The first NIC is the one AAP connects to (windows_vm convention).
+- name: Add the Windows VMs
+  ansible.builtin.add_host:
+    name: "{{ item.name }}"
+    groups: usecase_vms_windows
+    ansible_host: "{{ item.nics[0].ip }}"
+    ansible_connection: winrm
+    ansible_port: 5986
+    ansible_winrm_transport: ntlm
+    ansible_winrm_server_cert_validation: ignore
+    ansible_user: Administrator
+    ansible_password: "{{ vaulted_windows_base_image_admin_password }}"
+  loop: "{{ usecase_vms | selectattr('os', 'equalto', 'windows') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true

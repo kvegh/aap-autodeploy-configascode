@@ -1,5 +1,58 @@
 # Design decisions history
 
+## Generic VM job templates (0.21.0) — 2026-12-09 08:40 CET
+
+User decisions (Karoly Vegh, 2026-12-08 and 2026-12-09 CET, in chat; recorded
+in Beads bead-wd-4gak): deploy stays per OS ("AutoDeploy - Deploy RHEL VMs",
+"AutoDeploy - Deploy Windows VMs"); ONE generic OS-independent "AutoDeploy -
+Shutdown VMs" (guest shutdown via SSH or WinRM, wait at most 1 min, ACPI, wait
+at most 1 min, power off; login failures do not stop the escalation) and ONE
+generic "AutoDeploy - Retire VMs" (RHEL: rhc unregister if reachable; then
+power off at once and remove disk(s), Windows NVRAM and stage snapshot files
+`<name>-*`, DHCP entry, AAP inventory hosts and DNS records if any); retire
+never touches the Git CaC (the architecture defines the VMs; retire is for
+redeploy); they replace the projects' own shutdown/destroy jobs, removed in
+the same release; the job templates come from AutoDeploy's base content.
+
+Change: new playbooks `vm-deploy-rhel.yml`, `vm-deploy-windows.yml`,
+`vm-shutdown.yml`, `vm-retire.yml` with the shared loader
+`tasks/usecase-vms-load.yml` (downloads the use case through
+`tasks/usecase-repository-download.yml`, loads its `aap-infra/*.yml`, picks
+the VMs the catalog names, adds hypervisor and VMs in memory); new role
+`libvirt_vm` (`tasks_from: shutdown` with the escalation, `tasks_from: retire`
+with power off, undefine with metadata and NVRAM, disk and Windows stage
+files, DHCP entries by MAC); `usecase-repository-download.yml` checks the use
+case name against the catalog; `ansible.windows` 3.8.0 in
+`collections/requirements.yml` (WinRM shutdown). The four job templates are
+defined in the private repository's deployer tree (base content). Supersedes
+the per-OS retire templates of the 2026-12-08 entry "Shared deploy and retire
+job templates per OS".
+
+Agent choices (not user decisions): one new generic role `libvirt_vm` for
+shutdown and retire instead of task files in `rhel_vm`/`windows_vm` (the
+escalation is OS-independent; the roles keep creating); catalog key
+`vm_variables` with the kinds `rhel`, `windows` and `linux` (other Linux VMs
+such as the Zabbix appliance: shutdown and retire only, never deployed by
+`rhel_vm`); survey = use case (free text) + VM names or `all`,
+`usecase_target_aap` templated to the AAP itself (the job reaches the
+hypervisor it runs on); retire deletes `<name>-*` only for Windows VMs (for
+others the pattern could hit another VM's files, e.g. zabbix-legacy for
+zabbix); no separate DNS removal: the internal DNS name comes from the DHCP
+entry, and no use case publishes per-VM public records; AAP inventory hosts
+matched by name = VM name or `<name>.<internal domain>`, deleted through this
+AAP's MCP token; guest-step failures shown and ignored (`ignore_errors`,
+`ignore_unreachable`) because the next step works from the hypervisor; WinRM
+user `Administrator` with the base image password; the deploy templates create
+bare VMs only (no evaluation rearm, no guest setup). Alternatives considered:
+per-project lists in AAP inventories (rejected: copies of the private
+configuration); `ansible.builtin.raw` for the Windows shutdown (rejected:
+certified `ansible.windows` exists and the production hub has 3.8.0).
+
+Removed code: none in this repository; the replaced project jobs are removed
+in AIOps, sniper patching, Windows patching and assistant team in the same
+release. Verification and commit IDs: see the entries below this one when
+recorded.
+
 ## Hypervisor deploy retires all instances first (0.20.0) — 2026-12-09 06:12 CET
 
 User decision (Karoly Vegh, 2026-12-09 CET, in chat): "the hypervisor workflow

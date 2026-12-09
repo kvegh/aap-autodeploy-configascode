@@ -45,6 +45,15 @@
   ansible.builtin.include_vars:
     file: "{{ cac_scratch.path }}/{{ usecase_catalog_file }}"
 
+# The generic VM job templates take the use case as free text.
+- name: Check that the use case is in the catalog
+  ansible.builtin.assert:
+    that: usecase_name in usecase_catalog
+    fail_msg: >-
+      Unknown use case '{{ usecase_name }}'. Available:
+      {{ usecase_catalog.keys() | list | join(', ') }}
+    quiet: true
+
 - name: Create a scratch directory for the use case repository
   ansible.builtin.tempfile:
     state: directory

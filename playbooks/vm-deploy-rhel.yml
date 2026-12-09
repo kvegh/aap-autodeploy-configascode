@@ -1,0 +1,62 @@
+---
+# Create RHEL VMs of one use case (job template "AutoDeploy - Deploy RHEL
+# VMs", on every AAP from the base content; user decisions 2026-12-08 and
+# 2026-12-09): the shared role rhel_vm creates the chosen VMs of the use
+# case's rhel lists that are not defined yet (an existing VM is left as it
+# is), then registers, grows and updates the new ones. Only the bare VM: the
+# use case's own guest setup stays in its deployer infra node and jobs.
+#
+# Inputs, credentials and the VM lists: tasks/usecase-vms-load.yml. The
+# guests get the AutoDeploy automation account with its keys; registration
+# uses the Red Hat organization and activation key of the private vault.
+
+- name: Load the use case's VMs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    usecase: "{{ usecase_catalog[usecase_name] }}"
+  tasks:
+    - name: Load the VMs and the hypervisor
+      ansible.builtin.import_tasks: tasks/usecase-vms-load.yml
+
+- name: Create the VMs on the hypervisor
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+  tasks:
+    - name: Create the VMs that are not defined
+      ansible.builtin.include_role:
+        name: rhel_vm
+      vars:
+        rhel_vm_list: "{{ infra.usecase_vms | selectattr('os', 'equalto', 'rhel') | list }}"
+        rhel_vm_user: "{{ infra.usecase_vm_automation_user }}"
+        rhel_vm_user_keys: "{{ infra.usecase_vm_automation_keys }}"
+        rhel_vm_domain: "{{ infra.usecase_vm_domain }}"
+
+- name: Set up the new VMs
+  hosts: rhel_vm_created
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Register, grow and update the new VMs
+      ansible.builtin.include_role:
+        name: rhel_vm
+        tasks_from: setup
+      vars:
+        rhel_vm_rhsm_org: "{{ hostvars['localhost'].vaulted_controller_credentials_red_hat_subscription_org_id }}"
+        rhel_vm_rhsm_activation_key: "{{ hostvars['localhost'].vaulted_controller_credentials_red_hat_subscription_activation_key }}"
+
+- name: Clean up
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Remove the SSH private key file
+      ansible.builtin.file:
+        path: "{{ usecase_vm_ssh_key.path }}"
+        state: absent

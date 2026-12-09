@@ -5,11 +5,13 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
-**Approved provisioning boundary (implementation pending):** AutoDeployer must
-register a generic VM-deployment job during base AAP configuration for both demo
-and development guests. Registration makes the job available; it does not create
-guests automatically. CCNG installs only on an existing VM; application/development-specific
-setup stays in the existing setup and project repositories. See the
+**Provisioning boundary:** AutoDeployer registers generic VM job templates
+during base AAP configuration for demo and development guests ("AutoDeploy -
+Deploy RHEL VMs", "- Deploy Windows VMs", "- Shutdown VMs", "- Retire VMs",
+section "Generic VM job templates"). Registration makes the jobs available;
+it does not create guests automatically. CCNG installs only on an existing VM;
+application/development-specific setup stays in the existing setup and project
+repositories. See the
 [ownership decision](design_decisions_history.md#2026-12-08--autodeployer-owns-generic-guest-provisioning).
 
 ## This repository is a refactor
@@ -519,10 +521,44 @@ values and examples: [`rhel_vm`](playbooks/roles/rhel_vm/README.md) and
 
 Both skip existing VMs entirely and expose the VMs they created (fact and
 in-memory group `rhel_vm_created` / `windows_vm_created`), so projects run
-first-boot steps only on new VMs. Removal stays in each project. Use case
+first-boot steps only on new VMs. Shutdown and removal are the third role,
+`libvirt_vm` ([README](playbooks/roles/libvirt_vm/README.md)), behind the
+generic job templates below. Use case
 playbooks get the roles through `ANSIBLE_ROLES_PATH`, which the deployer's
 infra node (`usecase-aap-infra.yml`) sets to this checkout's
 `playbooks/roles`; they come from this repository's main branch (no pinning).
+
+### Generic VM job templates
+
+The base content gives every AAP four job templates on the AutoDeploy
+project (user decisions 2026-12-08 and 2026-12-09), defined in the private
+repository's use case deployer tree next to "Deploy UseCases to AAP":
+
+| Job template | Playbook | Does |
+|---|---|---|
+| AutoDeploy - Deploy RHEL VMs | `vm-deploy-rhel.yml` | `rhel_vm` for the chosen `rhel` VMs not defined yet, then registration, growth, update |
+| AutoDeploy - Deploy Windows VMs | `vm-deploy-windows.yml` | `windows_vm` for the chosen `windows` VMs not defined yet, waits for WinRM |
+| AutoDeploy - Shutdown VMs | `vm-shutdown.yml` | any OS: guest shutdown (SSH or WinRM), wait ≤ 1 min, ACPI, wait ≤ 1 min, power off |
+| AutoDeploy - Retire VMs | `vm-retire.yml` | RHEL: unregister if reachable; then power off, undefine, disks, Windows NVRAM and `<name>-*` stage files, DHCP entries, this AAP's inventory hosts |
+
+Survey: use case (free text, a catalog key, checked against the catalog) and
+VMs (names separated by commas or spaces, or `all`; every name is checked
+against the use case's VMs). `usecase_target_aap` is the AAP itself
+(templated from `vm_name` by the base content run), so the job works on the
+hypervisor it runs on and AAP-name-dependent VM names resolve to this AAP's.
+The VMs come from the use case's private configuration: its catalog entry
+names the `aap-infra/*.yml` variables holding them (`vm_variables` with
+`rhel`, `windows` and `linux` for other Linux VMs, which only shutdown and
+retire handle), loaded through `tasks/usecase-repository-download.yml` and
+`tasks/usecase-vms-load.yml`. Logins reuse existing secrets of the private
+vault: the AutoDeploy automation key (hypervisor, RHEL guests), the Windows
+base image Administrator password (WinRM), the Red Hat activation key
+(registration) and this AAP's MCP token (inventory hosts). Retire never
+changes a use case's Git configuration: the configuration still defines the
+VMs and the next deploy creates them again. These replace the projects' own
+shutdown and destroy jobs (AIOps, sniper, Windows patching, assistant team).
+Deploy creates bare VMs only; use case guest setup (evaluation rearm, domain,
+applications) stays in each use case's deployer infra node.
 
 Address plan of the internal network (private CaC `net_internal`,
 documentation data): .20-.29 Windows patching, .30-.39 Active Directory,
@@ -614,7 +650,7 @@ assertions are read-only and safe to run at any time.
                               private repo's CaC)
     playbooks/hypervisor/files/ static files (public, no secrets)
     playbooks/tasks/          task files imported by more than one play
-    playbooks/roles/          shared VM roles rhel_vm and windows_vm (interface in each README.md)
+    playbooks/roles/          shared VM roles rhel_vm, windows_vm and libvirt_vm (interface in each README.md)
     playbooks/templates/      file templates of the AAP stages
     collections/  collection requirements
 

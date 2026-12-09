@@ -55,7 +55,9 @@ Workflow "AutoDeploy - AAP deploy", once per AAP instance (survey
    infra runs the use case's own playbook for what lies outside AAP, if it
    declares one; config applies what changes AAP itself (`aap-config/`);
    content applies what AAP uses (`aap-content/`, incl. EDA, activations
-   enabled). No use case job template is launched.
+   enabled). No use case job template is launched. Also the generic VM job
+   templates "AutoDeploy - Deploy RHEL VMs", "- Deploy Windows VMs",
+   "- Shutdown VMs" and "- Retire VMs" (survey: use case, VM names or all).
 
 Parts 3–4 use generic `vm_` variables; the AAP values sit in the CaC.
 
