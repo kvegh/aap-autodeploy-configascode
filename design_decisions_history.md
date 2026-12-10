@@ -34,8 +34,13 @@ proof that the runner did not auto-load those values. Existing public consumer
 playbooks contain neither metadata name. Prior source-fetch fixtures were not
 repeated because their tasks were unchanged.
 
-Implementation commit: pending publication. The complete base launcher,
-protected bindings and development deployment remain unfinished.
+Implementation: `64b4d030c2b60a8ad861dacf9b084a5fc3222e5e` (0.24.0).
+Parent reviewed the source path and approved the metadata follow-up before
+publication. Normal SSH publication and an independent exact remote readback
+verified the implementation. Original owner working files and local main were
+preserved through an isolated detached worktree. No live AAP job or development
+deployment ran. The complete base launcher, protected bindings and development
+functional acceptance remain unfinished.
 
 
 ## Support encrypted use-case input paths (0.23.0) — 2026-12-10 CET
