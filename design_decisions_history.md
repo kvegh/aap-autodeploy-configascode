@@ -19,7 +19,7 @@ in 5.299 s on the offline core 2.20 execution environment: explicit-mode caller
 key preservation, existing-guest no-create/no-setup selection, and actual legacy
 tempfile removal. AST comparison confirms the cleanup condition is the only
 production semantic change; diff checks pass. No remote operation was used by
-these checks. Implementation reference follows with the implementation commit.
+these checks. Implementation commit: `bf88fc61e450b89ed2295caa4261e5f39c1bf9f6`.
 
 ## Reuse the generic RHEL entrypoint with explicit parameters (0.26.0) — 2026-12-10 CET
 
