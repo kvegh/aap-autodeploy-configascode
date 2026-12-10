@@ -3177,3 +3177,29 @@ working infrastructure/configuration, not a fresh infrastructure rebuild or
 a formal full-project audit. No vendor files, service restarts, new timer,
 credential source or permission policy were changed. The upstream first-login
 bug and the limitation for later users remain as documented.
+
+
+## Central native Dolt placement and first-deployment CaC — 2026-12-10
+
+Recorded 2026-12-10 14:39:35 CET; exact user-message timestamps are unavailable.
+
+The user explicitly selected the existing development VM for the central
+native Dolt server, with live deployment conditional on its owning provisioning
+task being marked done. The follow-up explicitly requires adapting the
+development AutoDeploy CaC when the first shared-server deployment is selected
+and performed.
+
+Reason: CCNG instances need shared Beads task state across redeployments, and
+rebuilding the development guest must retain its declared service setup.
+Independent local databases would not provide the selected shared task state.
+The user selected central hosting on the development VM, which creates a
+dependency on that host; no cluster, automatic failover, replication layer,
+offline-write policy or custom synchronization/locking service is selected.
+
+Status: approved placement and declarative configuration requirement only.
+Beads task bead-wd-0ysz retains its existing provisioning dependency. No code,
+CaC values, credentials, permissions, native runtime, production client or live
+service changed. No runtime implementation commit applies yet. Authentication,
+migration, client cutover and meaningful native concurrency/recreation tests
+remain unfinished. Task claims do not make external AAP/native actions atomic;
+service-configuration recreation does not establish database-content recovery.

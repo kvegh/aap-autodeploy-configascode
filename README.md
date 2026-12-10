@@ -25,6 +25,17 @@ bindings remain unfinished. The separately approved development HTTPS pattern
 is unchanged. This source delivery selects no actual target, credential or MCP
 profile and does not establish a deployed development environment.
 
+## Shared Beads/Dolt service: approved deployment requirement
+
+The central native Dolt server will run on the selected development VM after
+that VM's owning provisioning task is marked complete. At the first shared-server
+deployment, update the existing development AutoDeploy CaC as part of the same
+delivery, so rebuilding the guest recreates its declared server configuration.
+Use native Dolt/Beads only; no custom synchronization or distributed locking
+service is selected. Connection/authentication, migration, client cutover and
+concurrency/recreation checks remain implementation work. This requirement does
+not establish a deployed service or recovery of database contents.
+
 ## This repository is a refactor
 
 It replaces [`aap_autodeploy_configascode`](https://github.com/kvegh/aap_autodeploy_configascode)
