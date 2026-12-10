@@ -4,16 +4,20 @@
 # workflow (infra, config, content); the same playbook serves every use case.
 #
 # A use case's -secrets repository holds only secrets and configuration; its
-# playbooks are code and live in its public repository (user decision
-# 2026-11-23). A use case declares its infra playbook with the catalog keys
-# infra_repository (public repository, owner/name), infra_ref and
-# infra_playbook (path from that repository's root). Without infra_playbook
+# playbooks are code and normally live in its public repository (user decision
+# 2026-11-23). An explicitly selected private source remains private. The catalog
+# declares the infra playbook with the keys
+# infra_repository (repository, owner/name), infra_ref and infra_playbook
+# (path from that repository's root). Public source uses Git as before; private
+# source additionally declares infra_token_variable, the existing Vault variable
+# containing its repository read token. Without infra_playbook
 # this node does nothing. The playbook runs in this job's execution
-# environment, from the public checkout, with the use case vault (vault ID
+# environment, from the source checkout, with the use case vault (vault ID
 # cac, the private vault's password, from a 0600 file in the scratch
 # directory), usecase_secrets_dir, the -secrets checkout with its
-# configuration, and autodeploy_secrets_dir, this AutoDeploy private
-# repository: the shared storage for values several use cases need (for
+# configuration, usecase_input_file (the selected relative input path),
+# usecase_vault_password_file (the same temporary cac password file), and
+# autodeploy_secrets_dir, this AutoDeploy private repository: the shared storage for values several use cases need (for
 # example the AutoDeploy CA in usecases/autodeploy/env_variables.yml).
 #
 # Roles: the nested run gets ANSIBLE_ROLES_PATH set to this checkout's
@@ -41,9 +45,9 @@
 # Login to the target's hub: its MCP token from the private vault
 # (vaulted_aap_instance_tokens[usecase_target_aap].mcp), as the AAP nodes.
 #
-# Credentials: the GitHub read credential of the private repository and its
-# vault credential (it also decrypts the use case vaults). The public
-# repository needs none.
+# Credentials: the GitHub read credential of the private configuration and its
+# vault credential (it also decrypts the use case vaults). Public source needs
+# none; optional private source uses the separately named existing read token.
 #
 # Required variables, from the job template, the workflow and the deployer:
 #   cac_repository, cac_repository_ref, cac_usecase, usecase_catalog_file
@@ -78,14 +82,14 @@
     - name: Download the use case repository
       ansible.builtin.import_tasks: tasks/usecase-repository-download.yml
 
-    - name: Create a scratch directory for the public repository
+    - name: Create a scratch directory for the infra repository
       ansible.builtin.tempfile:
         state: directory
         suffix: .usecase-public
       register: usecase_public_scratch
       when: usecase.infra_playbook is defined
 
-    - name: Run the use case's infra playbook from its public repository
+    - name: Run the use case's infra playbook from its source repository
       when: usecase.infra_playbook is defined
       vars:
         usecase_public_dir: "{{ usecase_public_scratch.path }}/repository"
@@ -117,6 +121,53 @@
             repo: "https://github.com/{{ usecase.infra_repository }}.git"
             dest: "{{ usecase_public_dir }}"
             version: "{{ usecase.infra_ref }}"
+          when: usecase.infra_token_variable is not defined
+
+        # Private source needs an authenticated archive; embedding a read token
+        # in a Git URL would expose it in process arguments or Git metadata.
+        # Justification: README.md#private-infra-source-checks.
+        - name: Download the private infra repository
+          when: usecase.infra_token_variable is defined
+          no_log: true
+          block:
+            - name: Require the explicitly named private source token
+              ansible.builtin.assert:
+                that:
+                  - usecase.infra_token_variable is string and usecase.infra_token_variable | length > 0
+                  - lookup('ansible.builtin.vars', usecase.infra_token_variable, default='') is string
+                  - lookup('ansible.builtin.vars', usecase.infra_token_variable, default='') | length > 0
+                fail_msg: The private infra source requires its named repository read token.
+                quiet: true
+
+            - name: Create the private source directory
+              ansible.builtin.file:
+                path: "{{ usecase_public_dir }}"
+                state: directory
+                mode: "0700"
+
+            - name: Download the private source archive at its ref
+              ansible.builtin.get_url:
+                url: "https://api.github.com/repos/{{ usecase.infra_repository }}/tarball/{{ usecase.infra_ref }}"
+                dest: "{{ usecase_public_scratch.path }}/repository.tar.gz"
+                url_username: "{{ counter_git_username }}"
+                url_password: "{{ lookup('ansible.builtin.vars', usecase.infra_token_variable) }}"
+                force_basic_auth: true
+                use_netrc: false
+                unredirected_headers: [Authorization]
+                validate_certs: true
+                headers:
+                  Accept: application/vnd.github+json
+                  X-GitHub-Api-Version: "2022-11-28"
+                mode: "0600"
+                timeout: 60
+
+            - name: Unpack the private source archive
+              ansible.builtin.unarchive:
+                src: "{{ usecase_public_scratch.path }}/repository.tar.gz"
+                dest: "{{ usecase_public_dir }}"
+                remote_src: true
+                extra_opts:
+                  - --strip-components=1
 
         # The target AAP's hub distributions as the only galaxy servers.
         - name: Write the galaxy configuration file
@@ -189,6 +240,12 @@
               - "usecase_target_aap={{ usecase_target_aap }}"
               - --extra-vars
               - "usecase_secrets_dir={{ usecase_scratch.path }}"
+              # File identities only: an owning caller can pass the same selected
+              # encrypted inputs and Vault source to an unchanged guest installer.
+              - --extra-vars
+              - "usecase_input_file={{ usecase.secrets_file | default('env_variables.yml') }}"
+              - --extra-vars
+              - "usecase_vault_password_file={{ usecase_public_scratch.path }}/vault-password"
               # The AutoDeploy private repository (its vault opens with the
               # same cac password), for shared values such as the AutoDeploy CA.
               - --extra-vars

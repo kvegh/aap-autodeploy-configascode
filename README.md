@@ -451,14 +451,22 @@ The sections follow the user's rule of 23 November 2026:
 - infra = outside AAP (hosts, VMs, hypervisor, RHEL under AAP, client
   machines): the node runs the use case's own playbook if its catalog entry
   declares `infra_playbook`, otherwise it does nothing. Playbooks are code
-  and live in the use case's public repository; the -secrets repository
-  holds only secrets and configuration (user decision 2026-11-23). The node
+  normally live in the use case's public repository; the -secrets repository
+  holds only secrets and configuration (user decision 2026-11-23). An explicitly
+  selected private source repository stays private. The node
   first applies the hub part of its `aap-content/` tree with one `dispatch`
   call and the role's default hub list (`hub_configuration_dispatcher_roles`:
   remotes, repositories and their syncs; the content node repeats it
   idempotently), so the target AAP's hub has them on a first deploy; then it
-  clones the public repository (`infra_repository` at
-  `infra_ref`, no token) and, if it has `collections/requirements.yml`,
+  clones public source (`infra_repository` at `infra_ref`, no token). An optional
+  `infra_token_variable` instead names an existing Vault variable containing the
+  private source repository's read token. This path downloads the same ref as an
+  authenticated archive into the job's private scratch directory. The selected
+  token must exist and be nonempty; an authentication failure stops the run and
+  never falls back to public access. Tokens are omitted from redirected requests,
+  process arguments and Git configuration. Source download remains TLS-verified,
+  with netrc credentials disabled and protected output. If the source has
+  `collections/requirements.yml`, the node
   installs the collections this job does not already have from that hub
   only: the catalog's `usecase_hub_distributions` (rh-certified, validated,
   community) as the galaxy servers
@@ -469,7 +477,9 @@ The sections follow the user's rule of 23 November 2026:
   repository root) from that checkout with the use case vault (password from
   a 0600 file in the scratch directory, so the nested output stays visible)
   and the extra variables `usecase_target_aap`, `usecase_secrets_dir`
-  (the -secrets checkout) and `autodeploy_secrets_dir` (this repository's
+  (the -secrets checkout), `usecase_input_file` (the validated relative catalog
+  input path), `usecase_vault_password_file` (the same temporary mode-0600 Vault
+  file already used by this nested process), and `autodeploy_secrets_dir` (this repository's
   private checkout, the shared storage for values several use cases need,
   e.g. the AutoDeploy CA; its vault opens with the same password), with `localhost` as its only inventory host. Declared by: Disconnected Windows, Active Directory.
 - config = AAP itself, from `aap-config/`: settings, organizations, teams,
@@ -734,6 +744,55 @@ missing-key failure, missing-file failure without fallback, and refusal of
 absolute/traversing paths. All five passed with core 2.20.10 in the existing
 offline execution environment. This proves input loading, not development-host
 provisioning or selection of a real Vault source.
+
+## Private infra source checks
+
+Version 0.24.0 adds the optional private-source download to the existing infra
+runner. No new job architecture, VM provisioner, runtime helper or credential
+source is introduced. Public consumers keep the existing native Git task.
+For private source, native `ansible.builtin.get_url` and `unarchive` reuse the
+existing authenticated configuration-download pattern. An authenticated Git URL
+would put a token in process arguments or Git metadata; the archive interface
+avoids that. `unredirected_headers: [Authorization]` prevents forwarding the
+initial credential to an archive redirect, and `use_netrc: false` excludes
+ambient credentials. The catalog supplies only the token variable's name;
+actual values stay in the approved protected configuration.
+
+The nested playbook also receives the selected input path and the existing
+temporary Vault-password filename as metadata. An owning caller can explicitly
+reuse them for an unchanged guest installer. The runner does not inject the
+input file with `--extra-vars @file`, stage application-specific dependencies
+or select another decryption source. Existing public consumer playbooks do not
+use these new names; their variable precedence remains unchanged. The temporary
+Vault file remains in this job only and is removed by the existing cleanup.
+
+Run the focused checks in the existing Ansible 2.20 execution environment:
+
+```sh
+python3 -m unittest discover -s tests -p test_usecase_infra_source.py -v
+```
+
+The standard-library Python driver supplies owned temporary HTTP/Git fixtures
+and records redirect headers; native Ansible executes the actual source tasks.
+Only the private download URL is redirected to the local fixture. The public
+Git task is unchanged, with a temporary fixture-only Git URL mapping to owned
+local content. No real token, remote repository or host is contacted, and no
+package or image is installed. This test driver is necessary to observe HTTP
+headers and subprocess outcomes; it adds no production helper or dependency.
+
+Four tests passed on core 2.20.10/Python 3.12.15 in 11.004 seconds: successful
+private extraction with redirect authentication removed; missing/empty token
+failure before any request; rejected authentication without public fallback;
+and the existing public clone path without a private token. Synthetic token
+values were absent from task output. A separate native metadata fixture passed
+in 6.008 seconds for both default and explicit encrypted input paths: values
+were not auto-loaded, and the nested playbook could explicitly decrypt the
+selected file with the same existing Vault source. The four source-download
+checks were not repeated because that follow-up changed only nested argv.
+YAML/whitespace checks passed. These checks
+verify the independent source-fetch component; they do not prove real repository
+access, a complete development caller or deployed functional acceptance. No
+strict full-project lint/APME or formal review acceptance is claimed here.
 
 ## AAP installer inventory settings
 

@@ -1,5 +1,43 @@
 # Design decisions history
 
+## Support explicitly private infra source (0.24.0) — 2026-12-10 09:20 CET
+
+The approved development-host design keeps its setup code private and uses the
+existing AutoDeploy base caller and generic VM role. The current infra runner
+can clone only public source. Extend that existing runner with an optional
+`infra_token_variable`, naming the existing protected repository read token.
+Keep the public native Git path unchanged when the field is absent.
+
+Use native get_url/unarchive with the established authenticated archive pattern;
+no certified collection or custom helper is needed for these builtin download
+and extraction operations. Validate the selected token, require verified TLS,
+ignore netrc and prevent forwarding Authorization on redirects. A missing token
+or denied access fails without public fallback. This selects no token value,
+new credential source, target or repository visibility change.
+
+The full authoritative review policy and official core 2.20 get_url/unarchive
+interfaces were read before implementation. Focused native fixtures passed on
+core 2.20.10/Python 3.12.15 in 11.004 seconds: private extraction/redirect-header
+protection, missing or empty token, rejected authentication, and unchanged public
+clone. Tests used local synthetic data in the existing offline EE with no host
+mount, pull or installation. YAML/whitespace checks passed; this is component
+verification, not a formal review or complete live caller acceptance.
+
+Parent review accepted the optional source path and requested two metadata
+arguments for the existing nested process: the validated relative input path
+and the same temporary Vault-password filename. These expose existing selected
+file identities, not new values or credential choices. No automatic @file
+injection, application-specific source staging or new job architecture is added.
+A separate core 2.20.10 fixture passed in 6.008 seconds for both legacy/default
+and explicit encrypted input paths, including explicit nested decryption and
+proof that the runner did not auto-load those values. Existing public consumer
+playbooks contain neither metadata name. Prior source-fetch fixtures were not
+repeated because their tasks were unchanged.
+
+Implementation commit: pending publication. The complete base launcher,
+protected bindings and development deployment remain unfinished.
+
+
 ## Support encrypted use-case input paths (0.23.0) — 2026-12-10 CET
 
 The user authorized source implementation of the received development-host
