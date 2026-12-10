@@ -45,7 +45,14 @@ YAML/Python/whitespace checks passed. Live functional acceptance remains open.
 The complete authoritative review policy and official core 2.20 module interfaces
 were consulted. Native fixture and live outcomes are recorded separately; this
 source increment is not a formal full-project review or a claim that the actual
-chatbot/provider/MCP workflow has passed. Implementation commit: pending.
+chatbot/provider/MCP workflow has passed.
+
+Implementation: `cc215611fc8e25c94ea8fe339997953a5140d597` (0.25.0).
+Parent and independent source review found no blocking issue after the recorded
+corrections. Normal non-force SSH publication and a separate exact remote
+readback verified the implementation on main. The isolated worktree was clean;
+the original owner working tree and local main were preserved. No live apply,
+model request, production change or release tag was performed in this stream.
 
 
 ## Support explicitly private infra source (0.24.0) — 2026-12-10 09:20 CET
