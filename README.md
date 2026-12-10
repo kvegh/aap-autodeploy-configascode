@@ -866,7 +866,18 @@ passed on the existing local core 2.16.19 with a synthetic deployment version;
 its community.general version-support warning remains. In the existing offline
 core 2.20 EE, whole-stage syntax stops at the unchanged VM import because
 `community.libvirt` is absent. No dependency was installed. YAML, Python syntax
-and whitespace checks passed. Live functional acceptance remains separate.
+and whitespace checks passed. These offline gaps are not reported as passes.
+
+Deployed verification on 2026-12-10: the normal AAP installation route completed
+successfully with source 0.25.0. Version-controlled WF5 test source 0.0.3 then
+passed both real workflows: the exact documentation fact plus official reference,
+and an actual read-only Controller MCP call/result whose data and assistant
+answer matched independent before/after API reads. The passing run was collected
+by 13:18:46 CET. Earlier test-client negotiation/answer-field assumptions were
+corrected without changing the model or runtime during functional verification.
+This is bounded deployed acceptance, not a formal full-project review or an
+unrestricted answer-quality benchmark. The full-stage repeat limitation above
+still applies; guarded owned recovery cleanup is recorded separately.
 
 ## AAP installer inventory settings
 

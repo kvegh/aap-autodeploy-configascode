@@ -1,5 +1,27 @@
 # Design decisions history
 
+## Verify the deployed native assistant repair — 2026-12-10 13:22:04 CET
+
+The selected normal AAP installation completed with public implementation
+`cc215611fc8e25c94ea8fe339997953a5140d597` (0.25.0) after separately authorized
+vendor-storage recovery and a native Gateway startup transient. Production was
+unchanged. Real WF5 functional source 0.0.3, implementation
+`d4e2bad5e8fa5ee4bd306de8a9d9b3a2ddbc1f15`, passed both documentation/reference
+and exact read-only Controller MCP/result/model-answer workflows; independent
+before/after Controller reads remained stable. The successful result was
+collected by 2026-12-10 13:18:46 CET. Exact process start/end were not returned.
+
+Test-client defects were corrected against the installed API: default Accept
+negotiation, completed-turn final answer instead of status/token concatenation,
+actual completion events instead of a deprecated history field, and one requested
+JSON block within normal narrative. Exact content/provenance checks remain.
+Earlier sanitized runs did not record their question label; their case order
+must not be inferred. No runtime/model change was used to make these tests pass.
+The existing native source fixtures and their limitations remain as recorded.
+This is deployed functionality evidence, not the deferred formal full review.
+The known full-vendor-stage repeat/restart limitation remains explicit.
+
+
 ## Reconcile native Lightspeed model registration (0.25.0) — 2026-12-10 11:01 CET
 
 The user asked to recover the existing working production intelligent-assistant
