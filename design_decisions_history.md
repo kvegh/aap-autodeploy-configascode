@@ -1,5 +1,26 @@
 # Design decisions history
 
+## Guard cleanup of a skipped legacy SSH-key task (0.26.1) — 2026-12-11 CET
+
+A protected diagnostic of the selected existing-guest continuation exposed the
+actual general-engine failure: final cleanup accessed a path missing from the
+legacy key task's registered result. Ansible registers a skipped static-import
+task in explicit-connection mode, so checking only whether the mapping exists
+was insufficient. The skipped VM-creation stages were not the failure.
+
+Require the registered path to be defined before removing the engine-owned key.
+Keep caller-owned connection files untouched. No provisioning, existing-guest
+selection, connection, trust, target or credential behavior changes. Extend the
+existing native fixture to register a real tempfile in legacy mode and exercise
+its skipped result in explicit mode; check legacy cleanup and preservation of
+the caller-owned key. This is a focused correction within the authorized TRA
+deployment, not a new provisioning path. Three existing native fixtures passed
+in 5.299 s on the offline core 2.20 execution environment: explicit-mode caller
+key preservation, existing-guest no-create/no-setup selection, and actual legacy
+tempfile removal. AST comparison confirms the cleanup condition is the only
+production semantic change; diff checks pass. No remote operation was used by
+these checks. Implementation reference follows with the implementation commit.
+
 ## Reuse the generic RHEL entrypoint with explicit parameters (0.26.0) — 2026-12-10 CET
 
 The user selected general AutoDeploy RHEL VM deployment with parameters, followed

@@ -773,6 +773,11 @@ uses native credential injection. This playbook receives key-file paths; it
 does not select a key source, write raw keys for this mode, or remove caller-owned
 files. Keep resolved secrets out of stored job-template extra variables.
 
+From 0.26.1, cleanup requires the legacy key result to contain a `path`.
+Ansible registers a skipped tempfile task even in explicit mode; checking only
+the result mapping would fail after otherwise successful provisioning. Explicit
+mode preserves caller-owned files, while legacy mode removes its real tempfile.
+
 Use the existing approved protected-file interface, for example:
 
 ```sh
@@ -804,7 +809,8 @@ python3 -m unittest discover -s tests -p test_rhel_vm_parameters.py -v
 
 The standard-library Python driver runs the actual parameter loader, optional
 role-option assignments and existing-role new-VM selection through native
-Ansible. An owned legacy-loader marker tests the mode selector without downloads.
+Ansible. An owned legacy-loader fixture tests the mode selector and actual tempfile
+cleanup without downloads, including Ansible's skipped-registration result.
 For an existing-VM fixture, the real setup play has no created hosts. No libvirt,
 hypervisor or guest operation runs. Python is needed for fixture/process and
 caller-file preservation assertions; it adds no production helper or dependency.

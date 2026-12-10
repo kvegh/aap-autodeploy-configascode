@@ -85,4 +85,4 @@
         state: absent
       # Explicit connection maps reference caller-owned files or AAP credentials.
       # Only the legacy loader creates a key file owned by this playbook.
-      when: usecase_vm_ssh_key is defined
+      when: usecase_vm_ssh_key.path is defined

@@ -46,7 +46,14 @@ class RhelVmParameterTests(unittest.TestCase):
             key.write_text("synthetic-caller-owned-key\n")
             key.chmod(0o600)
             legacy = directory / "legacy.yml"
-            legacy.write_text(yaml.safe_dump([{"ansible.builtin.set_fact": {"legacy_loader_seen": True}}]))
+            # A skipped static import still registers a mapping without a path.
+            # Reproduce that native behavior and use a real owned tempfile in legacy mode.
+            legacy.write_text(yaml.safe_dump([
+                {"ansible.builtin.tempfile": {"state": "file", "path": str(directory),
+                                            "prefix": "legacy-owned-"},
+                 "register": "usecase_vm_ssh_key", "no_log": True},
+                {"ansible.builtin.set_fact": {"legacy_loader_seen": True}},
+            ]))
             first = copy.deepcopy(source[0])
             first["vars"] = {"hosting_aap_hypervisor": "192.0.2.99"}
             if supplied is not ABSENT:
@@ -77,7 +84,7 @@ class RhelVmParameterTests(unittest.TestCase):
                     "usecase_vms[0].os == 'rhel'", "usecase_vms[0].disk_size == '20G'",
                     "usecase_vm_domain == 'example.invalid'", "usecase_vm_automation_user == 'fixture'",
                     "vaulted_controller_credentials_red_hat_subscription_activation_key == expected_activation",
-                    "usecase_vm_ssh_key is not defined",
+                    "usecase_vm_ssh_key is skipped", "usecase_vm_ssh_key.path is not defined",
                 ]
             first["tasks"].append({"ansible.builtin.assert": {"that": checks},
                 "vars": {"expected_key_file": str(key), "expected_activation": CANARY}, "no_log": True})
@@ -128,6 +135,8 @@ class RhelVmParameterTests(unittest.TestCase):
             self.assertNotIn(CANARY, output)
             self.assertFalse(unexpected.exists(), "Failed validation reached the pre-existing hypervisor play")
             self.assertEqual(key.read_text(), "synthetic-caller-owned-key\n")
+            self.assertEqual(list(directory.glob("legacy-owned-*")), [],
+                             "Legacy loader-owned temporary key was not removed")
             return result.returncode, output
 
     def test_explicit_target_is_independent_and_preserves_caller_connection_files(self):
