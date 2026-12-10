@@ -46,8 +46,13 @@ unrelated root tree. Config/content deploy paths remain unchanged. One bounded
 native test passed in 5.496 seconds for the default, nested directory and refusal
 of absolute, parent-traversing and escaping-symlink paths.
 
-Complete two-phase caller/template wiring remains separate. Implementation
-commit: pending review.
+Complete two-phase caller/template wiring remains separate. Implementation:
+`4949b56a05204627fbc33a7e128cdacb9d591032` (0.26.0), published after parent
+review. Concurrent documentation `319c543` was preserved through a normal rebase;
+all reviewed executable/test hashes remained identical, so successful native
+checks were not repeated solely for that documentation integration. Independent
+SSH remote readback matched the implementation. No live AAP, hypervisor or guest
+operation was launched by this source delivery.
 
 
 ## Verify the deployed native assistant repair — 2026-12-10 13:22:04 CET
