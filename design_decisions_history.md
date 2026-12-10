@@ -19,6 +19,12 @@ Earlier sanitized runs did not record their question label; their case order
 must not be inferred. No runtime/model change was used to make these tests pass.
 The existing native source fixtures and their limitations remain as recorded.
 This is deployed functionality evidence, not the deferred formal full review.
+Native core-2.20.10 check-mode replay of the exact published repair task against
+actual deployed configuration bytes passed with copy skipped and changed=0,
+unreachable=0, failed=0; result collected by 13:27:43 CET. The actual target file
+hash before/after matched. This was an owned-temporary-copy replay, not remote
+Ansible execution or a full vendor run. Owned quarantine removal succeeded with
+identity/inode/empty-data/no-reference guards; native maintenance stayed healthy.
 The known full-vendor-stage repeat/restart limitation remains explicit.
 
 

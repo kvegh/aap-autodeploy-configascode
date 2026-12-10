@@ -877,7 +877,12 @@ by 13:18:46 CET. Earlier test-client negotiation/answer-field assumptions were
 corrected without changing the model or runtime during functional verification.
 This is bounded deployed acceptance, not a formal full-project review or an
 unrestricted answer-quality benchmark. The full-stage repeat limitation above
-still applies; guarded owned recovery cleanup is recorded separately.
+still applies. A native core-2.20.10 check-mode replay of the exact published
+repair against actual deployed configuration bytes in an owned temporary copy
+also passed: copy skipped, zero changes/failures, and the real file hash stayed
+unchanged. This is a replay of deployed data, not another remote/full-installer
+run. Owned recovery residue was removed after functional acceptance; native
+maintenance health was preserved.
 
 ## AAP installer inventory settings
 
