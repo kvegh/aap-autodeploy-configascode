@@ -1,0 +1,113 @@
+---
+# Explicit operator inputs for the existing RHEL VM entrypoint. Values come
+# from a protected runtime file/credential, never resolved secrets in JT vars.
+# Connection maps are supplied unchanged; no SSH trust bypass is added here.
+- name: Validate the explicit RHEL VM parameter structure
+  ansible.builtin.assert:
+    that:
+      - rhel_vm_parameters is mapping
+      - rhel_vm_parameters.keys() | difference(['vms', 'hypervisor_connection', 'guest_connection', 'automation_user', 'automation_public_keys', 'domain', 'rhsm_org', 'rhsm_activation_key', 'dir', 'network']) | length == 0
+      - rhel_vm_parameters.vms is sequence and rhel_vm_parameters.vms is not string and rhel_vm_parameters.vms is not mapping
+      - rhel_vm_parameters.vms | length > 0
+      - rhel_vm_parameters.hypervisor_connection is mapping
+      - rhel_vm_parameters.guest_connection is mapping
+      - rhel_vm_parameters.automation_user is string and rhel_vm_parameters.automation_user is match('^[a-z_][a-z0-9_-]*$')
+      - rhel_vm_parameters.automation_public_keys is sequence and rhel_vm_parameters.automation_public_keys is not string and rhel_vm_parameters.automation_public_keys is not mapping
+      - rhel_vm_parameters.automation_public_keys | length > 0
+      - rhel_vm_parameters.automation_public_keys | select('string') | list | length == rhel_vm_parameters.automation_public_keys | length
+      - rhel_vm_parameters.automation_public_keys | map('trim') | reject('equalto', '') | list | length == rhel_vm_parameters.automation_public_keys | length
+      - rhel_vm_parameters.domain is string and rhel_vm_parameters.domain | trim | length > 0
+      - rhel_vm_parameters.rhsm_org is string and rhel_vm_parameters.rhsm_org | length > 0
+      - rhel_vm_parameters.rhsm_activation_key is string and rhel_vm_parameters.rhsm_activation_key | length > 0
+    fail_msg: Supply explicit VM definitions, SSH connection maps, automation identity, domain and protected RHSM inputs.
+    quiet: true
+
+- name: Require explicit hypervisor and guest connection identities
+  ansible.builtin.assert:
+    that:
+      - rhel_vm_parameters.hypervisor_connection.ansible_host is string and rhel_vm_parameters.hypervisor_connection.ansible_host | trim | length > 0
+      - rhel_vm_parameters.hypervisor_connection.ansible_user is string and rhel_vm_parameters.hypervisor_connection.ansible_user | trim | length > 0
+      - rhel_vm_parameters.guest_connection.ansible_user == rhel_vm_parameters.automation_user
+      - rhel_vm_parameters.guest_connection.ansible_host is not defined
+      - rhel_vm_parameters.hypervisor_connection.keys() | difference(_rhel_vm_connection_keys) | length == 0
+      - rhel_vm_parameters.guest_connection.keys() | difference(_rhel_vm_connection_keys) | length == 0
+      - rhel_vm_parameters.dir is not defined or (rhel_vm_parameters.dir is string and rhel_vm_parameters.dir.startswith('/'))
+      - rhel_vm_parameters.network is not defined or (rhel_vm_parameters.network is string and rhel_vm_parameters.network | trim | length > 0)
+    fail_msg: Select the hypervisor and supported SSH settings explicitly; guest addresses come from each VM and use the automation account.
+    quiet: true
+  vars:
+    _rhel_vm_connection_keys:
+      - ansible_host
+      - ansible_user
+      - ansible_port
+      - ansible_connection
+      - ansible_ssh_private_key_file
+      - ansible_ssh_common_args
+      - ansible_ssh_extra_args
+      - ansible_host_key_checking
+      - ansible_ssh_host_key_checking
+      - ansible_python_interpreter
+
+- name: Validate the requested VM identities and resources before selecting targets
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.name is string and item.name is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+      - item.name not in ['localhost', 'hypervisor']
+      - item.ip is string and item.ip | trim | length > 0
+      - item.mac is string and item.mac is match('^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$')
+      - item.vcpus | int > 0
+      - item.memory_mib | int > 0
+    fail_msg: Require bounded VM names, explicit address/MAC and positive CPU/memory values.
+    quiet: true
+  loop: "{{ rhel_vm_parameters.vms }}"
+
+- name: Require unique VM names
+  ansible.builtin.assert:
+    that: rhel_vm_parameters.vms | map(attribute='name') | unique | length == rhel_vm_parameters.vms | length
+    fail_msg: Each VM name must appear only once.
+    quiet: true
+
+- name: Normalize explicit inputs for the existing shared RHEL plays
+  ansible.builtin.set_fact:
+    usecase_vms: "{{ rhel_vm_parameters.vms | map('combine', {'os': 'rhel'}) | list }}"
+    usecase_vm_domain: "{{ rhel_vm_parameters.domain }}"
+    usecase_vm_automation_user: "{{ rhel_vm_parameters.automation_user }}"
+    usecase_vm_automation_keys: "{{ rhel_vm_parameters.automation_public_keys }}"
+    usecase_vm_role_options: "{{ rhel_vm_parameters | dict2items | selectattr('key', 'in', ['dir', 'network']) | items2dict }}"
+    vaulted_controller_credentials_red_hat_subscription_org_id: "{{ rhel_vm_parameters.rhsm_org }}"
+    vaulted_controller_credentials_red_hat_subscription_activation_key: "{{ rhel_vm_parameters.rhsm_activation_key }}"
+
+- name: Add only the explicitly selected hypervisor
+  ansible.builtin.add_host:
+    name: hypervisor
+    ansible_host: "{{ _rhel_vm_connection.ansible_host }}"
+    ansible_user: "{{ _rhel_vm_connection.ansible_user }}"
+    ansible_port: "{{ _rhel_vm_connection.ansible_port | default(omit) }}"
+    ansible_connection: "{{ _rhel_vm_connection.ansible_connection | default(omit) }}"
+    ansible_ssh_private_key_file: "{{ _rhel_vm_connection.ansible_ssh_private_key_file | default(omit) }}"
+    ansible_ssh_common_args: "{{ _rhel_vm_connection.ansible_ssh_common_args | default(omit) }}"
+    ansible_ssh_extra_args: "{{ _rhel_vm_connection.ansible_ssh_extra_args | default(omit) }}"
+    ansible_host_key_checking: "{{ _rhel_vm_connection.ansible_host_key_checking | default(omit) }}"
+    ansible_ssh_host_key_checking: "{{ _rhel_vm_connection.ansible_ssh_host_key_checking | default(omit) }}"
+    ansible_python_interpreter: "{{ _rhel_vm_connection.ansible_python_interpreter | default(omit) }}"
+  vars:
+    _rhel_vm_connection: "{{ rhel_vm_parameters.hypervisor_connection }}"
+
+- name: Add the explicitly selected RHEL guests
+  ansible.builtin.add_host:
+    name: "{{ item.name }}"
+    groups: usecase_vms_rhel
+    ansible_host: "{{ item.ip }}"
+    ansible_user: "{{ _rhel_vm_connection.ansible_user }}"
+    ansible_port: "{{ _rhel_vm_connection.ansible_port | default(omit) }}"
+    ansible_connection: "{{ _rhel_vm_connection.ansible_connection | default(omit) }}"
+    ansible_ssh_private_key_file: "{{ _rhel_vm_connection.ansible_ssh_private_key_file | default(omit) }}"
+    ansible_ssh_common_args: "{{ _rhel_vm_connection.ansible_ssh_common_args | default(omit) }}"
+    ansible_ssh_extra_args: "{{ _rhel_vm_connection.ansible_ssh_extra_args | default(omit) }}"
+    ansible_host_key_checking: "{{ _rhel_vm_connection.ansible_host_key_checking | default(omit) }}"
+    ansible_ssh_host_key_checking: "{{ _rhel_vm_connection.ansible_ssh_host_key_checking | default(omit) }}"
+    ansible_python_interpreter: "{{ _rhel_vm_connection.ansible_python_interpreter | default(omit) }}"
+  vars:
+    _rhel_vm_connection: "{{ rhel_vm_parameters.guest_connection }}"
+  loop: "{{ rhel_vm_parameters.vms }}"

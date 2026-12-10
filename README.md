@@ -493,6 +493,13 @@ The sections follow the user's rule of 23 November 2026:
   file already used by this nested process), and `autodeploy_secrets_dir` (this repository's
   private checkout, the shared storage for values several use cases need,
   e.g. the AutoDeploy CA; its vault opens with the same password), with `localhost` as its only inventory host. Declared by: Disconnected Windows, Active Directory.
+  The infra runner alone accepts optional catalog `content_dir` when a use case
+  shares a private owner repository with other content, for example
+  `usecases/example/aap-content`. Its default remains `aap-content`. The selected
+  relative path must resolve inside the downloaded repository before
+  `filetree_read`; absolute, traversing and escaping symlink paths are rejected
+  without fallback. This does not change the config/content deploy entrypoints.
+
 - config = AAP itself, from `aap-config/`: settings, organizations, teams,
   local users, role definitions, authenticators and maps, OAuth applications, hub collection
   remotes and EE registries (sync sources and tokens), credential types that
@@ -736,6 +743,93 @@ documentation data): .20-.29 Windows patching, .30-.39 Active Directory,
 free, .125-.134 AAP VMs (`aap_address_range`), .200-.254 DHCP pool. The
 network definition carries no fixed DHCP host entries any more: every VM's
 entry is written to the running network when the VM is created.
+
+## Explicit RHEL VM parameters
+
+From 0.26.0, the existing `playbooks/vm-deploy-rhel.yml` also accepts an explicit
+`rhel_vm_parameters` mapping. Without that mapping, the catalog-driven path is
+unchanged. An invalid explicit mapping fails; it never falls back to the catalog
+or derives a different hypervisor from the hosting AAP.
+
+The mapping contains:
+
+| Field | Contract |
+| --- | --- |
+| `vms` | Nonempty list of existing `rhel_vm` definitions: unique `name`, `ip`, `mac`, `vcpus`, `memory_mib`; existing optional fields such as `disk_size`, `image` and `register` remain supported |
+| `hypervisor_connection` | Explicit `ansible_host`, `ansible_user` and selected native connection settings |
+| `guest_connection` | Common selected native connection settings; `ansible_user` equals `automation_user`; omit `ansible_host`, because each VM's `ip` selects its guest address |
+| `automation_user`, `automation_public_keys` | Account and public keys injected by the existing role |
+| `domain` | Explicit guest DNS domain |
+| `rhsm_org`, `rhsm_activation_key` | Existing protected Red Hat registration inputs |
+| `dir`, `network` | Optional existing-role disk-directory/libvirt-network overrides; omission preserves existing role defaults |
+
+Supported connection keys are `ansible_host`, `ansible_user`, `ansible_port`,
+`ansible_connection`, `ansible_ssh_private_key_file`, `ansible_ssh_common_args`,
+`ansible_ssh_extra_args`, `ansible_host_key_checking`,
+`ansible_ssh_host_key_checking` and `ansible_python_interpreter`. Unknown fields
+are rejected instead of silently discarding connection or trust settings.
+The caller stages approved keys in its owned protected scratch directory or
+uses native credential injection. This playbook receives key-file paths; it
+does not select a key source, write raw keys for this mode, or remove caller-owned
+files. Keep resolved secrets out of stored job-template extra variables.
+
+Use the existing approved protected-file interface, for example:
+
+```sh
+ansible-playbook -i localhost, playbooks/vm-deploy-rhel.yml \
+  --extra-vars @<protected-parameters-file> \
+  --vault-id <approved-id>@<approved-external-source>
+```
+
+Both input modes use the same shared creation and new-guest setup plays. A
+defined VM still skips creation and first-boot registration/update. The explicit
+mode does not provision application software; applying saved TRA configuration
+is a separate owning-caller step. Development parameters/configuration belong
+in private AutoDeploy; demo automation parameters/configuration belong in private
+AIOps. Setup remains the reusable guest bootstrap owner. This source increment
+adds no TRA orchestration entrypoint, new job template, provisioner or secret store.
+
+Connection settings are not generated or relaxed here. In particular, this path
+does not copy the catalog loader's historical host-key bypass flags. The shared
+role begins first-boot setup with SSH `wait_for_connection` and does not export
+a new guest's host key. The caller must establish the authorized first-boot trust
+prerequisite before that connection; this source does not establish a new trust
+policy or prove deployed SSH acceptance.
+
+### Explicit RHEL VM parameter checks
+
+```sh
+python3 -m unittest discover -s tests -p test_rhel_vm_parameters.py -v
+```
+
+The standard-library Python driver runs the actual parameter loader, optional
+role-option assignments and existing-role new-VM selection through native
+Ansible. An owned legacy-loader marker tests the mode selector without downloads.
+For an existing-VM fixture, the real setup play has no created hosts. No libvirt,
+hypervisor or guest operation runs. Python is needed for fixture/process and
+caller-file preservation assertions; it adds no production helper or dependency.
+
+Six focused tests passed on the existing offline core 2.20.10/Python 3.12.15 EE
+in 8.117 seconds after fixing a cross-play option-scope issue. They cover explicit
+platform/connection selection, missing-platform failure, duplicate names,
+malformed explicit input without fallback or a later pre-existing hypervisor
+play, existing-VM skip behavior, and the legacy mode selector. Synthetic activation input stayed out of output and the
+caller-owned key file was preserved. Source YAML/test AST and whitespace checks
+passed. Actual new-VM provisioning, first-boot trust, caller registration and
+live repeat-run acceptance remain unverified for this new input mode.
+
+The existing use-case infra runner also passes `autodeploy_source_dir`, the
+current AutoDeploy source checkout, to its nested owning playbook. This is only
+a source-directory identity, alongside the existing selected input/Vault file
+identities. It lets that caller invoke the same general RHEL entrypoint before
+guest configuration; no dependency staging or automatic parameter loading is
+added. A separate native metadata fixture passed in 5.695 seconds. Existing
+public use-case playbooks do not consume this new name.
+
+A separate bounded native content-root check passed in 5.496 seconds: the
+unchanged default and an explicit nested tree are accepted; absolute, parent
+traversal and escaping-symlink selections stop before content reading. This
+verifies metadata selection, not live Hub application.
 
 ## Use-case input loading checks
 

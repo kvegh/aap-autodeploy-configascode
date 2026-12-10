@@ -1,5 +1,55 @@
 # Design decisions history
 
+## Reuse the generic RHEL entrypoint with explicit parameters (0.26.0) — 2026-12-10 CET
+
+The user selected general AutoDeploy RHEL VM deployment with parameters, followed
+by applying saved TRA configuration. Development job/configuration ownership
+stays in private AutoDeploy; demo automation job/configuration ownership stays
+in private AIOps. Reusable guest bootstrap stays in Setup. This supersedes any
+assumption that a development caller supplies another provisioning implementation.
+Exact decision-message time is unavailable; this record documents source work.
+
+Add an optional `rhel_vm_parameters` input to the existing generic playbook.
+Normalize explicit VM/platform/connection/identity/RHSM values into its existing
+shared creation/setup contract. Preserve the catalog default, existing-VM skip
+semantics and role defaults when optional directory/network values are absent.
+Missing or invalid explicit inputs fail without falling back to another target.
+Connection maps carry supported native fields and caller-owned key-file paths;
+no raw-key source, trust-bypass flags or new secret storage is selected.
+
+The full authoritative review policy and official core 2.20 add_host/set_fact/SSH
+interfaces guided the change. Builtin input/data operations are sufficient; the
+existing shared role and dependency choices remain unchanged. Core's argsplat
+warning led to explicit connection fields instead of a whole templated args map.
+Six native offline fixtures passed in 8.117 seconds after correcting optional
+values to persistent localhost facts. Existing-VM selection exposes no created
+hosts to the real setup play; no libvirt/remote operation was tested or executed.
+Source syntax/whitespace checks passed. This is component evidence, not formal
+full-project review or live new-mode acceptance.
+
+The shared role starts first-boot SSH without exporting the new host key.
+Caller-provided authorized trust remains a real runtime prerequisite; this
+source neither changes that policy nor claims it verified. The validation play
+uses any_errors_fatal so invalid input also stops a pre-existing hypervisor host
+in later plays; the native fixture verifies that boundary without a remote call.
+
+Parent review requested forwarding only the existing AutoDeploy source directory
+to the nested caller as autodeploy_source_dir. This file identity adds no secret,
+new source choice or staging framework. The focused metadata fixture passed in
+5.695 seconds.
+
+The approved private owner repository can also contain unrelated base/deployer
+content. Let only the infra runner select optional catalog content_dir, retaining
+aap-content as its default and requiring a relative path resolving within that
+same downloaded repository before filetree_read. This avoids applying an owner's
+unrelated root tree. Config/content deploy paths remain unchanged. One bounded
+native test passed in 5.496 seconds for the default, nested directory and refusal
+of absolute, parent-traversing and escaping-symlink paths.
+
+Complete two-phase caller/template wiring remains separate. Implementation
+commit: pending review.
+
+
 ## Verify the deployed native assistant repair — 2026-12-10 13:22:04 CET
 
 The selected normal AAP installation completed with public implementation

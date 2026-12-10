@@ -6,7 +6,10 @@
 # is), then registers, grows and updates the new ones. Only the bare VM: the
 # use case's own guest setup stays in its deployer infra node and jobs.
 #
-# Inputs, credentials and the VM lists: tasks/usecase-vms-load.yml. The
+# Default inputs, credentials and VM lists: tasks/usecase-vms-load.yml. An
+# explicit rhel_vm_parameters mapping instead selects the VM/platform/connection
+# inputs directly (README.md#explicit-rhel-vm-parameters), without the catalog or
+# hosting-AAP-derived hypervisor. The same shared role plays run below. The
 # guests get the AutoDeploy automation account with its keys; registration
 # uses the Red Hat organization and activation key of the private vault.
 
@@ -15,11 +18,19 @@
   connection: local
   gather_facts: false
   become: false
+  # Invalid inputs must also stop a pre-existing inventory hypervisor target.
+  any_errors_fatal: true
   vars:
     usecase: "{{ usecase_catalog[usecase_name] }}"
   tasks:
     - name: Load the VMs and the hypervisor
       ansible.builtin.import_tasks: tasks/usecase-vms-load.yml
+      when: rhel_vm_parameters is not defined
+
+    - name: Load explicit RHEL VM parameters
+      ansible.builtin.import_tasks: tasks/rhel-vm-parameters-load.yml
+      when: rhel_vm_parameters is defined
+      no_log: true
 
 - name: Create the VMs on the hypervisor
   hosts: hypervisor
@@ -28,6 +39,18 @@
   vars:
     infra: "{{ hostvars['localhost'] }}"
   tasks:
+    - name: Select an explicitly requested VM disk directory
+      ansible.builtin.set_fact:
+        rhel_vm_dir: "{{ infra.usecase_vm_role_options.dir }}"
+      when: infra.usecase_vm_role_options is defined and infra.usecase_vm_role_options.dir is defined
+      no_log: true
+
+    - name: Select an explicitly requested libvirt network
+      ansible.builtin.set_fact:
+        rhel_vm_network: "{{ infra.usecase_vm_role_options.network }}"
+      when: infra.usecase_vm_role_options is defined and infra.usecase_vm_role_options.network is defined
+      no_log: true
+
     - name: Create the VMs that are not defined
       ansible.builtin.include_role:
         name: rhel_vm
@@ -60,3 +83,6 @@
       ansible.builtin.file:
         path: "{{ usecase_vm_ssh_key.path }}"
         state: absent
+      # Explicit connection maps reference caller-owned files or AAP credentials.
+      # Only the legacy loader creates a key file owned by this playbook.
+      when: usecase_vm_ssh_key is defined

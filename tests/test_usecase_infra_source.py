@@ -175,11 +175,13 @@ class InfraSourceTests(unittest.TestCase):
                 nested = directory / "infra.yml"
                 nested.write_text(yaml.safe_dump([{
                     "hosts": "localhost", "connection": "local", "gather_facts": False,
-                    "vars": {"expected_input": relative, "expected_password_file": str(password)},
+                    "vars": {"expected_input": relative, "expected_password_file": str(password),
+                             "expected_source_dir": str(directory / "..")},
                     "tasks": [{"ansible.builtin.assert": {"that": [
                         "fixture_metadata_value is not defined",
                         "usecase_input_file == expected_input",
                         "usecase_vault_password_file == expected_password_file",
+                        "autodeploy_source_dir == expected_source_dir",
                     ]}}, {"ansible.builtin.include_vars": {
                         "file": "{{ usecase_secrets_dir }}/{{ usecase_input_file }}"}, "no_log": True},
                         {"ansible.builtin.assert": {"that": ["fixture_metadata_value == expected_value"]},
@@ -207,6 +209,46 @@ class InfraSourceTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, output)
                 self.assertIn("SOURCE_METADATA_READY", output)
                 self.assertNotIn(canary, output)
+
+    def test_infra_content_root_defaults_and_rejects_repository_escape(self):
+        runner = shutil.which("ansible-playbook")
+        if not runner:
+            self.skipTest("Existing ansible-playbook is required")
+        source = yaml.safe_load((ROOT / "playbooks/usecase-aap-infra.yml").read_text())
+        outer = next(task for task in source[0]["tasks"] if "block" in task)
+        validation = next(copy.deepcopy(task) for task in outer["block"]
+                          if task["name"] == "Keep the selected infra content tree inside its repository")
+        with tempfile.TemporaryDirectory(prefix="infra-content-root-") as temporary:
+            directory = Path(temporary)
+            repository = directory / "repository"
+            repository.mkdir()
+            (repository / "aap-content").mkdir()
+            (repository / "usecases/example/aap-content").mkdir(parents=True)
+            outside = directory / "outside"
+            outside.mkdir()
+            (repository / "outside-link").symlink_to(outside, target_is_directory=True)
+            cases = [(None, True), ("usecases/example/aap-content", True),
+                     (str(outside), False), ("../outside", False), ("outside-link", False)]
+            for selected, valid in cases:
+                with self.subTest(selected=selected):
+                    usecase = {} if selected is None else {"content_dir": selected}
+                    playbook = directory / "content.yml"
+                    playbook.write_text(yaml.safe_dump([{
+                        "hosts": "localhost", "connection": "local", "gather_facts": False,
+                        "vars": {"usecase": usecase, "usecase_scratch": {"path": str(repository)},
+                                 "usecase_tree": source[0]["vars"]["usecase_tree"]},
+                        "tasks": [validation, {"ansible.builtin.assert": {"that": [
+                            "usecase_tree == expected_tree"]}, "vars": {
+                                "expected_tree": str(repository / (selected or "aap-content"))}},
+                            {"ansible.builtin.debug": {"msg": "CONTENT_ROOT_READY"}}],
+                    }]))
+                    environment = dict(os.environ, ANSIBLE_NOCOLOR="1",
+                                       ANSIBLE_LOCAL_TEMP=str(directory / "local"))
+                    result = subprocess.run([runner, "-i", "localhost,", str(playbook)], env=environment,
+                                            capture_output=True, text=True, timeout=30)
+                    output = result.stdout + result.stderr
+                    self.assertEqual(result.returncode == 0, valid, output)
+                    self.assertEqual("CONTENT_ROOT_READY" in output, valid, output)
 
     def test_public_source_keeps_the_existing_clone_path_without_private_token(self):
         code, output, requests, payload = self.run_source(private=False)

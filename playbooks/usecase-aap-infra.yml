@@ -18,7 +18,8 @@
 # configuration, usecase_input_file (the selected relative input path),
 # usecase_vault_password_file (the same temporary cac password file), and
 # autodeploy_secrets_dir, this AutoDeploy private repository: the shared storage for values several use cases need (for
-# example the AutoDeploy CA in usecases/autodeploy/env_variables.yml).
+# example the AutoDeploy CA in usecases/autodeploy/env_variables.yml). The
+# autodeploy_source_dir identity locates this same general AutoDeploy source.
 #
 # Roles: the nested run gets ANSIBLE_ROLES_PATH set to this checkout's
 # playbooks/roles, so use case playbooks include the shared VM roles rhel_vm
@@ -69,7 +70,7 @@
   become: false
   vars:
     usecase: "{{ usecase_catalog[usecase_name] }}"
-    usecase_tree: "{{ usecase_scratch.path }}/aap-content"
+    usecase_tree: "{{ usecase_scratch.path }}/{{ usecase.content_dir | default('aap-content') }}"
     dir_orgs_vars: "{{ usecase_tree }}"
     controller_configuration_filetree_read_layout: create
     aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
@@ -106,6 +107,20 @@
           {{ [playbook_dir ~ '/roles', lookup('ansible.builtin.env', 'ANSIBLE_ROLES_PATH')]
              | select | join(':') }}
       block:
+        - name: Keep the selected infra content tree inside its repository
+          ansible.builtin.assert:
+            that:
+              - _usecase_content_dir is string and _usecase_content_dir | length > 0
+              - not _usecase_content_dir.startswith('/')
+              - >-
+                usecase_tree | ansible.builtin.realpath
+                is match('^' ~ (usecase_scratch.path | ansible.builtin.realpath | regex_escape) ~ '/')
+            fail_msg: The infra content tree must be a relative directory inside its downloaded repository.
+            quiet: true
+          vars:
+            _usecase_content_dir: "{{ usecase.content_dir | default('aap-content') }}"
+          no_log: true
+
         - name: Read the use case's content tree
           ansible.builtin.include_role:
             name: infra.aap_configuration_extended.filetree_read
@@ -250,6 +265,9 @@
               # same cac password), for shared values such as the AutoDeploy CA.
               - --extra-vars
               - "autodeploy_secrets_dir={{ cac_scratch.path }}"
+              # The existing generic entrypoints, not another provisioner.
+              - --extra-vars
+              - "autodeploy_source_dir={{ playbook_dir }}/.."
               - "{{ usecase.infra_playbook }}"
             chdir: "{{ usecase_public_dir }}"
           changed_when: true
