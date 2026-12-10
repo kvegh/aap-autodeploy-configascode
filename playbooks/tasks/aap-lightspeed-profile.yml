@@ -1,0 +1,43 @@
+---
+# Keep shared installer defaults; only the selected deployment can override them.
+# API keys stay in the existing Vault input and never appear in task output.
+- name: Validate deployment-specific Lightspeed inputs
+  ansible.builtin.assert:
+    that:
+      - aap_installer_lightspeed_by_deployment | default({}) is mapping
+      - _lightspeed_profile is mapping
+      - _lightspeed_profile.keys() | difference(_lightspeed_defaults.keys()) | length == 0
+    fail_msg: Lightspeed overrides must be a deployment-keyed mapping of the six native inputs.
+  vars:
+    _lightspeed_profile: "{{ (aap_installer_lightspeed_by_deployment | default({})).get(autodeploy_deployment_version, {}) }}"
+    _lightspeed_defaults: &lightspeed_defaults
+      lightspeed_chatbot_default_provider: "{{ aap_installer_lightspeed_chatbot_default_provider }}"
+      lightspeed_chatbot_model_url: "{{ aap_installer_lightspeed_chatbot_model_url }}"
+      lightspeed_chatbot_model_id: "{{ aap_installer_lightspeed_chatbot_model_id }}"
+      lightspeed_chatbot_model_api_key: "{{ vaulted_aap_installer.lightspeed_chatbot_model_api_key }}"
+      lightspeed_mcp_controller_enabled: "{{ aap_installer_lightspeed_mcp_controller_enabled }}"
+      lightspeed_mcp_lightspeed_enabled: "{{ aap_installer_lightspeed_mcp_lightspeed_enabled }}"
+  no_log: true
+
+- name: Select the native Lightspeed inputs for this deployment
+  ansible.builtin.set_fact:
+    _aap_installer_lightspeed: "{{ _lightspeed_defaults | combine(_lightspeed_profile) }}"
+  vars:
+    _lightspeed_profile: "{{ (aap_installer_lightspeed_by_deployment | default({})).get(autodeploy_deployment_version, {}) }}"
+    _lightspeed_defaults: *lightspeed_defaults
+  no_log: true
+
+- name: Validate the selected Lightspeed provider and model
+  ansible.builtin.assert:
+    that:
+      - _aap_installer_lightspeed.lightspeed_chatbot_default_provider in ['rhoai', 'openai', 'azure']
+      - _aap_installer_lightspeed.lightspeed_chatbot_model_url is string
+      - _aap_installer_lightspeed.lightspeed_chatbot_model_url is match('^https://[^/]+')
+      - _aap_installer_lightspeed.lightspeed_chatbot_model_id is string
+      - _aap_installer_lightspeed.lightspeed_chatbot_model_id | trim | length > 0
+      - _aap_installer_lightspeed.lightspeed_chatbot_model_api_key is string
+      - _aap_installer_lightspeed.lightspeed_chatbot_model_api_key | length > 0
+      - _aap_installer_lightspeed.lightspeed_mcp_controller_enabled is boolean
+      - _aap_installer_lightspeed.lightspeed_mcp_lightspeed_enabled is boolean
+    fail_msg: Supply an explicit supported provider, HTTPS endpoint, model, protected API key and boolean MCP switches.
+  no_log: true

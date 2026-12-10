@@ -87,11 +87,23 @@
   vars:
     aap_installer_ca_cert: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
     aap_installer_ca_key: "{{ aap_installer_dir }}/autodeploy-ca.key"
+  handlers:
+    - name: Restart repaired Lightspeed chatbot
+      ansible.builtin.systemd_service:
+        name: ansible-lightspeed-chatbot.service
+        scope: user
+        state: restarted
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[aap_install_user][1] }}"
+      no_log: true
   tasks:
     - name: Load the vault values
       ansible.builtin.include_vars:
         file: "{{ hostvars['localhost'].cac_scratch.path }}/usecases/{{ cac_usecase }}/env_variables.yml"
       no_log: true
+
+    - name: Select deployment-specific native Lightspeed inputs
+      ansible.builtin.import_tasks: tasks/aap-lightspeed-profile.yml
 
     # The bundle is unpacked once; a newer bundle comes with a new VM.
     - name: Unpack the setup bundle
@@ -126,6 +138,24 @@
       async: "{{ aap_installer_timeout }}"
       poll: 30
       changed_when: true
+      no_log: true
+
+    - name: Repair missing non-RHOAI inference registration
+      when: _aap_installer_lightspeed.lightspeed_chatbot_default_provider in ['openai', 'azure']
+      no_log: true
+      block:
+        - name: Read the installer account home and user-service identity
+          ansible.builtin.getent:
+            database: passwd
+            key: "{{ aap_install_user }}"
+
+        - name: Register the missing native Lightspeed model
+          ansible.builtin.import_tasks: tasks/aap-lightspeed-registration.yml
+          vars:
+            _aap_installer_lightspeed_config_path: "{{ ansible_facts.getent_passwd[aap_install_user][4] }}/aap/lightspeed/etc/chatbot/ansible-chatbot-run.yaml"
+
+        - name: Apply the changed chatbot configuration before acceptance checks
+          ansible.builtin.meta: flush_handlers
 
     - name: Prove the Gateway answers on the VM with the shared AutoDeploy CA
       ansible.builtin.uri:

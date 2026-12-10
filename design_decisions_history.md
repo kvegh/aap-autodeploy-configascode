@@ -1,5 +1,53 @@
 # Design decisions history
 
+## Reconcile native Lightspeed model registration (0.25.0) — 2026-12-10 11:01 CET
+
+The user asked to recover the existing working production intelligent-assistant
+solution, fit it to the selected test AAP and implement it as lean Ansible/CaC,
+while leaving production unchanged. Read-only evidence established aligned
+provider/model registration, tools-filter and both pipeline IDs. The newer
+vendor installer already reproduces both pipelines through its native inputs;
+copying the older Python override would duplicate that configuration.
+
+The confirmed missing operation is non-RHOAI inference registration in vendor
+bundle 2.7-12.5. After the ordinary stage-52 installer, native YAML data operations
+add only a missing selected inference model. Preserve existing valid bytes and
+unrelated/provider/embedding fields; refuse conflicting registrations. An
+Ansible user-service handler restarts only the chatbot when its file changes.
+No vendor collection patch, parallel installer, custom script or dependency is
+introduced. The existing stage and target boundaries remain authoritative.
+
+A small private deployment-keyed map overrides only the six existing native
+Lightspeed inputs; other deployments retain shared defaults. The key stays in
+the existing private Vault source. This routine CaC selection was coordinated
+before implementation; it selects no new backend or credential source.
+
+The selected map is loaded from the existing trusted private `env_variables.yml`,
+not controller inventory or user-supplied launch Jinja. This avoids changing
+production controller configuration to fit one test deployment. The existing
+Vault file remains the only protected input source. Parent review also required
+protected installer output and explicit `ansible_facts` access for the service
+identity and configuration path.
+
+The isolated repair skips an already valid file byte for byte. A complete stage
+repeat still lets the vendor installer overwrite that file, then restores the
+missing model and restarts the chatbot. This known vendor limitation is retained
+rather than silently introducing a vendor-template patch or a second installer.
+
+Final nine native fixture methods passed in 21.488 seconds on core
+2.20.10/Python 3.12.15, including the trusted direct-input protected-reference
+fixture. Whole-stage syntax passed on existing local core 2.16.19 with a
+synthetic deployment version, retaining its community.general support warning.
+The existing core 2.20 offline EE lacks `community.libvirt` and cannot complete
+whole-stage syntax through the unchanged VM import; nothing was installed.
+YAML/Python/whitespace checks passed. Live functional acceptance remains open.
+
+The complete authoritative review policy and official core 2.20 module interfaces
+were consulted. Native fixture and live outcomes are recorded separately; this
+source increment is not a formal full-project review or a claim that the actual
+chatbot/provider/MCP workflow has passed. Implementation commit: pending.
+
+
 ## Support explicitly private infra source (0.24.0) — 2026-12-10 09:20 CET
 
 The approved development-host design keeps its setup code private and uses the

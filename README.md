@@ -140,7 +140,7 @@ Refactored, reviewed and committed:
 | AAP VM create | about 147 | 8 + VM host task file (3) + role `rhel_vm` (9 + 9 setup) |
 | AAP DNS and certificate | about 50 | 2 (DNS reuses the host DNS stage) |
 | AAP VM OS config | part of AAP install | 6 + VM host and snapshot task files + 1 handler |
-| AAP install | 49 | 12 + VM host, snapshot and download task files + 2 handlers |
+| AAP install | 49 | 15 + VM host, snapshot, download and Lightspeed task files + 3 handlers |
 | AAP platform config | part of AAP base config | 16 + download task file |
 | AAP base content config | about 300 (74 + about 230 in task files) | 10 + download task file |
 | Instance retire | 69 | 19 + 1 handler |
@@ -793,6 +793,80 @@ YAML/whitespace checks passed. These checks
 verify the independent source-fetch component; they do not prove real repository
 access, a complete development caller or deployed functional acceptance. No
 strict full-project lint/APME or formal review acceptance is claimed here.
+
+## Lightspeed model registration
+
+Version 0.25.0 keeps platform installation in the existing stage 52. Optional
+`aap_installer_lightspeed_by_deployment` selects overrides for that exact
+`autodeploy_deployment_version`; no selected entry preserves the existing shared
+inputs. The six allowed keys are the native installer values:
+
+```yaml
+aap_installer_lightspeed_by_deployment:
+  <deployment-version>:
+    lightspeed_chatbot_default_provider: openai
+    lightspeed_chatbot_model_url: https://model.example.invalid/v1/
+    lightspeed_chatbot_model_id: <approved-model-id>
+    lightspeed_chatbot_model_api_key: '{{ vaulted_selected_model_api_key }}'
+    lightspeed_mcp_controller_enabled: true
+    lightspeed_mcp_lightspeed_enabled: true
+```
+
+Keep this mapping in the existing private `env_variables.yml` loaded by stage
+52, with its API key Vault-encrypted or referencing a Vault-encrypted value in
+that same trusted input. Launch with a literal deployment version; no controller
+inventory update or launch-time Jinja expression is needed. It introduces no
+credential source, loader or model default.
+The ordinary installer still renders the provider, endpoint, model, protected
+Podman secret and both model-mesh pipelines. No Python settings override is used.
+
+The vendor bundle 2.7-12.5 omits inference registration for `openai` and `azure`.
+After installation, `tasks/aap-lightspeed-registration.yml` reads the existing
+regular chatbot configuration. It requires the expected provider and registry,
+adds the missing selected model with its explicit provider model ID, and retains
+embedding/provider/unrelated configuration. Conflicting or ambiguous model
+entries fail before writing. A valid existing registration preserves file bytes.
+Only a changed registration notifies the installer account's chatbot user-service
+handler. The source vendor collection and production reference are not modified.
+
+The certified/native platform interfaces were checked first: neither the vendor
+role's settings nor documented `ansible.platform` modules expose this registration
+block. Builtin `slurp`, YAML filters, `copy`, `getent` and `systemd_service` supply
+the missing operation; no custom runtime script, plugin or dependency is added.
+Configuration reads, profile selection, writes and diffs are protected. The
+handler obtains the existing installer account's user-service identity and does
+not restart other AAP services.
+
+The isolated repair preserves an already valid file without a restart. A full
+stage-52 repeat still runs the vendor installer, which overwrites this file
+without the missing registration. The repair then adds it again and restarts the
+chatbot. This vendor limitation means the full stage is not change-free on repeat.
+
+### Lightspeed model registration checks
+
+Run in the existing core 2.20 execution environment with PyYAML:
+
+```sh
+python3 -m unittest discover -s tests -p test_lightspeed_registration.py -v
+```
+
+The standard-library Python test driver runs the actual YAML tasks against
+owned temporary files. It is necessary for subprocess outcomes and exact byte
+preservation assertions; no production helper is installed. Fixtures cover
+missing-model repair and repeat application, existing literal/environment
+registrations, unrelated-data preservation, conflicting/bare model refusal,
+provider mismatch, check mode, selected private-input references resolved after
+native `include_vars`, unchanged defaults and unknown fields. They use no real key,
+provider/model request, service restart or live host. Source checks do not replace
+actual chatbot documentation/MCP answers and repeated deployed application.
+
+Nine native fixture methods passed in 21.488 seconds on core 2.20.10/Python
+3.12.15, including direct private-input reference resolution. Whole-stage syntax
+passed on the existing local core 2.16.19 with a synthetic deployment version;
+its community.general version-support warning remains. In the existing offline
+core 2.20 EE, whole-stage syntax stops at the unchanged VM import because
+`community.libvirt` is absent. No dependency was installed. YAML, Python syntax
+and whitespace checks passed. Live functional acceptance remains separate.
 
 ## AAP installer inventory settings
 

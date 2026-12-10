@@ -148,14 +148,14 @@ mcp_extra_settings={{ aap_installer_mcp_extra_settings | to_json }}
 lightspeed_admin_password={{ vaulted_aap_installer.lightspeed_admin_password }}
 lightspeed_pg_host={{ vm_fqdn }}
 lightspeed_pg_password={{ vaulted_aap_installer.lightspeed_pg_password }}
-# Chatbot LLM (extend guide p41, p50-52). Golden image: Gemini through its
-# OpenAI-compatible API (provider openai), a static API key instead of
-# Vertex AI's hourly OAuth tokens (intelligent-assistant-setup.md).
-lightspeed_chatbot_default_provider={{ aap_installer_lightspeed_chatbot_default_provider }}
-lightspeed_chatbot_model_url={{ aap_installer_lightspeed_chatbot_model_url }}
-lightspeed_chatbot_model_id={{ aap_installer_lightspeed_chatbot_model_id }}
-lightspeed_chatbot_model_api_key={{ vaulted_aap_installer.lightspeed_chatbot_model_api_key }}
+# Chatbot LLM (extend guide p41, p50-52). Preserve the historical shared
+# defaults unless the private deployment profile selects other native inputs.
+# Provider/key/model choices stay in private CaC, not this template.
+lightspeed_chatbot_default_provider={{ _aap_installer_lightspeed.lightspeed_chatbot_default_provider }}
+lightspeed_chatbot_model_url={{ _aap_installer_lightspeed.lightspeed_chatbot_model_url }}
+lightspeed_chatbot_model_id={{ _aap_installer_lightspeed.lightspeed_chatbot_model_id }}
+lightspeed_chatbot_model_api_key={{ _aap_installer_lightspeed.lightspeed_chatbot_model_api_key }}
 # Chatbot MCP servers (default false; extend guide p52). Golden image; they
 # let the chatbot query and act on AAP (intelligent-assistant-setup.md).
-lightspeed_mcp_controller_enabled={{ aap_installer_lightspeed_mcp_controller_enabled | lower }}
-lightspeed_mcp_lightspeed_enabled={{ aap_installer_lightspeed_mcp_lightspeed_enabled | lower }}
+lightspeed_mcp_controller_enabled={{ _aap_installer_lightspeed.lightspeed_mcp_controller_enabled | lower }}
+lightspeed_mcp_lightspeed_enabled={{ _aap_installer_lightspeed.lightspeed_mcp_lightspeed_enabled | lower }}
