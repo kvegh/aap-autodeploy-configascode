@@ -234,6 +234,34 @@ class AapBootstrapTests(unittest.TestCase):
         self.assertEqual(order, ["0", "1"])
         self.assertNotIn("shared-default-canary", output)
 
+    def test_token_save_reports_only_status_and_preserves_failure(self):
+        runner = shutil.which("ansible-playbook")
+        if runner is None:
+            self.skipTest("Existing native ansible-playbook is required")
+        source = yaml.safe_load((ROOT / "playbooks/60-aap-platform-config.yml").read_text())[0]
+        block = next(task["block"] for task in source["tasks"]
+                     if task["name"] == "Create this AAP's tokens and store them in the vault")
+        assertion = next(task for task in block if task["name"] == "Require the canonical token save to succeed")
+        with tempfile.TemporaryDirectory(prefix="aap-token-status-test-") as temporary:
+            directory = Path(temporary)
+            for status in (200, 403, 409, -1):
+                with self.subTest(status=status):
+                    play = {"hosts": "localhost", "connection": "local", "gather_facts": False,
+                            "vars": {"aap_platform_vault_save": {"status": status, "content": SECRET,
+                                                                 "json": {"message": SECRET}}},
+                            "tasks": [assertion]}
+                    path = directory / "check.yml"
+                    path.write_text(yaml.safe_dump([play]))
+                    environment = dict(os.environ, ANSIBLE_NOCOLOR="1",
+                                       ANSIBLE_LOCAL_TEMP=str(directory / "local"))
+                    result = subprocess.run([runner, "-i", "localhost,", str(path)], env=environment,
+                                            capture_output=True, text=True, timeout=30)
+                    output = result.stdout + result.stderr
+                    self.assertEqual(result.returncode == 0, status == 200, output)
+                    self.assertNotIn(SECRET, output)
+                    if status != 200:
+                        self.assertIn("HTTP " + str(status), output)
+
     def test_absent_independent_image_stops_before_any_api_boundary(self):
         for value in (None, {}, {"registry_url": "https://registry.example.invalid"}):
             with self.subTest(value=value):

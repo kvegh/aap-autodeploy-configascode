@@ -199,8 +199,22 @@
               sha: "{{ aap_platform_vault_file.json.sha }}"
               content: "{{ aap_platform_vault_edited.content }}"
             timeout: 30
+          register: aap_platform_vault_save
           changed_when: true
+          # Keep the protected response in memory. Report only its status in
+          # the next assertion, so a failed save can be diagnosed without
+          # exposing the encrypted file, request authentication or new tokens.
+          failed_when: false
           no_log: true
+
+        - name: Require the canonical token save to succeed
+          ansible.builtin.assert:
+            that: aap_platform_vault_save.status | default(-1) | int == 200
+            fail_msg: >-
+              Canonical token save failed (HTTP {{ aap_platform_vault_save.status | default(-1) }}).
+              Check the canonical Vault and this run's Gateway token metadata before retrying;
+              token creation is not idempotent.
+            quiet: true
 
         # Mirror only this successful canonical token commit. A repeat and the
         # following local stage then use the same registry without a Git reset.

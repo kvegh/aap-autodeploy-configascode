@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Diagnose protected canonical token-save failures safely (0.28.5) — 2026-12-11 23:00 CET
+
+During the authorized base deployment, new Gateway tokens were created but the
+canonical Vault-save task failed under protected logging. Read-only canonical
+Git and token metadata established that the selected token block was absent and
+the newly created tokens existed; their one-time secret values were unavailable.
+Do not repeat creation without reconciling those exact failed-run resources.
+
+Keep the existing authenticated, SHA-guarded GitHub Contents request and chosen
+credential unchanged. Register its protected result, then fail explicitly unless
+the HTTP status is 200. Only the numeric status is reported; authentication,
+encrypted-file content, response bodies and token values remain hidden. This
+preserves failure behavior while distinguishing a server error from an opaque
+protected task. It adds no credential source, retry loop or access bypass.
+
+A synthetic conflicting-SHA write diagnostic was rejected by automatic approval
+review as potentially creating a commit outside read-only diagnostic scope. It
+did not execute and was not retried. The source correction applies to the actual
+normal deployment operation already in scope; it does not authorize synthetic
+writes or establish the underlying failed HTTP cause before runtime evidence.
+
+The focused native assertion fixture covers HTTP 200 success, 403/409 failures
+and transport-status -1 failure while checking that secret-canary data
+never appears. It passed core 2.20.10 in 4.418 seconds and native core 2.16.19 in
+2.274 seconds. Focused offline production lint passed with zero findings across
+the two traversed YAML files. No live request, token cleanup or configuration
+change is performed by these local checks; actual recovery remains pending.
+
 ## Record checker publication and selected setup recovery — 2026-12-11 22:31 CET
 
 Checker implementation `1fa40685b1bb0159f1bb5dd663c00047a49393c6` and tested

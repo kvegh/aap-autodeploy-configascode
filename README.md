@@ -49,7 +49,11 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Published executable capability is **0.28.4**, including the
+Executable capability is **0.28.5**, including safe HTTP-status reporting when
+the protected canonical token save fails. Request/response bodies and token
+values stay hidden; the job still fails, and canonical/token state must be
+reconciled before retrying this non-idempotent step. This does not change the
+selected credential or bypass repository access controls. It also includes the
 read-only [deployed-base checker](#deployed-aap-base-checks); live
 checker execution remains pending. The deployment code excludes current DHCP leases
 when assigning a new AAP address and adds an explicit, identity-checked retry
