@@ -2,6 +2,8 @@
 
 ## Diagnose protected canonical token-save failures safely (0.28.5) — 2026-12-11 23:00 CET
 
+Implementation: `41e1c77f0f16f27a9f9b2f698dc766277b54686b`.
+
 During the authorized base deployment, new Gateway tokens were created but the
 canonical Vault-save task failed under protected logging. Read-only canonical
 Git and token metadata established that the selected token block was absent and
