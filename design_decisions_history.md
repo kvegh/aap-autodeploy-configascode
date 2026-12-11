@@ -2,6 +2,8 @@
 
 ## Verify the deployed base and read the actual global EE category (0.28.6) — 2026-12-11 23:19 CET
 
+Implementation: `c540d23b80ef33bcae7d530c00e173febf7c2f73`.
+
 The first protected live checker run failed its default-EE assertion because
 `settings/jobs` omits `DEFAULT_EXECUTION_ENVIRONMENT`; the deployed setting and
 project link were correct. Read it from supported `settings/all`, matching the
