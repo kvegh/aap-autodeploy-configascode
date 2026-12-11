@@ -27,7 +27,7 @@ absolute, traversal and escaping-symlink paths before read/apply. Local fixture
 roles replace only external filetree/dispatch effects and network retrieval;
 no AAP, guest, external API or new dependency was used. Source behavior is
 verified; live catalog application, a new-AAP deployment and formal review are
-not claimed. Implementation reference follows after commit.
+not claimed. Implementation commit: `4a8b8565e30c67acc15a5817c88a7b9587544fc5`.
 
 ## Guard cleanup of a skipped legacy SSH-key task (0.26.1) — 2026-12-11 CET
 
