@@ -4,7 +4,12 @@ Run inside the project's Ansible 2.20 execution environment. Expressions and
 find filters come from the real playbooks; no host or API is contacted.
 """
 
+import copy
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -129,6 +134,54 @@ class RetirementSelectionTests(unittest.TestCase):
         remaining = files - self.selected_files(vms, files)
         self.assertEqual(remaining, {"other.qcow2"})
         self.assertEqual(self.selected_files(vms, remaining), set())
+
+
+class InfraVariableLoadingTests(unittest.TestCase):
+    """Use native include_vars to verify documentation does not break VM loading."""
+
+    def load_infra(self, valid_yaml=True):
+        runner = shutil.which("ansible-playbook")
+        self.assertIsNotNone(runner, "The existing target Ansible runtime is required")
+        tasks = yaml.safe_load(
+            (PROJECT_ROOT / "playbooks/tasks/usecase-vms-load.yml").read_text()
+        )
+        load_task = copy.deepcopy(next(
+            task for task in tasks
+            if task.get("name") == "Load the use case's infra configuration"
+        ))
+        with tempfile.TemporaryDirectory(prefix="vm-infra-loading-") as temporary:
+            directory = Path(temporary)
+            infra = directory / "aap-infra"
+            infra.mkdir()
+            (infra / "README.md").write_text("Documentation: [not YAML")
+            (infra / "notes.txt").write_text("Notes: [not YAML")
+            (infra / "vms.yml").write_text(
+                "fixture_vm_name: demo\n" if valid_yaml else "broken: [unterminated\n"
+            )
+            playbook = directory / "load.yml"
+            playbook.write_text(yaml.safe_dump([{
+                "name": "Load the actual VM infra variable task",
+                "hosts": "localhost", "connection": "local", "gather_facts": False,
+                "vars": {"usecase_scratch": {"path": str(directory)}},
+                "tasks": [load_task, {
+                    "name": "Require the selected YAML value",
+                    "ansible.builtin.assert": {"that": "fixture_vm_name == 'demo'"},
+                }],
+            }]))
+            environment = dict(os.environ, ANSIBLE_NOCOLOR="1",
+                               ANSIBLE_LOCAL_TEMP=str(directory / "local"))
+            result = subprocess.run([runner, "-i", "localhost,", str(playbook)],
+                                    env=environment, capture_output=True,
+                                    text=True, timeout=30)
+            return result.returncode, result.stdout + result.stderr
+
+    def test_documentation_is_ignored_and_yaml_values_are_loaded(self):
+        code, output = self.load_infra()
+        self.assertEqual(code, 0, output)
+
+    def test_malformed_yaml_still_fails(self):
+        code, output = self.load_infra(valid_yaml=False)
+        self.assertNotEqual(code, 0, output)
 
 
 if __name__ == "__main__":

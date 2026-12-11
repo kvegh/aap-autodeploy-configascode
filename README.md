@@ -49,7 +49,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Published executable capability is **0.27.0**. Its ordinary AutoDeploy catalog
+Published executable capability is **0.28.1**. Its ordinary AutoDeploy catalog
 registration passed on one existing test AAP; see [catalog acceptance](#catalog-subtree-checks).
 New-AAP provisioning and self-CaC repeat acceptance are separate. Generic VM
 existing-guest repeats passed, while fresh/Windows/shutdown/retire acceptance
@@ -737,7 +737,9 @@ The VMs come from the use case's private configuration: its catalog entry
 names the `aap-infra/*.yml` variables holding them (`vm_variables` with
 `rhel`, `windows` and `linux` for other Linux VMs, which only shutdown and
 retire handle), loaded through `tasks/usecase-repository-download.yml` and
-`tasks/usecase-vms-load.yml`. Logins reuse existing secrets of the private
+`tasks/usecase-vms-load.yml`. The loader reads only `.yml` files and ignores
+other file types, so an infra directory may also contain its README. Invalid YAML
+still fails the load. Logins reuse existing secrets of the private
 vault: the AutoDeploy automation key (hypervisor, RHEL guests), the Windows
 base image Administrator password (WinRM), the Red Hat activation key
 (registration) and this AAP's MCP token (inventory hosts). Retire never
@@ -749,6 +751,12 @@ patching integration remains pending in their owning projects. Do not assume all
 existing consumer jobs have been replaced. Deploy creates bare VMs only;
 use case guest setup (evaluation rearm, domain,
 applications) stays in each use case's deployer infra node.
+
+For the focused native loader and retirement-selection regressions, run
+`python3 -m unittest discover -s tests -p test_vm_retire.py -v` in the existing
+Ansible 2.20 execution environment. The loader fixtures exercise the actual
+include task with mixed documentation/YAML files and reject malformed YAML;
+these local checks do not replace an authorized live retirement.
 
 Deployed existing-guest verification passed on 2026-12-09 CET: two consecutive
 runs selected one already defined RHEL VM. Both produced empty new/created VM

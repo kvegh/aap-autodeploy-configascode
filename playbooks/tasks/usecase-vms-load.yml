@@ -41,6 +41,7 @@
   ansible.builtin.include_vars:
     dir: "{{ usecase_scratch.path }}/aap-infra"
     extensions: [yml]
+    ignore_unknown_extensions: true
 
 # include_vars reads its !unsafe values; only the values picked below are
 # templated.

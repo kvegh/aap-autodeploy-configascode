@@ -3510,3 +3510,28 @@ service changed. No runtime implementation commit applies yet. Authentication,
 migration, client cutover and meaningful native concurrency/recreation tests
 remain unfinished. Task claims do not make external AAP/native actions atomic;
 service-configuration recreation does not establish database-content recovery.
+
+
+## 0.28.1 — Allow documentation beside VM infra YAML — 2026-12-11
+
+During an authorized exact-guest retirement, the shared VM loader failed before
+any guest mutation because `aap-infra/README.md` was rejected as a non-YAML file.
+The loader already limits variable files to `.yml`; the native include_vars
+`ignore_unknown_extensions` option now permits documentation in that directory.
+Malformed selected YAML still fails. This changes neither VM selection nor
+retirement behavior, target routing, credentials or recreation configuration.
+
+The same loader serves deployment, shutdown and retirement. A focused native
+fixture checks mixed YAML/documentation and malformed YAML; existing selection
+regressions remain applicable. Live repair acceptance is the exact previously
+failed normal retirement run, followed by the remaining authorized cleanup.
+Full formal project review remains separate. Implementation reference and actual
+validation/outcome are recorded after the code commit and live result.
+
+Focused validation: ten existing/new native regression checks passed on the
+installed target EE's ansible-core 2.20.10/Python 3.12.15 in 2.582 seconds.
+Strict production lint passed with zero failures/warnings across three traversed
+files, using the existing Python 3.12 tooling in offline mode. The default lint
+wrapper selected an interpreter without Ansible; its dependency-resolution attempt
+failed before installation. No tool or collection was installed. Native target
+fixtures and the subsequent normal AAP retirement provide the runtime evidence.
