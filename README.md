@@ -769,13 +769,25 @@ hypervisor changes. Before/after snapshots matched VM UUID, inactive domain
 XML, disk capacity, CPU, memory, running state, autostart and DHCP reservation.
 Temporary checkout/key bookkeeping still reports changes on localhost; this
 does not mean that the VM changed. This verifies safe existing-guest repeats,
-not fresh provisioning or the Windows, shutdown and retirement paths.
+not fresh provisioning or the other lifecycle paths. Narrow retirement
+verification is qualified below.
 
 To repeat this check during an authorized deployment, record those VM/network
 invariants, select the exact existing VM in the RHEL job survey, run the same
 job twice and compare the final snapshot. Both jobs must succeed, report no
 new/created guests and skip guest setup; the target invariants must match.
 Do not substitute `all` or use shutdown/retirement to test an existing app VM.
+
+Selected generic retirements subsequently removed disposable Linux, RHEL and
+Windows guests through their normal owning-use-case jobs. A documented-directory
+load and existing flat Windows profile exposed two compatibility defects; the
+fixes passed a normal AAP retirement at implementation
+`5465bff01fa88cc775b7094d5b4ecc3eb338c1d3`. Independent selected-resource checks
+confirmed removal. The unreachable-guest correction has native offline
+continuation coverage; its already-deleted guest was not recreated for another
+live unregister attempt. Fresh provisioning, broad repeat acceptance and formal
+project review remain separate. Exact protected operational outcomes belong in
+the private companion.
 
 Guest shutdown uses the normal asynchronous command for `rhel` entries and a
 Python-independent raw command for other `linux` appliances. This lets a guest

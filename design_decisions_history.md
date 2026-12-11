@@ -3579,3 +3579,23 @@ file exclusions. The local lint interpreter remains core 2.16 and emits an
 existing community-collection compatibility warning; the functional fixtures ran
 on the actual target-core 2.20.10 image. This is focused development validation,
 not a completed formal review or an unqualified repository-wide lint pass.
+
+
+### 0.28.2 implementation and scoped live acceptance — 2026-12-11 21:07 CET
+
+Implementation: `5465bff01fa88cc775b7094d5b4ecc3eb338c1d3`, following the
+documented-directory fix `b303f34cd151a912a8a190e165bbf9ede9ac9bac`. Normal AAP
+source refresh completed at the exact implementation revision. The previously
+failed selected Windows retirement then succeeded in 60.048 seconds through
+variable loading, flat-profile connection setup and actual metadata/disk/DHCP/
+inventory cleanup. Independent hypervisor checks verified the selected resource
+removal while retaining the controller needed for remaining operations.
+
+Other authorized normal Linux/RHEL/Windows cleanup outcomes and the later
+controller retirement are recorded privately. One initially-off guest's rhc role
+failed after the older broad unreachable suppression, although disk/DHCP/inventory
+cleanup completed; its deletion was independently verified. The native correction
+is fixture-tested, and that deleted guest is not recreated solely to repeat
+unregistration. This scoped repair acceptance is not a full formal review or
+complete lifecycle portability/repeat acceptance. No code change occurs in this
+implementation-reference and outcome entry.
