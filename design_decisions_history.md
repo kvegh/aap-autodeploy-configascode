@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Record the documentation recovery implementation — 2026-12-11 18:17:23 CET
+
+Documentation implementation commit: `5c86c196125d07504c10e757c0cbb0e805feedf3`. It records the
+withdrawn central-Dolt design, restored continuation qualifications and README
+corrections described below. Only documentation changed; version remains 0.27.0.
+Focused documentation-path, local-link/anchor, whitespace and public/protected
+placement checks passed before commit. SSH publication/readback is recorded
+separately after its actual result. No deployed functionality was retested.
+
+
 ## Recover repository continuity and withdraw central Dolt — 2026-12-11
 
 Recorded 2026-12-11 18:15:12 CET; exact decision-message time is unavailable.
