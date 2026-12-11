@@ -2,6 +2,9 @@
 
 ## Retry only explicitly selected interrupted AAP VM setup (0.28.3) — 2026-12-11 22:07 CET
 
+Resume implementation: `2d2b5e3826740eb542b30464b367968a49383770`;
+allocator implementation: `b5ae8e964a5e5908c6555032bb1f65f5f4f44fea`.
+
 The authorized initial deployment reached domain creation but failed before
 registration, root growth or package setup. Preserve the domain and counter;
 add a false-by-default, launch-only `aap_vm_resume_setup` flag instead of
