@@ -42,6 +42,13 @@ class RetirementSelectionTests(unittest.TestCase):
         tasks = yaml.safe_load(
             (PROJECT_ROOT / "playbooks/roles/libvirt_vm/tasks/retire.yml").read_text()
         )
+        host_tasks = yaml.safe_load(
+            (PROJECT_ROOT / "playbooks/tasks/usecase-vms-load.yml").read_text()
+        )
+        cls.windows_host_expression = next(
+            task["ansible.builtin.add_host"]["ansible_host"] for task in host_tasks
+            if task.get("name") == "Add the Windows VMs"
+        )
         cls.find_arguments = next(
             task["ansible.builtin.find"] for task in tasks if "ansible.builtin.find" in task
         )
@@ -66,6 +73,16 @@ class RetirementSelectionTests(unittest.TestCase):
             for name in filenames
             if pfilter(name, patterns, [], self.find_arguments.get("use_regex", False))
         }
+
+    def test_windows_connection_accepts_the_existing_flat_profile(self):
+        self.assertEqual(self.render(self.windows_host_expression,
+                                    {"item": {"ip": "192.0.2.10"}}), "192.0.2.10")
+
+    def test_windows_connection_uses_the_first_declared_nic(self):
+        item = {"nics": [{"ip": "192.0.2.11"}, {"ip": "192.0.2.12"}],
+                "ip": "192.0.2.99"}
+        self.assertEqual(self.render(self.windows_host_expression, {"item": item}),
+                         "192.0.2.11")
 
     def test_selected_vm_alias_is_included(self):
         names = self.host_names([{"name": "worker-v1", "inventory_alias": "worker"}])
@@ -174,6 +191,44 @@ class InfraVariableLoadingTests(unittest.TestCase):
                                     env=environment, capture_output=True,
                                     text=True, timeout=30)
             return result.returncode, result.stdout + result.stderr
+
+    def test_unreachable_guest_skips_unregister_and_continues_cleanup(self):
+        runner = shutil.which("ansible-playbook")
+        self.assertIsNotNone(runner, "The existing target Ansible runtime is required")
+        plays = yaml.safe_load((PROJECT_ROOT / "playbooks/vm-retire.yml").read_text())
+        play = copy.deepcopy(next(
+            play for play in plays if play["hosts"] == "usecase_vms_rhel"
+        ))
+        # Replace only the certified role boundary with a marker that must not run.
+        play["tasks"][-1] = {"name": "Reject an unreachable role invocation",
+                               "ansible.builtin.fail": {"msg": "UNREGISTER_ROLE_ENTERED"}}
+        with tempfile.TemporaryDirectory(prefix="vm-unreachable-") as temporary:
+            directory = Path(temporary)
+            inventory = directory / "inventory.yml"
+            inventory.write_text(yaml.safe_dump({"all": {"children": {
+                "usecase_vms_rhel": {"hosts": {"offline-guest": {
+                    "ansible_connection": "ssh", "ansible_host": "127.0.0.1",
+                    "ansible_port": 1,
+                    "ansible_ssh_common_args": "-o ConnectTimeout=1 -o BatchMode=yes",
+                }}},
+            }, "hosts": {"localhost": {"ansible_connection": "local",
+                "usecase_vms": [{"name": "offline-guest", "register": True}]}}}}))
+            playbook = directory / "retire.yml"
+            playbook.write_text(yaml.safe_dump([play, {
+                "name": "Continue the retirement cleanup after the unreachable guest",
+                "hosts": "localhost", "connection": "local", "gather_facts": False,
+                "tasks": [{"name": "Record continued cleanup",
+                           "ansible.builtin.debug": {"msg": "RETIREMENT_CLEANUP_CONTINUES"}}],
+            }]))
+            environment = dict(os.environ, ANSIBLE_NOCOLOR="1",
+                               ANSIBLE_LOCAL_TEMP=str(directory / "local"))
+            result = subprocess.run([runner, "-i", str(inventory), str(playbook)],
+                                    env=environment, capture_output=True,
+                                    text=True, timeout=30)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("RETIREMENT_CLEANUP_CONTINUES", output)
+            self.assertNotIn("UNREGISTER_ROLE_ENTERED", output)
 
     def test_documentation_is_ignored_and_yaml_values_are_loaded(self):
         code, output = self.load_infra()

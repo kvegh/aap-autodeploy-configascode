@@ -3535,3 +3535,47 @@ files, using the existing Python 3.12 tooling in offline mode. The default lint
 wrapper selected an interpreter without Ansible; its dependency-resolution attempt
 failed before installation. No tool or collection was installed. Native target
 fixtures and the subsequent normal AAP retirement provide the runtime evidence.
+
+
+## 0.28.2 — Preserve existing Windows lifecycle profiles — 2026-12-11
+
+After the documented-directory load was corrected, the authorized exact-guest
+retirement reached a separate compatibility error before guest mutation: the
+catalog-selected Windows lifecycle profile defines a flat `ip`/`mac` pair,
+while the shared connection loader required a deployment-style `nics` list.
+The existing retirement role already handles the flat NIC form. The connection
+loader now selects the first NIC address when `nics` is present and the existing
+flat address otherwise. This preserves current definitions instead of changing
+private VM configuration or adding another retirement mechanism. Protected output,
+VM selection, credentials and targets remain unchanged. Two target-core native
+expression regressions cover the flat form and first-NIC precedence.
+
+The preceding documented-directory correction was implemented at
+`b303f34cd151a912a8a190e165bbf9ede9ac9bac`; its actual AAP retry passed that load
+and exposed this independent profile-shape issue. Only the failed selected
+retirement is repeated; completed destructive cleanup is retained.
+
+The same authorized cleanup found that an already-off RHEL guest reached later
+role fact handling because play-wide unreachable suppression kept the role
+running. Hypervisor cleanup completed, but the job correctly retained a failure.
+The unregister play now probes that registered guest once and uses native
+`meta: end_host` when it is unreachable. The certified role is unchanged;
+reachable-guest failures are not suppressed, and later hypervisor cleanup runs.
+A native loopback-only unreachable fixture verifies the role is not entered and
+cleanup continues. No deleted guest is recreated merely to repeat this check.
+
+The combined correction passed thirteen target-core 2.20.10 regression checks
+in 3.565 seconds. Initial broader strict lint traversal exposed six existing
+findings in three unchanged files: shutdown ignore-errors conditions, and long
+lines in the Lightspeed/VM-parameter loaders. These remain outside this repair;
+no blanket ignore file or rule suppression is added. The focused changed loader
+passes strict lint. The final targeted retirement check explicitly excludes only
+those three unchanged files while retaining module/role resolution through the
+already installed certified collection directory. No dependency is installed.
+
+Final targeted production-profile strict lint passed with zero rule failures and
+zero rule warnings across thirteen traversed files with those explicit unchanged
+file exclusions. The local lint interpreter remains core 2.16 and emits an
+existing community-collection compatibility warning; the functional fixtures ran
+on the actual target-core 2.20.10 image. This is focused development validation,
+not a completed formal review or an unqualified repository-wide lint pass.

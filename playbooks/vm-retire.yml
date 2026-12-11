@@ -33,9 +33,18 @@
   hosts: usecase_vms_rhel
   gather_facts: false
   become: true
-  # A guest that is off or already gone has nothing to unregister.
-  ignore_unreachable: true
   tasks:
+    # Stop this guest's play before the role needs facts from an unreachable host.
+    - name: Check whether the registered guest is reachable
+      ansible.builtin.ping:
+      register: retire_guest_connection
+      ignore_unreachable: true
+      when: (hostvars['localhost'].usecase_vms | selectattr('name', 'equalto', inventory_hostname) | first).register | default(true)
+
+    - name: Skip unregistration for an unreachable guest
+      ansible.builtin.meta: end_host
+      when: retire_guest_connection is unreachable
+
     - name: Unregister
       ansible.builtin.include_role:
         name: redhat.rhel_system_roles.rhc

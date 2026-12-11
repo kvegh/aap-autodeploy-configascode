@@ -49,7 +49,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Published executable capability is **0.28.1**. Its ordinary AutoDeploy catalog
+Published executable capability is **0.28.2**. Its ordinary AutoDeploy catalog
 registration passed on one existing test AAP; see [catalog acceptance](#catalog-subtree-checks).
 New-AAP provisioning and self-CaC repeat acceptance are separate. Generic VM
 existing-guest repeats passed, while fresh/Windows/shutdown/retire acceptance
@@ -739,10 +739,14 @@ names the `aap-infra/*.yml` variables holding them (`vm_variables` with
 retire handle), loaded through `tasks/usecase-repository-download.yml` and
 `tasks/usecase-vms-load.yml`. The loader reads only `.yml` files and ignores
 other file types, so an infra directory may also contain its README. Invalid YAML
-still fails the load. Logins reuse existing secrets of the private
+still fails the load. Windows lifecycle entries support either the existing
+flat `ip`/`mac` profile or the deployment profile's `nics` list; the selected
+first-NIC address is used when that list is present. Logins reuse existing secrets of the private
 vault: the AutoDeploy automation key (hypervisor, RHEL guests), the Windows
 base image Administrator password (WinRM), the Red Hat activation key
-(registration) and this AAP's MCP token (inventory hosts). Retire never
+(registration) and this AAP's MCP token (inventory hosts). Retire probes a registered RHEL guest before invoking its unregistration role;
+an unreachable guest skips only that guest play, while hypervisor cleanup still
+runs. Reachable-guest role failures remain visible. Retire never
 changes a use case's Git configuration: the configuration still defines the
 VMs and the next deploy creates them again. These provide the shared capability
 for replacing project-owned shutdown and destroy jobs. Consumer workflow adoption

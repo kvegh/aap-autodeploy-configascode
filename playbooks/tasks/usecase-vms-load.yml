@@ -128,12 +128,13 @@
   loop_control:
     label: "{{ item.name }}"
 
-# The first NIC is the one AAP connects to (windows_vm convention).
+# Windows deployment profiles use nics; existing lifecycle-only profiles may
+# instead declare one flat ip/mac pair. Select that profile's connection address.
 - name: Add the Windows VMs
   ansible.builtin.add_host:
     name: "{{ item.name }}"
     groups: usecase_vms_windows
-    ansible_host: "{{ item.nics[0].ip }}"
+    ansible_host: "{{ item.nics[0].ip if item.nics is defined else item.ip }}"
     ansible_connection: winrm
     ansible_port: 5986
     ansible_winrm_transport: ntlm
