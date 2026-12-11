@@ -2,6 +2,8 @@
 
 ## Exclude current DHCP leases from new AAP address selection (0.28.3) — 2026-12-11 22:01 CET
 
+Implementation: `b5ae8e964a5e5908c6555032bb1f65f5f4f44fea`.
+
 A normal replacement deployment exposed a retained lease after its old static
 reservation was removed. Select a new address only when both reservation and
 current IPv4 lease views are free. Preserve reuse of the selected MAC's existing
