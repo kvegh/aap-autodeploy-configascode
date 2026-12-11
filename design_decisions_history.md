@@ -13,7 +13,8 @@ fixture-only failure case, current-target readiness or formal-review completion.
 The old test-target erase approval is historical and cannot be replayed.
 
 This is a documentation correction derived from published source and existing
-acceptance records, not a new design, live test or deployment. README and this
+acceptance records, not a new design, live test or deployment.
+Implementation commit: `f677c570d56bf427656f752f37efa91bed233b53`. README and this
 history are the only changed files; executable version remains 0.27.0. No new CA,
 consumer migration, runtime operation or protected configuration is selected.
 
