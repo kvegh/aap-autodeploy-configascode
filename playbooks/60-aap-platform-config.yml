@@ -49,7 +49,7 @@
   vars:
     aap_hostname: "https://{{ vm_fqdn }}"
     aap_username: "{{ aap_base_user }}"
-    aap_password: "{{ vaulted_aap_installer.gateway_admin_password }}"
+    aap_password: "{{ aap_base_password | default(vaulted_aap_installer.gateway_admin_password) }}"
     aap_validate_certs: true
     # The token module also sets the fact aap_token, which the CoP roles would
     # take as their login. This play variable outranks the fact and keeps the
@@ -62,19 +62,19 @@
     redhat_subscription_client_id: "{{ vaulted_redhat_subscription_client_id }}"
     redhat_subscription_client_secret: "{{ vaulted_redhat_subscription_client_secret }}"
     aap_platform_vault_path: "usecases/{{ cac_usecase }}/env_variables.yml"
+    aap_platform_vault_secret: "{{ aap_cac_vault_secret | default(vaulted_cac_vault_password) }}"
     aap_base_tokens: >-
       {{ {'hub': aap_platform_hub_token.token, 'mcp': aap_platform_mcp_token.token}
          if aap_platform_hub_token is changed
          else vaulted_aap_instance_tokens[vm_name] }}
   module_defaults:
-    group/ansible.controller.controller: &aap_login
+    # CoP controller roles pass their login explicitly. Limit defaults to
+    # this play's Gateway calls; the broad controller group loads old RBAC.
+    group/ansible.platform.gateway:
       aap_hostname: "{{ aap_hostname }}"
       aap_username: "{{ aap_username }}"
       aap_password: "{{ aap_password }}"
       aap_validate_certs: "{{ aap_validate_certs }}"
-    # Without it, ansible.platform's action plugins read the login from the
-    # raw, untemplated play variables.
-    group/ansible.platform.gateway: *aap_login
   tasks:
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
@@ -87,6 +87,34 @@
     - name: Create this AAP's tokens and store them in the vault
       when: vm_name not in vaulted_aap_instance_tokens | default({}, true)
       block:
+        - name: Read the vault file and its blob SHA
+          ansible.builtin.uri:
+            url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ aap_platform_vault_path }}?ref={{ cac_repository_ref }}"
+            url_username: "{{ counter_git_username }}"
+            url_password: "{{ counter_git_token }}"
+            force_basic_auth: true
+            headers:
+              Accept: application/vnd.github+json
+              X-GitHub-Api-Version: "2022-11-28"
+            timeout: 30
+          register: aap_platform_vault_file
+          no_log: true
+
+        - name: Read the selected local vault before any token is created
+          ansible.builtin.slurp:
+            src: "{{ cac_scratch.path }}/{{ aap_platform_vault_path }}"
+          register: aap_platform_local_vault
+          when: cac_repository_path is defined
+          no_log: true
+
+        - name: Preserve local vault changes and refuse stale token input
+          ansible.builtin.assert:
+            that: aap_platform_local_vault.content | b64decode == aap_platform_vault_file.json.content | b64decode
+            fail_msg: The local vault differs from its canonical Git version; update it without discarding local work before creating tokens.
+            quiet: true
+          when: cac_repository_path is defined
+          no_log: true
+
         - name: Create the Gateway token for this AAP's own hub
           ansible.platform.token:
             description: Galaxy and registry credentials for this AAP's own hub
@@ -99,19 +127,6 @@
             description: MCP clients
             scope: write
           register: aap_platform_mcp_token
-          no_log: true
-
-        - name: Read the vault file and its blob SHA
-          ansible.builtin.uri:
-            url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ aap_platform_vault_path }}?ref={{ cac_repository_ref }}"
-            url_username: "{{ counter_git_username }}"
-            url_password: "{{ counter_git_token }}"
-            force_basic_auth: true
-            headers:
-              Accept: application/vnd.github+json
-              X-GitHub-Api-Version: "2022-11-28"
-            timeout: 30
-          register: aap_platform_vault_file
           no_log: true
 
         # The vault file is plain YAML with inline vault values. It is edited
@@ -137,9 +152,9 @@
             aap_platform_token_lines: |
               {{ vm_name }}:
                 hub: !vault |
-                  {{ aap_platform_hub_token.token | ansible.builtin.vault(vaulted_cac_vault_password | string, vault_id='cac') | trim | indent(4) }}
+                  {{ aap_platform_hub_token.token | ansible.builtin.vault(aap_platform_vault_secret | string, vault_id='cac') | trim | indent(4) }}
                 mcp: !vault |
-                  {{ aap_platform_mcp_token.token | ansible.builtin.vault(vaulted_cac_vault_password | string, vault_id='cac') | trim | indent(4) }}
+                  {{ aap_platform_mcp_token.token | ansible.builtin.vault(aap_platform_vault_secret | string, vault_id='cac') | trim | indent(4) }}
           no_log: true
 
         # The tokens mapping is a bare key line followed by one marked block
@@ -186,6 +201,45 @@
             timeout: 30
           changed_when: true
           no_log: true
+
+        # Mirror only this successful canonical token commit. A repeat and the
+        # following local stage then use the same registry without a Git reset.
+        - name: Recheck the selected local vault before mirroring the token commit
+          ansible.builtin.slurp:
+            src: "{{ cac_scratch.path }}/{{ aap_platform_vault_path }}"
+          register: aap_platform_local_vault_now
+          when: cac_repository_path is defined
+          no_log: true
+
+        - name: Preserve concurrent local vault edits
+          ansible.builtin.assert:
+            that: aap_platform_local_vault_now.content == aap_platform_local_vault.content
+            fail_msg: Local vault work changed during the canonical token commit; it was not overwritten.
+            quiet: true
+          when: cac_repository_path is defined
+          no_log: true
+
+        - name: Update only the unchanged selected local vault after the token commit
+          ansible.builtin.copy:
+            content: "{{ aap_platform_vault_edited.content | b64decode }}"
+            dest: "{{ cac_scratch.path }}/{{ aap_platform_vault_path }}"
+            mode: '0600'
+          when: cac_repository_path is defined
+          no_log: true
+          diff: false
+
+      always:
+        - name: Remove only the owned temporary token edit file
+          ansible.builtin.file:
+            path: "{{ aap_platform_vault_copy.path }}"
+            state: absent
+          when: aap_platform_vault_copy.path is defined
+          no_log: true
+
+    - name: Retain this run's tokens for the following standalone base stage
+      ansible.builtin.set_fact:
+        aap_platform_current_tokens: "{{ aap_base_tokens }}"
+      no_log: true
 
     - name: Load the subscription settings of the platform tree
       ansible.builtin.include_vars:

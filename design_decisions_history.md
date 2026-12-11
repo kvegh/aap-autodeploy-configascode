@@ -1,5 +1,42 @@
 # Design decisions history
 
+## Native standalone entrypoint reuses the AAP base stages (0.28.0) — 2026-12-11 18:49:05 CET
+
+The user selected a plain `ansible-playbook` entrypoint after manual AAP
+installation: two repository checkouts, one explicit target inventory, existing
+Vault data/password source and locally installed collections. No runner EE,
+navigator or another AAP is selected. Import the existing platform/base stages
+60 then 70; do not mirror their deployment implementation.
+
+The shared source accepts a local private checkout and an explicit manual admin
+password while preserving normal remote-download/installer-password behavior.
+Keep the existing canonical encrypted-token Git API commit, verify the local
+base before new tokens and mirror only the unchanged selected Vault afterward.
+Retain current-run tokens for stage 70 so native extra-variable precedence cannot
+hide the just-created registry. A repeat reuses the committed encrypted tokens;
+local work is never reset. The same external native Vault password file supplies
+the transient token-encryption/target-credential secret, without a new Git secret.
+
+Existing CaC accepts an explicit independent target job-image origin/pin rather
+than inventing a registry service or pretending the runner needs a container.
+Collection packages belong in the user-selected private
+`deployment-from-scratch/collections/`; their original metadata/licenses and
+advertised signatures are preserved. The current custom EE's independently
+available artifact/build source remains unverified. First-version target
+identity follows the existing private catalog naming/zone convention.
+
+Native tests caught and corrected conditional tempfile registration replacing a
+selected local path. Independent development review also found whitespace
+normalization must match native Vault password-file reading; the native lookup
+now trims both ends. Narrow direct-module defaults avoid loading unused
+legacy controller RBAC code and its deprecation warning; CoP roles already pass
+their authentication explicitly. No warning suppression was added.
+
+No manually installed AAP or production target was changed. Actual cold-bootstrap
+and repeated target acceptance remain unverified; native fixture/syntax evidence
+and implementation references follow publication. This is development delivery,
+not completed formal review or a claim that the entire environment is recreatable.
+
 ## Reconcile historical README checkpoints with delivered behavior — 2026-12-11 18:27:04 CET
 
 The repository-only reader identified three misleading current-status claims.

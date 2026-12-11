@@ -70,4 +70,4 @@
           ansible.builtin.file:
             path: "{{ cac_scratch.path }}"
             state: absent
-          when: cac_scratch.path is defined
+          when: cac_scratch.path is defined and cac_repository_path is not defined

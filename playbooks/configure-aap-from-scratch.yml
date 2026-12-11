@@ -1,0 +1,80 @@
+---
+# Native ansible-playbook entry point after AAP software installation.
+# Only inputs differ: the normal platform/base plays remain the implementation.
+- name: Validate the standalone AAP base configuration inputs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  no_log: true
+  tasks:
+    - name: Require exactly one existing AAP target in the bootstrap inventory
+      ansible.builtin.assert:
+        that: groups.get('aap_bootstrap', []) | length == 1
+        fail_msg: The inventory must select exactly one existing AAP in aap_bootstrap; no SSH or installation is performed.
+        quiet: true
+
+    - name: Read the selected AAP API identity from inventory
+      ansible.builtin.set_fact:
+        aap_bootstrap_target: "{{ groups['aap_bootstrap'][0] }}"
+        aap_bootstrap_fqdn: "{{ hostvars[groups['aap_bootstrap'][0]].aap_api_fqdn }}"
+
+    - name: Require an explicit existing AAP and independent target job image
+      ansible.builtin.assert:
+        that:
+          - aap_bootstrap_target is match('^aap[0-9]+-v[0-9]+$')
+          - aap_bootstrap_fqdn is match('^[a-z0-9][a-z0-9.-]*[a-z0-9]$')
+          - aap_bootstrap_fqdn.startswith((aap_bootstrap_target | replace('-', '.', 1)) ~ '.')
+          - "'..' not in aap_bootstrap_fqdn"
+          - aap_base_user is string and aap_base_user | length > 0
+          - aap_base_ee is defined and aap_base_ee is mapping
+          - aap_base_ee.registry_url is match('^https://[^/@\\s]+$')
+          - (aap_base_ee.registry_url | urlsplit('hostname')) != aap_bootstrap_fqdn
+          - aap_base_ee.repository is match('^[a-z0-9][a-z0-9_./-]*$')
+          - "'..' not in aap_base_ee.repository.split('/')"
+          - aap_base_ee.tag is string and aap_base_ee.tag | length > 0
+          - aap_base_ee.digest is match('^sha256:[a-f0-9]{64}$')
+          - vm_name is not defined or vm_name == aap_bootstrap_target
+          - vm_fqdn is not defined or vm_fqdn == aap_bootstrap_fqdn
+        fail_msg: Supply explicit target/admin data and an independently available pinned EE in the Vault input; no API change was attempted.
+        quiet: true
+
+    - name: Require the existing external native Vault password source
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.config', 'DEFAULT_VAULT_PASSWORD_FILE') | default('', true) | length > 0
+          - cac_repository_path is defined and cac_repository_path | length > 0
+        fail_msg: Set the existing external ANSIBLE_VAULT_PASSWORD_FILE and local private checkout path; no password is stored in this repository.
+        quiet: true
+
+    - name: Inspect the existing external Vault password file without executing it
+      ansible.builtin.stat:
+        path: "{{ lookup('ansible.builtin.config', 'DEFAULT_VAULT_PASSWORD_FILE') }}"
+        follow: true
+        get_checksum: false
+      register: aap_bootstrap_vault_source
+
+    - name: Require a regular nonexecutable Vault password file outside both checkouts
+      ansible.builtin.assert:
+        that:
+          - aap_bootstrap_vault_source.stat.isreg | default(false)
+          - not (aap_bootstrap_vault_source.stat.executable | default(false))
+          - not (lookup('ansible.builtin.config', 'DEFAULT_VAULT_PASSWORD_FILE') | realpath).startswith((cac_repository_path | realpath) ~ '/')
+          - not (lookup('ansible.builtin.config', 'DEFAULT_VAULT_PASSWORD_FILE') | realpath).startswith((playbook_dir | dirname | realpath) ~ '/')
+        fail_msg: Use the existing external password file; executable password clients and secrets inside either checkout are not selected here.
+        quiet: true
+
+    - name: Supply the same external Vault secret to the existing token-encryption mechanism
+      ansible.builtin.set_fact:
+        aap_cac_vault_secret: "{{ lookup('ansible.builtin.file', lookup('ansible.builtin.config', 'DEFAULT_VAULT_PASSWORD_FILE'), lstrip=true) }}"
+
+    - name: Bind standalone target data to the existing shared stage inputs
+      ansible.builtin.set_fact:
+        vm_name: "{{ aap_bootstrap_target }}"
+        vm_fqdn: "{{ aap_bootstrap_fqdn }}"
+
+- name: Configure the platform through the existing deployment stage
+  ansible.builtin.import_playbook: 60-aap-platform-config.yml
+
+- name: Configure base content through the existing deployment stage
+  ansible.builtin.import_playbook: 70-aap-base-content-config.yml

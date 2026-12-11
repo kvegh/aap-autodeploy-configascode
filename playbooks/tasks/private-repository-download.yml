@@ -11,30 +11,39 @@
 #   counter_git_username   GitHub account and token that can read it, from
 #   counter_git_token      the credential "AutoDeploy - CaC repository"
 
-- name: Create a scratch directory for the private repository
-  ansible.builtin.tempfile:
-    state: directory
-    suffix: .cac
-  register: cac_scratch
+- name: Download the private checkout only when no local path was selected
+  when: cac_repository_path is not defined
+  block:
+    - name: Create a scratch directory for the private repository
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .cac
+      register: cac_downloaded_scratch
 
-- name: Download the private repository at the requested ref
-  ansible.builtin.get_url:
-    url: "https://api.github.com/repos/{{ cac_repository }}/tarball/{{ cac_repository_ref }}"
-    dest: "{{ cac_scratch.path }}/repository.tar.gz"
-    url_username: "{{ counter_git_username }}"
-    url_password: "{{ counter_git_token }}"
-    force_basic_auth: true
-    headers:
-      Accept: application/vnd.github+json
-      X-GitHub-Api-Version: "2022-11-28"
-    mode: "0600"
-    timeout: 60
-  no_log: true
+    - name: Download the private repository at the requested ref
+      ansible.builtin.get_url:
+        url: "https://api.github.com/repos/{{ cac_repository }}/tarball/{{ cac_repository_ref }}"
+        dest: "{{ cac_downloaded_scratch.path }}/repository.tar.gz"
+        url_username: "{{ counter_git_username }}"
+        url_password: "{{ counter_git_token }}"
+        force_basic_auth: true
+        headers:
+          Accept: application/vnd.github+json
+          X-GitHub-Api-Version: "2022-11-28"
+        mode: "0600"
+        timeout: 60
+      no_log: true
 
-- name: Unpack the private repository
-  ansible.builtin.unarchive:
-    src: "{{ cac_scratch.path }}/repository.tar.gz"
-    dest: "{{ cac_scratch.path }}"
-    remote_src: true
-    extra_opts:
-      - --strip-components=1
+    - name: Unpack the private repository
+      ansible.builtin.unarchive:
+        src: "{{ cac_downloaded_scratch.path }}/repository.tar.gz"
+        dest: "{{ cac_downloaded_scratch.path }}"
+        remote_src: true
+        extra_opts:
+          - --strip-components=1
+
+# Assign after the branch: a skipped tempfile still registers a dictionary and
+# must not replace the selected local path.
+- name: Expose the selected private configuration root to the shared stages
+  ansible.builtin.set_fact:
+    cac_scratch: "{{ {'path': cac_repository_path | ansible.builtin.realpath} if cac_repository_path is defined else cac_downloaded_scratch }}"
