@@ -49,10 +49,10 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Published executable capability is **0.28.2**. Working patch **0.28.3** excludes
-current DHCP leases when assigning a new AAP address and adds an explicit,
-identity-checked retry for interrupted initial VM setup. Publication and live
-acceptance are pending. The ordinary AutoDeploy catalog
+Published executable capability is **0.28.3**. It excludes current DHCP leases
+when assigning a new AAP address and adds an explicit, identity-checked retry
+for interrupted initial VM setup. Live acceptance of these two corrections
+remains pending. The ordinary AutoDeploy catalog
 registration passed on one existing test AAP; see [catalog acceptance](#catalog-subtree-checks).
 New-AAP provisioning and self-CaC repeat acceptance are separate. Generic VM
 existing-guest repeats passed, while fresh/Windows/shutdown/retire acceptance
@@ -345,7 +345,7 @@ checksums are required CaC in the private repository.
 
 ### AAP VM address checks
 
-Working 0.28.3 selects a new AAP address only when it is absent from both static
+Version 0.28.3 selects a new AAP address only when it is absent from both static
 DHCP reservations and libvirt's current IPv4 lease view. A retired guest can
 leave an unexpired lease after its reservation is removed; selecting that
 address would make dnsmasq give the replacement guest another address and leave
