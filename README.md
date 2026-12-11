@@ -50,7 +50,8 @@ Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
 Published executable capability is **0.28.2**. Working patch **0.28.3** excludes
-current DHCP leases when assigning a new AAP address; publication and live
+current DHCP leases when assigning a new AAP address and adds an explicit,
+identity-checked retry for interrupted initial VM setup. Publication and live
 acceptance are pending. The ordinary AutoDeploy catalog
 registration passed on one existing test AAP; see [catalog acceptance](#catalog-subtree-checks).
 New-AAP provisioning and self-CaC repeat acceptance are separate. Generic VM
@@ -349,8 +350,8 @@ DHCP reservations and libvirt's current IPv4 lease view. A retired guest can
 leave an unexpired lease after its reservation is removed; selecting that
 address would make dnsmasq give the replacement guest another address and leave
 the deployment waiting at the reservation. Existing same-MAC reservations keep
-their address and skip the additional read. Existing-guest creation/setup rules
-are unchanged; this does not relocate an existing guest, delete a lease or
+their address and skip the additional read. Default existing-guest creation and
+setup rules are unchanged; this does not relocate a guest, delete a lease or
 restart networking.
 
 The selected `community.libvirt.virt_net` module exposes network XML but no
@@ -363,20 +364,39 @@ parallel address registry is added. A failed native query stops allocation.
 This retains the existing selected libvirt content instead of creating a custom
 collection for one read operation.
 
+For a first run interrupted before guest setup completed, rerun only stage 31
+with the original deployment version, `aap_vm_resume_setup: true` and
+`aap_vm_resume_expected_uuid` set to the independently verified existing domain
+UUID. These are launch inputs; do not persist the retry flag in CaC. The default
+is `false`. The opt-in validates the exact existing domain name/UUID, single
+expected disk path, network MAC and named DHCP reservation before provisioning
+can run, then selects only that guest for the same shared registration, root
+filesystem growth, package update and conditional reboot tasks. The creation
+and resume paths use one shared guest profile. A missing domain or identity
+mismatch stops the retry. It does not create another guest or allocate another
+deployment version. An ordinary repeat still skips existing-guest setup.
+
 Run the focused fixtures in the existing target-core Ansible environment:
 
 ```sh
-python3 -m unittest discover -s tests -p test_aap_vm_addresses.py -v
+python3 -m unittest discover -s tests -p 'test_aap_vm_*.py' -v
 ```
 
 The native fixtures load the actual playbook variables and free-address guard,
 provide owned lease-query output, and cover no leases, an unexpired other-MAC
 lease, static reservations plus leases, same-MAC reuse, exhausted ranges,
-infinite leases and IPv6 rows. They contact no hypervisor or guest. The existing
+infinite leases and IPv6 rows. Resume fixtures run actual XML identity queries,
+guards and shared setup-group selection with owned domain XML, covering default
+skip, explicit selected retry, UUID/MAC/disk/reservation mismatch, missing UUID,
+invalid boolean input and one setup selection for a new guest. They contact no
+hypervisor or guest. They require the existing `community.general` collection
+and its XML requirements in addition to the target Ansible runtime. The existing
 `test_rhel_vm_parameters.py` checks retain coverage of no creation/first-boot
-setup for an existing guest. All seven address fixtures and six existing VM
-parameter fixtures passed on Ansible core 2.20.10. These fixtures do not establish
-live allocation acceptance; a full formal review is not claimed.
+setup for an existing guest. All 13 address/resume tests passed on Ansible core
+2.20.10, including four identity-mismatch subcases; the six existing VM-parameter
+fixtures also passed. Strict offline production lint passed all five encountered
+YAML files with zero findings. These local checks do not establish live retry or
+allocation acceptance; a full formal review is not claimed.
 
 The AAP VM stage (`31-aap-vm-create.yml`), the first step of the AAP
 deployment, builds the VM with the shared role `rhel_vm` (section "Shared VM
@@ -395,19 +415,23 @@ autostart and one NIC on `vm_network`. A VM created in this run is then set
 up once by the role's setup entry point: registered with `rhc` (the
 activation key of the conversion stage, credential "AutoDeploy - Red Hat
 Subscription"), root partition and filesystem grown, all packages updated,
-rebooted only if `dnf needs-restarting -r` asks for it. A rerun with the VM
-defined touches neither the VM nor its disk and neither updates nor reboots
-it (user decision 2026-12-08: setup only at creation). Every AAP VM gets a fixed address
+rebooted only if `dnf needs-restarting -r` asks for it. By default, a rerun with
+the VM defined touches neither the VM nor its disk and neither updates nor
+reboots it (user decision 2026-12-08: setup only at creation). The explicit,
+identity-checked interrupted-setup retry above is the narrow exception.
+Every AAP VM gets a fixed address
 (user decision 2026-12-04): the stage passes the role a MAC generated from
 `vm_name` and the hypervisor (`community.general.random_mac` with a seed, so a
 rerun gets the same) and the lowest address of the CaC range
-`net_internal.aap_address_range` that no reservation of the network holds
+`net_internal.aap_address_range` that no reservation or current IPv4 DHCP lease
+of the network holds
 (or the address its own MAC already holds, after a run that failed later);
 the role adds the reservation, named `vm_name`, to the running network with
 `community.libvirt.virt_net` (`command: modify`, live and persistent). The
 first AAP on a hypervisor gets the first address of the range. The range lies
-outside the DHCP pool, so no lease holds one of its addresses, and no AAP
-depends on a lease. The adoption of pre-0.15.0 reservations and the check
+outside the current dynamic DHCP pool. Old retained leases can still occupy
+an address after prior configuration changes, so allocation checks them too.
+AAP addressing uses its reservation. The adoption of pre-0.15.0 reservations and the check
 for DHCP-only AAP VMs are gone (no such VM is left; a defined VM without a
 reservation fails when the stage reads its address). The VM is not recorded in the AAP
 inventory: `tasks/aap-vm-host-add.yml` adds it to the run with `add_host` as

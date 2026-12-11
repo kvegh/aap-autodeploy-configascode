@@ -1,5 +1,34 @@
 # Design decisions history
 
+## Retry only explicitly selected interrupted AAP VM setup (0.28.3) — 2026-12-11 22:07 CET
+
+The authorized initial deployment reached domain creation but failed before
+registration, root growth or package setup. Preserve the domain and counter;
+add a false-by-default, launch-only `aap_vm_resume_setup` flag instead of
+recreating the guest or silently changing default existing-guest behavior.
+The caller must also supply the independently verified expected domain UUID.
+Before provisioning can run, selected existing libvirt/XML reads require that
+UUID, domain name, one expected disk, the expected network MAC and named
+reservation. Only that validated profile enters the normal shared setup group.
+Creation and resume reuse one profile; the generic VM roles stay unchanged.
+The retry can register, update and conditionally reboot the selected guest, so
+it remains an explicit failed-stage operation, not an ordinary repeat default.
+No marker store, helper, service, credential or provisioning path is added.
+
+All 13 final address/resume tests passed on native Ansible core 2.20.10 in
+26.896 seconds, including four actual XML identity-mismatch subcases and the
+default skip, explicit resume and one-selection new-guest paths. Existing six
+VM-parameter fixtures passed separately. Strict offline production lint passed
+five encountered YAML files with zero findings; the older local lint runtime's
+collection compatibility notice remains separate from target-core execution.
+Initial resume fixtures identified a missing collection search path in the
+network-disabled test container; streaming the already-installed public XML
+collection supplied it without installation. Negative fixtures require the
+intended identity guard to run, so a missing module cannot establish rejection.
+No live target, private configuration, counter or credentials were changed by
+these checks. Parent inspection and publication remain pending; live retry is
+separate and formal review acceptance is not claimed.
+
 ## Exclude current DHCP leases from new AAP address selection (0.28.3) — 2026-12-11 22:01 CET
 
 Implementation: `b5ae8e964a5e5908c6555032bb1f65f5f4f44fea`.
