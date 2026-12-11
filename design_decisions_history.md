@@ -2,6 +2,8 @@
 
 ## Record a separate licensed software-only target — 2026-12-12 00:14 CET evidence
 
+Documentation implementation: `dc131378216d9d45c148f9ba47090d61927f83e5`.
+
 A second selected AAP completed normal ordered stages30–52, including fresh
 lease-aware allocation/setup, software, DNS/certificate/nginx and actual public
 Gateway TLS checks. No explicit setup-resume, hypervisor reinstall or accepted
