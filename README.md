@@ -49,12 +49,13 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Published executable capability is **0.28.3**. Working **0.28.4** adds the
-read-only [deployed-base checker](#deployed-aap-base-checks); publication and live
-checker execution remain pending. It excludes current DHCP leases
+Published executable capability is **0.28.4**, including the
+read-only [deployed-base checker](#deployed-aap-base-checks); live
+checker execution remains pending. The deployment code excludes current DHCP leases
 when assigning a new AAP address and adds an explicit, identity-checked retry
-for interrupted initial VM setup. Live acceptance of these two corrections
-remains pending. The ordinary AutoDeploy catalog
+for interrupted initial VM setup. One selected existing-guest setup resume passed
+through registration, disk growth, package update, reboot and login/sudo checks;
+fresh address-allocation acceptance remains pending. The ordinary AutoDeploy catalog
 registration passed on one existing test AAP; see [catalog acceptance](#catalog-subtree-checks).
 New-AAP provisioning and self-CaC repeat acceptance are separate. Generic VM
 existing-guest repeats passed, while fresh/Windows/shutdown/retire acceptance

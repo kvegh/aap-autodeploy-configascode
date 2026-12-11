@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Record checker publication and selected setup recovery — 2026-12-11 22:31 CET
+
+Checker implementation `1fa40685b1bb0159f1bb5dd663c00047a49393c6` and tested
+checkpoint `c2c5ab754112972c689fdf829661fcfa0447a055` were published through the
+normal SSH remote; independent remote readback matched the complete checkpoint.
+Live checker execution remains pending after normal base deployment.
+
+The reviewed explicit existing-guest setup recovery from 0.28.3 completed its
+normal registration, root growth, package update, required reboot and login/sudo
+checks. Independent read-only checks preserved the original guest identity,
+persistent definition and disk inode. Its later normal OS-preparation, DNS and
+certificate stages passed; installation/base acceptance remains unfinished.
+This verifies the selected setup recovery, not a new address allocation or full
+rebuild. No executable behavior changes in this publication/outcome update.
+
 ## Maintain read-only deployed AAP base acceptance (0.28.4) — 2026-12-11 22:28 CET
 
 Implementation: `1fa40685b1bb0159f1bb5dd663c00047a49393c6`.
