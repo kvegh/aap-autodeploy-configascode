@@ -20,21 +20,73 @@ initial sizing baseline is 2 vCPUs, 8 GiB RAM and 20 GiB disk. Generic VM
 provisioning remains in AutoDeploy; the Setup repositories own development
 bootstrap and native CLI/Linux/Zabbix/AAP MCP configuration, and CCNG `main`
 installs onto the resulting existing guest. The guest-only Setup bootstrap
-source is implemented separately; the complete base launcher and protected
-bindings remain unfinished. The separately approved development HTTPS pattern
-is unchanged. This source delivery selects no actual target, credential or MCP
-profile and does not establish a deployed development environment.
+source and private launcher bindings are implemented in their owning repositories;
+base registration has passed. Full guest/provider/HTTPS/CCNG/recreation acceptance
+remains separately qualified in the private companion. The separately approved
+development HTTPS pattern is unchanged. This overview selects no new target,
+credential or MCP profile.
 
-## Shared Beads/Dolt service: approved deployment requirement
+## Repository continuity and current limits
 
-The central native Dolt server will run on the selected development VM after
-that VM's owning provisioning task is marked complete. At the first shared-server
-deployment, update the existing development AutoDeploy CaC as part of the same
-delivery, so rebuilding the guest recreates its declared server configuration.
-Use native Dolt/Beads only; no custom synchronization or distributed locking
-service is selected. Connection/authentication, migration, client cutover and
-concurrency/recreation checks remain implementation work. This requirement does
-not establish a deployed service or recovery of database contents.
+The recovery baseline is this repository, its private companion and established
+protected credential access. Read this README, [TLDR.md](TLDR.md) for the short
+workflow overview, [decision history](design_decisions_history.md) for rationale
+and qualifications, and the private README for owning configuration and protected
+prerequisites. The hyphenated repository pair is current; underscore predecessors
+are historical references. Neither old chats nor the previous Beads database is
+required as project documentation. Beads remains the live task tracker.
+The predecessor's [presentation explanation](https://github.com/kvegh/aap_autodeploy_configascode/blob/f95ff2168e1d0000b23687772393969c1d37047e/demo/README.md)
+and [development-speed research](https://github.com/kvegh/aap_autodeploy_configascode/blob/fed53fd5954c9975b4ca1bb5007c64815478805b/docs/development-speed-improvement-review.md)
+retain historical context; their diagrams and measurements do not establish
+current implementation or complete recovery coverage.
+
+On 2026-12-11 the user withdrew the central shared Dolt deployment and its
+first-deployment CaC requirement. This supersedes the 2026-12-10 placement
+selection. No shared-server installation, migration, client cutover, backup
+service or deletion of existing records is part of repository continuity.
+Repository-only continuation/recreation remains a goal until exercised; these
+documentation changes do not prove a fresh rebuild.
+
+Published executable capability is **0.27.0**. Its ordinary AutoDeploy catalog
+registration passed on one existing test AAP; see [catalog acceptance](#catalog-subtree-checks).
+New-AAP provisioning and self-CaC repeat acceptance are separate. Generic VM
+existing-guest repeats passed, while fresh/Windows/shutdown/retire acceptance
+remains qualified in [generic VM verification](#generic-vm-job-templates).
+Development launcher registration and guest deployment are separate outcomes;
+current protected continuation evidence is in the private companion README.
+Before resuming an operation, verify its actual target, current native request,
+job outcome and executed source revision. A cached project may run older source.
+Historical approvals and documentation never transfer live operational authority.
+A production controller can launch a test-target operation; the actual affected
+target and effects determine its scope. The production reference stays preserved.
+
+Selected future work and holds are retained in the existing [backlog](TODO.md):
+
+- Artifact/EE builds belong on a separate development VM, outside AAP deployment
+  (user decision 2026-11-20). This supersedes the earlier undecided build location;
+  the build-host delivery remains deferred, with no particular host selected here.
+- The broad repeat-run/idempotency campaign and formal after-rewrite review remain
+  deferred. Narrow successful repeats, fixtures, lint and APME are scoped evidence.
+- An exhaustive API-versus-CoP scan was stopped after a question was mistaken for
+  execution authority. Later bounded research did not resume or complete it.
+- The future removal procedure is mark absent, apply and verify real deletion,
+  then remove the Git entry. Omission alone is not verified deletion. This future
+  automation is distinct from VM retirement, which preserves recreation inputs.
+
+### Capture is not complete recovery evidence
+
+The current apply path pins `infra.aap_configuration` 4.11.1 and
+`infra.aap_configuration_extended` 4.13.1. Matching filetree layout does not prove
+that all live changes can be exported and recreated. Upstream's
+[capture guide](https://github.com/redhat-cop/aap_configuration_extended/blob/devel/docs/filetree_create_capture.md)
+covers supported objects; its moving `devel` documentation is not pinned-release
+coverage proof. Red Hat's [AAP 2.7 secret-handling documentation](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/secure-con_controller_secret_handling)
+states that controller REST responses do not expose secret field values.
+Existing protected inputs are therefore required. A snapshot also misses changes
+made and undone between captures, and deletions need explicit handling. Valid
+live edits must return to reviewed, re-applicable owning CaC; no universal
+exporter, watcher or automatic acceptance of every live edit is selected.
+Exact pinned-version exhaustive export/apply and full recreation remain unverified.
 
 ## This repository is a refactor
 
@@ -1008,6 +1060,9 @@ baked inventory (user decision 2026-12-03, design history); the original
 purpose is given where a source records it. Values are in the private CaC
 (`aap_installer_*` in AutoDeploy), secrets in the vault dict
 `vaulted_aap_installer` (one shared set, private design history 2026-11-20).
+This table describes shared-default provenance. The deployment-keyed selection
+above can use another already approved backend; the historical Gemini row alone
+does not identify the backend used by a particular accepted deployment.
 
 | Setting | Purpose | Why we set it | Source |
 |---|---|---|---|

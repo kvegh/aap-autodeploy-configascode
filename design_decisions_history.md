@@ -1,5 +1,84 @@
 # Design decisions history
 
+## Recover repository continuity and withdraw central Dolt — 2026-12-11
+
+Recorded 2026-12-11 18:15:12 CET; exact decision-message time is unavailable.
+The user explicitly selected owning Git repositories plus established protected
+inputs for fresh-agent continuation without restoring chats or the previous
+Beads database, and withdrew central shared Dolt. This supersedes **Central native
+Dolt placement and first-deployment CaC — 2026-12-10**, originally published in
+public `319c543411948c99b5424a5d950665770500d13f` and private
+`ef13d9bcec7d1581f6cbe73fab6cf8e7f1c9734a`. Both placement and its conditional
+CaC requirement are withdrawn. Local Beads remains live task tracking. No backup
+framework, shared service, migration, deletion of records, credential selection
+or new deployment follows from this documentation decision. The earlier entry
+is preserved as history, not current direction.
+
+Approved outcome and verified implementation are separate: repository sufficiency
+is the goal; no fresh-agent/recreation exercise was performed here. The reason is
+to preserve project knowledge in its owning versioned source instead of requiring
+chat/database restoration or another shared service. Earlier selected shared task
+state would have added a development-host dependency; that design is withdrawn.
+Current-task ownership, exact native requests and external job state must be
+checked through their existing supported controls. Historical approvals are not
+replayable permissions. Documentation-only work preserves version 0.27.0.
+
+## Restore missing continuation qualifications — 2026-12-11
+
+Recorded 2026-12-11 18:15:12 CET. These are reconstructed prior decisions and
+attributed results, not newly approved designs or a completed formal review.
+Dates below are original decision dates where known; exact times are unknown.
+
+- **Approved then deferred, 2026-11-20:** EE/artifact builds belong on a separate
+  development VM and publish before AAP deployment. This supersedes the old
+  statement that the build location is undecided; no specific host or delivered
+  build service is established. Source: recorded original user requirement.
+- **Approved future procedure, 2026-12-04:** mark a resource absent, apply and
+  verify actual deletion, then remove its entry from private Git and commit.
+  This is deferred automation, not the current effect of omission. Manual cleanup
+  and delete-by-omission were alternatives; omission risks unrelated manual
+  objects. An extra archive directory was undecided. VM-retire preservation of
+  recreation inputs is a separate, implemented contract.
+- **Deferred, reconfirmed 2026-12-10:** the broad rewritten-project repeat-run
+  campaign remains separate from narrow successful existing-guest repeats and
+  the standing idempotency rule. Formal after-rewrite reviews were separately
+  deferred on 2026-12-07; lint/APME/fixtures are not their completion.
+- **Stopped, 2026-11-18:** the exhaustive API/CoP coverage scan was not authorized
+  by the original question. Bounded read-only research on 2026-12-09 did not
+  complete or silently restart it. Newly authorized bounded research remains
+  possible within its own scope.
+- **Research qualification, 2026-12-09; online references rechecked 2026-12-11:**
+  filetree layout compatibility does not establish exhaustive export/apply or
+  recreation for the pinned CoP releases. Upstream moving-branch capture docs
+  describe supported objects and secret placeholders; Red Hat AAP 2.7 documents
+  that controller REST API secret fields are unreadable. Protected inputs remain
+  necessary, snapshots miss intervening changes, and deletion needs handling.
+  This is a coverage limitation, not a newly demonstrated product defect.
+- **Derived continuation procedure:** check actual effects/targets, terminal job
+  result and executed source revision before resuming; a production controller
+  can operate on a test target and project cache can run older source. Preserve
+  the production reference and every current native request. No old approval
+  is transferred by documentation.
+
+The current catalog-registration result supersedes the earlier just-received
+AutoDeploy-catalog requirement: source executable `4a8b8565e30c67acc15a5817c88a7b9587544fc5`
+(final `639524d226592e12cb47f5f30b5ae7e1a2653154`) and private configuration
+`bb60adda19967c47e964777623d72afe29437965` (final
+`03a02321a7ab1feafb7db0efc5075c36f917028c`) passed registration on an existing
+test AAP. Acceptance is already recorded above; it did not run provisioning or
+self-CaC repeats. No code change or version increment accompanies this review.
+
+Sources: current owning README, TODO, collection pins and earlier history;
+original dated requirements and bounded research reconciled from accessible
+Codex/Claude conversations and live Beads records. The review extends the earlier
+importance-above-5 audit to necessity 4–10: short workflow navigation, stage/name
+conventions and historical presentation pointers were checked alongside safety,
+architecture and verification evidence. Existing correct material was retained;
+obsolete visual styling choices were not made current requirements. No raw
+transcript, task database or protected value is copied into these documents.
+Read the README's capture qualification for the direct official/upstream links.
+
+
 ## Verify AutoDeploy registration through the ordinary catalog — 2026-12-11 01:18:56 CET
 
 The user-required catalog capability was tested once on the selected existing
@@ -3318,6 +3397,9 @@ bug and the limitation for later users remain as documented.
 
 
 ## Central native Dolt placement and first-deployment CaC — 2026-12-10
+
+**Superseded on 2026-12-11:** the user withdrew both placement and its
+conditional CaC requirement. See the repository-continuity entry at the top.
 
 Recorded 2026-12-10 14:39:35 CET; exact user-message timestamps are unavailable.
 

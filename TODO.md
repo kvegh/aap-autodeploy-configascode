@@ -9,3 +9,26 @@
 - Project auf absent
 - Git aufräumen
 - Use Cases - AAP deployment + own project too
+
+## Current qualifications (knowledge review, 2026-12-11 CET)
+
+These are existing selected/deferred work, not permission to start a campaign.
+Live ownership, blockers and exact native requests remain in Beads.
+
+- Deferred artifact-build host: a separate development VM for EE/artifact builds,
+  publishing ahead of deployment. No deployment-time build or new host is selected.
+- Deferred broad idempotency campaign across rewritten AutoDeploy and the owning
+  AIOps, CCNG deployment, Windows and AD projects; assess exact next authorized
+  targets/source before running. Existing narrow repeat results do not complete it.
+- Deferred formal after-rewrite reviews remain distinct from development checks.
+- The older exhaustive API/CoP coverage scan was stopped for lack of authorization.
+  Bounded 2026-12-09 research does not prove complete pinned-version capture/recovery.
+- Future removal procedure selected on 2026-12-04: mark the owning entry
+  `state: absent`, apply it and verify actual deletion, then remove that entry
+  from private Git and commit. Automated Git cleanup is not implemented by this
+  note. Delete-by-omission was not selected; a timestamped archive is undecided.
+  VM retirement retains its declarative recreation configuration.
+
+The original short deletion/Git-cleanup notes above are qualified by this sequence.
+AutoDeploy's ordinary use-case catalog registration is now implemented and passed
+on an existing test AAP (0.27.0); fresh provisioning/self-reapply remain separate.
