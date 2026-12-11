@@ -1,5 +1,26 @@
 # Design decisions history
 
+## Record native standalone implementation and verification — 2026-12-11 18:58:14 CET
+
+Public implementation: `3c8569408c3e647e11dd0f90a07f8b3176825916`;
+private CaC/package implementation: `ba40b02b01a0d266f44538ee5b8163ae726f0980`.
+Version 0.28.0 preserves the newer README clarification commits while adding
+one native entrypoint to the existing platform/base stages. Focused independent
+development review completed; this is not formal review acceptance.
+
+Eight final native fixtures passed in 17.494 seconds. Actual six-package syntax,
+strict production lint on five changed public YAML files (zero findings), ten
+private CaC default/override renders, archive checksums and native offline
+collection installation also passed. Fixture failures found and corrected a
+skipped-register local-root issue and password-file whitespace parity. The
+normal remote-source branch and installer-password fallback were exercised.
+Existing shared/TRA Vault files were unchanged. No tools, Python dependencies,
+AAP target, VM or use-case execution were installed or changed by these checks.
+
+Independent target EE artifact availability and fresh manually installed AAP
+first/repeat acceptance remain unverified. Publication/readback follows the
+actual SSH result; implementation alone does not establish deployment.
+
 ## Native standalone entrypoint reuses the AAP base stages (0.28.0) — 2026-12-11 18:49:05 CET
 
 The user selected a plain `ansible-playbook` entrypoint after manual AAP

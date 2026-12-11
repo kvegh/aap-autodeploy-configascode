@@ -1514,8 +1514,8 @@ python3.12 -m unittest discover -s tests -p test_aap_bootstrap.py -v
 These execute the actual wrapper preflight/imports, shared-stage variables and
 shared token encryption/edit/mirroring/cleanup. Only external API boundaries are
 replaced with owned local fixtures. Coverage includes selected versus normal
-passwords, zero/multiple/conflicting target selections, missing image inputs, the normal remote-source
-branch, first apply plus repeat token reuse, modified-local-Vault refusal and
+passwords, zero/multiple/conflicting target selections, missing image inputs,
+the normal remote-source branch, first apply plus repeat token reuse, modified-local-Vault refusal and
 secret-canary suppression. The final eight-test native run passed in 17.494 seconds.
 The actual bundled-collection syntax check, strict production lint on all five
 changed public YAML files (zero warnings/failures), ten private CaC default/override
