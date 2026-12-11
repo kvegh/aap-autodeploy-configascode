@@ -1271,3 +1271,55 @@ end to end through AAP.
 All configuration belongs in the private companion repository's CaC, never
 here. There only real secrets (passwords, private keys, tokens) are Ansible
 Vault encrypted; other values are plain text in that private repository.
+
+## Catalog subtree checks
+
+Version 0.27.0 lets the existing use-case content node read the catalog's
+`content_dir`, defaulting to `aap-content`. The configuration node similarly
+accepts `config_dir`, defaulting to `aap-config`. An explicit YAML
+`config_dir: null` declares that the selected use case has no AAP platform
+configuration: normal repository/input/target validation still runs, then the
+configuration read/apply is skipped. It does not read the repository's root
+configuration as a fallback. Content selection remains mandatory.
+
+This supports a use case whose existing protected inputs and content live in a
+subdirectory of its owning repository, without copying trees or introducing a
+second provisioner. For example, a catalog entry may select
+`secrets_file: usecases/example/env_variables.yml`,
+`content_dir: usecases/example/aap-content` and `config_dir: null`.
+Every selected non-null tree must be a nonempty relative path whose resolved
+location stays within the downloaded repository. Absolute paths, traversal and
+symlinks leading outside it fail before filetree read or dispatch. Existing
+consumers retain their ordinary root paths. The infra node's existing path and
+provisioning logic is unchanged.
+
+The existing native `ansible.builtin.assert`/`realpath` check and the project's
+existing filetree/dispatch roles perform the work. No custom runtime helper,
+module, plugin, dependency or direct AAP API is added. Catalog/survey/workflow
+registration and target-local credentials remain owning private CaC. Installing
+that content makes deployment templates available; it launches no AAP or VM
+provisioning workflow. See the official AAP 2.7
+[workflow documentation](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/develop-assembly_ug_controller_workflow_job_templates)
+and [extra-variable behavior](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/develop-ref_controller_job_template_variables).
+
+Run the focused checks in the existing Ansible 2.20 execution environment:
+
+```sh
+python3 -m unittest discover -s tests -p test_usecase_trees.py -v
+```
+
+The existing Python/unittest/PyYAML tooling prepares owned local repository and
+role fixtures, then native Ansible runs the actual content/configuration plays'
+selection, boundary assertion, conditional block and role calls. Fixture
+filetree/dispatch roles read and check one local value instead of contacting AAP;
+only repository retrieval is replaced at the network boundary. A subprocess
+driver is needed to verify exit status, selected-only reads and absence of
+later task markers on rejected paths. It adds no production code or dependency.
+
+Three tests covering thirteen native play runs passed in **14.269 seconds** on
+core 2.20.10 in the existing offline execution image: both default and selected
+content/configuration paths, explicit-null config skipping an existing root
+configuration, and refusal of empty, absolute, traversing and escaping-symlink
+paths before read/apply. These are source behavior checks. Actual selected-AAP
+content application and new-AAP provisioning are not verified by these fixtures;
+full formal review and end-to-end acceptance remain separate authorized work.

@@ -38,7 +38,8 @@
   become: false
   vars:
     usecase: "{{ usecase_catalog[usecase_name] }}"
-    usecase_tree: "{{ usecase_scratch.path }}/aap-content"
+    usecase_tree_path: "{{ usecase.content_dir | default('aap-content') }}"
+    usecase_tree: "{{ usecase_scratch.path }}/{{ usecase_tree_path }}"
     dir_orgs_vars: "{{ usecase_tree }}"
     controller_configuration_filetree_read_layout: create
     aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
@@ -52,6 +53,9 @@
   tasks:
     - name: Download the use case repository
       ansible.builtin.import_tasks: tasks/usecase-repository-download.yml
+
+    - name: Validate the selected content tree
+      ansible.builtin.import_tasks: tasks/usecase-tree-validate.yml
 
     - name: Read the use case's content tree
       ansible.builtin.include_role:

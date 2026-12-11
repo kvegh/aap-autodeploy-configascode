@@ -1,5 +1,34 @@
 # Design decisions history
 
+## Select existing use-case CaC subtrees (0.27.0) — 2026-12-11 01:09:00 CET
+
+The user requires AutoDeploy to be selectable through the ordinary use-case
+catalog so an existing AAP can receive its full deployment capability. Reuse the
+existing generic infra/config/content workflow and owning private AutoDeploy
+configuration rather than copying the content into another tree or provisioning
+an AAP while registering its jobs. Exact user-message time is unavailable; this
+is the implementation note time. Private catalog/survey/workflow and target-local
+credential bindings are implemented in their owning companion repository.
+
+The content node now honors the existing catalog `content_dir` convention. The
+configuration node accepts `config_dir`; omitted values preserve `aap-config`,
+while explicit null declares no platform-configuration stage. One small native
+YAML assertion shares the existing resolved-path boundary rule between these two
+nodes. All non-null paths remain relative and inside the downloaded repository.
+The existing infra path logic, source download, Vault loading, target validation,
+credential source, dispatch roles and guest provisioning are unchanged. This is
+routine integration of the user-selected catalog design, not another provisioner
+or a new installation target. No credential value is introduced into source.
+
+The three native fixture tests passed in 14.269 seconds (thirteen play runs,
+core 2.20.10, existing offline image). They verify ordinary defaults, selected
+subtree reads, explicit null-config preservation and rejection of empty,
+absolute, traversal and escaping-symlink paths before read/apply. Local fixture
+roles replace only external filetree/dispatch effects and network retrieval;
+no AAP, guest, external API or new dependency was used. Source behavior is
+verified; live catalog application, a new-AAP deployment and formal review are
+not claimed. Implementation reference follows after commit.
+
 ## Guard cleanup of a skipped legacy SSH-key task (0.26.1) — 2026-12-11 CET
 
 A protected diagnostic of the selected existing-guest continuation exposed the

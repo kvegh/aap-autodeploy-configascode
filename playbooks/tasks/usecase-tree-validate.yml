@@ -1,0 +1,14 @@
+---
+# The catalog selects an existing subtree; never read sibling project settings
+# or a directory outside the downloaded repository through a path or symlink.
+- name: Keep the selected CaC tree inside its downloaded repository
+  ansible.builtin.assert:
+    that:
+      - usecase_tree_path is string and usecase_tree_path | length > 0
+      - not usecase_tree_path.startswith('/')
+      - >-
+        usecase_tree | ansible.builtin.realpath
+        is match('^' ~ (usecase_scratch.path | ansible.builtin.realpath | regex_escape) ~ '/')
+    fail_msg: The selected CaC tree must be a relative directory inside its downloaded repository.
+    quiet: true
+  no_log: true

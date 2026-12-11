@@ -32,7 +32,8 @@
   become: false
   vars:
     usecase: "{{ usecase_catalog[usecase_name] }}"
-    usecase_tree: "{{ usecase_scratch.path }}/aap-config"
+    usecase_tree_path: "{{ usecase.config_dir | default('aap-config') }}"
+    usecase_tree: "{{ usecase_scratch.path }}/{{ usecase_tree_path }}"
     dir_orgs_vars: "{{ usecase_tree }}"
     controller_configuration_filetree_read_layout: create
     aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
@@ -45,10 +46,18 @@
     - name: Download the use case repository
       ansible.builtin.import_tasks: tasks/usecase-repository-download.yml
 
-    - name: Read the use case's config tree
-      ansible.builtin.include_role:
-        name: infra.aap_configuration_extended.filetree_read
+    # A null config_dir explicitly declares no AAP platform configuration.
+    # The repository and target are still validated by the normal loader.
+    - name: Apply the selected configuration tree when declared
+      when: usecase_tree_path is not none
+      block:
+        - name: Validate the selected configuration tree
+          ansible.builtin.import_tasks: tasks/usecase-tree-validate.yml
 
-    - name: Apply the use case's AAP configuration
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.dispatch
+        - name: Read the use case's config tree
+          ansible.builtin.include_role:
+            name: infra.aap_configuration_extended.filetree_read
+
+        - name: Apply the use case's AAP configuration
+          ansible.builtin.include_role:
+            name: infra.aap_configuration.dispatch
