@@ -60,9 +60,11 @@ the supported `settings/all` category. The deployment code excludes current DHCP
 when assigning a new AAP address and adds an explicit, identity-checked retry
 for interrupted initial VM setup. One selected existing-guest setup resume passed
 through registration, disk growth, package update, reboot and login/sudo checks;
-fresh address-allocation acceptance remains pending. The ordinary AutoDeploy catalog
+one additional AAP guest then passed normal fresh lease-aware allocation, setup,
+software installation and DNS/certificate/nginx publication. The ordinary AutoDeploy catalog
 registration passed on one existing test AAP; see [catalog acceptance](#catalog-subtree-checks).
-New-AAP provisioning and self-CaC repeat acceptance are separate. Generic VM
+That selected fresh AAP path does not establish native cold-bootstrap or self-CaC
+repeat acceptance. Generic VM
 existing-guest repeats passed, while fresh/Windows/shutdown/retire acceptance
 remains qualified in [generic VM verification](#generic-vm-job-templates).
 Development launcher registration and guest deployment are separate outcomes;

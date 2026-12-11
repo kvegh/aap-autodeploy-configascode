@@ -1,5 +1,36 @@
 # Design decisions history
 
+## Record a separate licensed software-only target — 2026-12-12 00:14 CET evidence
+
+A second selected AAP completed normal ordered stages30–52, including fresh
+lease-aware allocation/setup, software, DNS/certificate/nginx and actual public
+Gateway TLS checks. No explicit setup-resume, hypervisor reinstall or accepted
+first-guest recreation was needed. Original identities and disk objects of both
+selected guests were independently preserved; this is selected-path acceptance,
+not an unqualified generic lifecycle or conflicting-lease recreation test.
+
+After52, only the existing certified controller_license service-account lookup
+role ran natively. Safe pre/post snapshots matched object configuration
+fingerprints; only LICENSE and the two subscription client settings changed.
+The target stayed without managed base/deployer objects, a global custom EE or
+persistent Gateway tokens. Existing installer-admin authentication used a
+short-lived documented Basic-auth environment; no credential source was added.
+
+The initial local invocation omitted explicit local transport/interpreter and
+failed before licensing; the native CLI defaults and explicit inventory binding
+confirmed that omission. Correcting only those bindings made the same role pass;
+no server access control was bypassed. The verification launcher also needed to
+handle absent license counts. Actual subscription attachment was validated
+through the supported API, and both selected public Gateways/first-base
+references remained healthy. Protected entitlement details stay private.
+
+The native from-scratch entrypoint and repeat were deliberately not run. The
+software-only fixture now exists, while an independently obtainable target EE
+artifact/source remains a separate delivery gap. Native control runs without an
+EE; that does not supply the image the configured target's jobs will require.
+No registry/image choice, artifact publication or business workflow is implied.
+This checkpoint changes documentation only; executable version remains 0.28.6.
+
 ## Verify the deployed base and read the actual global EE category (0.28.6) — 2026-12-11 23:19 CET
 
 Implementation: `c540d23b80ef33bcae7d530c00e173febf7c2f73`.
