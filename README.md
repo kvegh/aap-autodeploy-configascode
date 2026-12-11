@@ -49,13 +49,14 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.28.5**, including safe HTTP-status reporting when
+Executable capability is **0.28.6**, including safe HTTP-status reporting when
 the protected canonical token save fails. Request/response bodies and token
 values stay hidden; the job still fails, and canonical/token state must be
 reconciled before retrying this non-idempotent step. This does not change the
 selected credential or bypass repository access controls. It also includes the
-read-only [deployed-base checker](#deployed-aap-base-checks); live
-checker execution remains pending. The deployment code excludes current DHCP leases
+read-only [deployed-base checker](#deployed-aap-base-checks), which passed on one
+newly provisioned AAP 2.7 with zero changes. It reads the global EE setting from
+the supported `settings/all` category. The deployment code excludes current DHCP leases
 when assigning a new AAP address and adds an explicit, identity-checked retry
 for interrupted initial VM setup. One selected existing-guest setup resume passed
 through registration, disk growth, package update, reboot and login/sudo checks;
@@ -1247,7 +1248,9 @@ HTTPS gateway), `aap_username`/`aap_password` or `aap_token`, and
 protected CaC inputs as stages 60/70, including `vm_fqdn`, the selected instance
 identity/tokens and any references in its definitions. Secrets remain Vault
 values; the command uses the existing selected external Vault password source.
-Do not put passwords/tokens on the command line. TLS validation defaults to
+Use a regular protected target file: native core 2.16 cannot read extra variables
+through a `/dev/stdin` pipe resolved by its data loader. Do not put passwords/tokens
+on the command line. TLS validation defaults to
 true. Optional `aap_content_cac_dir` and `aap_deployer_cac_dir` retain the normal
 `aap-content/base` and `aap-content/usecase-deployer` paths.
 
@@ -1305,9 +1308,12 @@ python3 -m unittest discover -s tests -p test_aap_base_check.py -v
 ```
 
 They require the existing `infra.aap_configuration_extended` and
-`ansible.platform` collections. API responses are owned local fixtures, so they
-do not establish deployed acceptance. Live execution remains pending at this
-checkpoint. The checker verifies actual content/dependency outcomes and
+`ansible.platform` collections. Fixture responses alone do not establish deployed
+acceptance. Actual execution then passed on one newly provisioned AAP 2.7:
+293 tasks OK, zero changed, zero failed, with normal stage-70 provenance selected.
+The live check exposed and corrected the earlier assumption that the jobs settings
+category contained the global EE field; `settings/all` is the category used by the
+certified settings module and contains that field. The checker verifies actual content/dependency outcomes and
 configuration relationships; EE job execution and business use-case execution
 are separate acceptance scopes. It does not claim a formal full-project review.
 See the official AAP 2.7 guidance on

@@ -82,7 +82,7 @@
               {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/execution_environments/',
                         query_params={'name': controller_execution_environments[0].name}, expect_one=true, **aap_base_check_auth) }}
             aap_check_settings: >-
-              {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/settings/jobs/', **aap_base_check_auth) }}
+              {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/settings/all/', **aap_base_check_auth) }}
             aap_check_project: >-
               {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/projects/',
                         query_params={'name': controller_projects[0].name}, expect_one=true, **aap_base_check_auth) }}

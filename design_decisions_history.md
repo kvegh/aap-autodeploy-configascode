@@ -1,5 +1,35 @@
 # Design decisions history
 
+## Verify the deployed base and read the actual global EE category (0.28.6) — 2026-12-11 23:19 CET
+
+The first protected live checker run failed its default-EE assertion because
+`settings/jobs` omits `DEFAULT_EXECUTION_ENVIRONMENT`; the deployed setting and
+project link were correct. Read it from supported `settings/all`, matching the
+existing certified settings module. No AAP configuration change or relaxed
+assertion is needed. This is the only executable correction in this checkpoint.
+
+The same maintained checker then passed against one newly provisioned AAP 2.7:
+293 tasks OK, zero changed, zero failed and twenty skipped. Its selected normal
+base-job evidence confirms completed EE and all three collection syncs; the new
+deployer project's actual update installed collections successfully with rc=0.
+Named objects, own-API host/TLS, global EE, surveys and workflow links passed.
+Focused strict offline production lint passed all seven traversed YAML files.
+No additional mocked fixtures are claimed to establish this live result.
+
+Use the documented regular protected target file for native core 2.16: an initial
+stdin-pipe invocation failed before tasks because the data loader resolved it to
+an unreadable pipe path. A placeholder-only syntax check confirmed the transport
+cause. Temporary runtime input used owner-private directory/file permissions and
+was removed on normal exit; no credential source was changed.
+
+A conditional native localhost ping was rejected before launch because a machine
+credential was required, despite optional metadata; no ad hoc object was created.
+No credential or inventory was added for testing. The successful project update
+used the control-plane EE, so default-EE job execution and business workflows
+remain separately unverified. These limits do not invalidate the actual
+content/dependency and configuration-relationship checks above. This is scoped
+functional acceptance, not formal full-project review or unqualified recreation.
+
 ## Diagnose protected canonical token-save failures safely (0.28.5) — 2026-12-11 23:00 CET
 
 Implementation: `41e1c77f0f16f27a9f9b2f698dc766277b54686b`.
