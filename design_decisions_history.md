@@ -2,6 +2,8 @@
 
 ## Maintain read-only deployed AAP base acceptance (0.28.4) — 2026-12-11 22:28 CET
 
+Implementation: `1fa40685b1bb0159f1bb5dd663c00047a49393c6`.
+
 Add a repeatable native Ansible checker for the actual deployed base. Process
 health and configuration registration do not establish content/dependency
 functionality. Reuse the canonical private base/deployer definitions through
@@ -25,9 +27,9 @@ shapes for Controller/Pulp/Galaxy and pagination forwarding, complete control
 flow, and rejection of missing dependency outcomes, started syncs, empty content,
 wrong edges and wrong API host/disabled TLS. Strict offline production lint
 passed seven YAML files with zero findings; all 19 API lookup expressions parsed.
-Three focused compatibility checks (positive flow, local reader and selected
-lookup shapes) also passed in the existing native core 2.16.19 environment in
-5.994 seconds. No dependencies were installed, credentials decrypted or deployed targets
+Three initial compatibility checks passed in the existing native core 2.16.19
+environment in 5.994 seconds; the full eight focused fixtures then passed there
+in 13.385 seconds, matching the runtime selected for live execution. No dependencies were installed, credentials decrypted or deployed targets
 contacted by these checks. Existing selected modules' source confirms waited
 sync results report `name`, `sync_status: Complete` and task reference; actual
 live event/API compatibility and deployed acceptance remain pending execution.

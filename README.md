@@ -1291,9 +1291,9 @@ objects, never global platform totals, and leave unrelated objects untouched.
 Local validation passed eight native fixtures on Ansible core 2.20.10, including
 actual local CaC reading, selected lookup response shaping and rejection of
 missing dependency-install evidence, a started sync, empty collection content,
-wrong graph edges and wrong own-API host/disabled TLS. The positive path, local
-reader and lookup-shape checks also passed in the existing native core 2.16.19
-runtime. Strict offline production lint passed seven YAML files with zero findings. Repeat the fixtures with:
+wrong graph edges and wrong own-API host/disabled TLS. All eight also passed
+in the existing native core 2.16.19 runtime. Strict offline production lint
+passed seven YAML files with zero findings. Repeat the fixtures with:
 
 ```sh
 python3 -m unittest discover -s tests -p test_aap_base_check.py -v
