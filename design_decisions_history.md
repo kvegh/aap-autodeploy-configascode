@@ -1,5 +1,38 @@
 # Design decisions history
 
+## Verify AutoDeploy registration through the ordinary catalog — 2026-12-11 01:18:56 CET
+
+The user-required catalog capability was tested once on the selected existing
+test AAP through the ordinary top-level use-case deployer, with only AutoDeploy
+selected. Public source implementation `4a8b8565e30c67acc15a5817c88a7b9587544fc5`,
+final `639524d226592e12cb47f5f30b5ae7e1a2653154`, and private CaC final
+`03a02321a7ab1feafb7db0efc5075c36f917028c` were the tested baseline. Exact target
+identity, job IDs and protected evidence remain in the private owning records.
+
+The top-level registration job succeeded on 2026-12-11, 01:11:45.996 through
+01:17:10.414 CET (324.419 seconds). The ordered workflow completed in 275.748
+seconds; infra/config/content nodes all passed. Explicit no-config behavior skipped the platform-configuration tree, and
+absence of an infra playbook skipped guest infrastructure while registering
+full content. The content result was 405 OK, 74 changed, zero failed, zero
+unreachable and 243 skipped. The required normal project sync completed first;
+all eighteen new job-template creation times were later than that completion.
+
+Independent API reads verified exactly one matching project/inventory, eighteen
+full AutoDeploy job templates, two provisioning workflow templates and seven
+declared credentials. The ordinary menu/workflow remained present once. The
+existing API credential retained the selected AAP's own origin, and registered
+CaC-apply metadata retained the selected target name/FQDN without secret-valued
+fields. This verifies the private companion's context-binding integration too.
+
+Execution counts of every newly registered job/workflow were zero. No new AAP,
+VM, hypervisor deployment, erase, retirement or self-CaC repeat was run. No
+credential source, token rotation, production modification, dependency install
+or additional framework was introduced. Registration acceptance passes within
+this selected existing-test-AAP scope; new-AAP provisioning and full formal
+review remain unperformed. This documentation-only update preserves version
+0.27.0 and every tested executable byte; it supersedes the earlier missing-live-
+registration evidence without extending its acceptance scope.
+
 ## Select existing use-case CaC subtrees (0.27.0) — 2026-12-11 01:09:00 CET
 
 The user requires AutoDeploy to be selectable through the ordinary use-case

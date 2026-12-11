@@ -1320,6 +1320,23 @@ Three tests covering thirteen native play runs passed in **14.269 seconds** on
 core 2.20.10 in the existing offline execution image: both default and selected
 content/configuration paths, explicit-null config skipping an existing root
 configuration, and refusal of empty, absolute, traversing and escaping-symlink
-paths before read/apply. These are source behavior checks. Actual selected-AAP
-content application and new-AAP provisioning are not verified by these fixtures;
-full formal review and end-to-end acceptance remain separate authorized work.
+paths before read/apply. These are source behavior checks; the selected-AAP registration result is
+recorded below. New-AAP provisioning and formal review remain separate work.
+
+The ordinary selected-use-case flow subsequently passed on an existing test
+AAP with implementation `4a8b8565e30c67acc15a5817c88a7b9587544fc5` (source final
+`639524d226592e12cb47f5f30b5ae7e1a2653154`) and private CaC final
+`03a02321a7ab1feafb7db0efc5075c36f917028c`. The top-level job completed in
+324.419 seconds; all three ordered nodes succeeded. The content node reported
+405 OK, 74 changed, zero failures and zero unreachable hosts. Independent reads
+verified exactly one matching project/inventory, all eighteen AutoDeploy job
+templates, two provisioning workflows and seven declared credentials without
+duplicates. The use-case selection/workflow remained available, the API
+credential retained the selected AAP's own origin, and the registered CaC-apply
+job retained its target-name/FQDN metadata without secret-valued fields.
+The required source sync completed before all eighteen template creations.
+
+Independent execution counts for the newly registered jobs/workflows were zero.
+No AAP/VM provisioning, hypervisor action, retirement or self-CaC repeat ran.
+This verifies capability registration on that selected existing AAP; it does not
+establish a fresh AAP deployment or formal review acceptance.
