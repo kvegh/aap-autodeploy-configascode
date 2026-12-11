@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Reconcile historical README checkpoints with delivered behavior — 2026-12-11 18:27:04 CET
+
+The repository-only reader identified three misleading current-status claims.
+Correct the README using existing source/history: shared CA delivery already
+exists in stages 40/52 and the installer template; November offline/APME stage
+notes predate later full-workflow acceptance; generic lifecycle availability does
+not establish adoption by every consumer. Sniper and Windows lifecycle integration
+remain owning-project work. The original implementation checkpoints are dated and
+linked to their revisions; later normal-path evidence does not establish every
+fixture-only failure case, current-target readiness or formal-review completion.
+The old test-target erase approval is historical and cannot be replayed.
+
+This is a documentation correction derived from published source and existing
+acceptance records, not a new design, live test or deployment. README and this
+history are the only changed files; executable version remains 0.27.0. No new CA,
+consumer migration, runtime operation or protected configuration is selected.
+
+
 ## Record the documentation recovery implementation — 2026-12-11 18:17:23 CET
 
 Documentation implementation commit: `5c86c196125d07504c10e757c0cbb0e805feedf3`. It records the

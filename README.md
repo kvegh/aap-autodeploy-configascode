@@ -740,9 +740,12 @@ vault: the AutoDeploy automation key (hypervisor, RHEL guests), the Windows
 base image Administrator password (WinRM), the Red Hat activation key
 (registration) and this AAP's MCP token (inventory hosts). Retire never
 changes a use case's Git configuration: the configuration still defines the
-VMs and the next deploy creates them again. These replace the projects' own
-shutdown and destroy jobs (AIOps, sniper, Windows patching, assistant team).
-Deploy creates bare VMs only; use case guest setup (evaluation rearm, domain,
+VMs and the next deploy creates them again. These provide the shared capability
+for replacing project-owned shutdown and destroy jobs. Consumer workflow adoption
+is separate from registering the generic jobs: sniper patching and Windows
+patching integration remains pending in their owning projects. Do not assume all
+existing consumer jobs have been replaced. Deploy creates bare VMs only;
+use case guest setup (evaluation rearm, domain,
 applications) stays in each use case's deployer infra node.
 
 Deployed existing-guest verification passed on 2026-12-09 CET: two consecutive
@@ -1174,12 +1177,17 @@ What the job template needs (in AAP: "AutoDeploy - CaC apply"):
   `ansible.platform`; it and `ansible.hub` are dependencies of the CoP
   collections and come from private automation hub with them.
 
-- **Trust in AAP's certificate.** The job calls AAP by its name, whose
-  certificate the AAP installer's own CA signed. The AAP host's RHEL trusts
-  that CA (added once by hand on 2026-11-19), and AAP's job setting "Paths to
-  expose to isolated jobs" mounts the host's `/etc/pki/ca-trust` into every
-  job container, so the EE trusts it too. Future AAPs (AAP deploy workflow) get one shared
-  AutoDeploy CA through the installer (decided, not built).
+- **Trust in AAP's certificate.** The shared AutoDeploy CA path is delivered:
+  `40-aap-vm-os-config.yml` installs its trust anchor and updates host trust;
+  `52-aap-install.yml` supplies the protected CA to the installer through native
+  `ca_tls_cert`/`ca_tls_key` inputs and verifies the Gateway using that CA.
+  AAP's existing "Paths to expose to isolated jobs" setting mounts the host's
+  `/etc/pki/ca-trust` into the EE. The 2026-11-19 manual trust addition and
+  "decided, not built" wording described an early checkpoint; they are not
+  instructions to create another CA or rebuild the EE. Later end-to-end
+  deployment evidence below covers the delivered normal path. An existing or
+  newly selected target still needs its actual certificate identity/trust and
+  owning CaC checked; this documentation does not migrate or verify every AAP.
 
 Command line example:
 
@@ -1218,7 +1226,19 @@ Accepted APME deviations:
 - `R105` outbound transfer with parameterized destination (deployment
   version): the destination is the configured private repository on GitHub.
 
-Deployment version, tested offline only: inside the EE, a simulated contents
+### Historical stage checks and later acceptance
+
+The following stage notes preserve the original implementation/APME checkpoints
+from November 2026, with later additions identified in the text. Their original
+"not executed" statements are historical, not the current overall deployment
+status. The end-to-end workflow evidence above and the dated decision-history
+entries for [0.15.0](design_decisions_history.md#0150-verified-live-from-bare-metal-v35-v36--2026-12-05-1940-cet)
+and [0.19.x](design_decisions_history.md#019x-verified-live-from-bare-metal-v37-v38-all-rewritten-use-cases--2026-12-09-0400-cet)
+supersede those statements for the normal paths actually exercised. Fixture-only
+failure branches, unexecuted lifecycle paths and deferred formal reviews retain
+their limits; a successful full workflow does not test every individual case.
+
+Deployment version, at its initial offline checkpoint: inside the EE, a simulated contents
 API response built from the real counter file rendered the expected write
 (assigns v26, writes 27, keeps the file comments). Then run for real on
 17 November 2026 through the AAP job template of the deployment version
@@ -1227,8 +1247,10 @@ no token in the job output.
 
 Host DNS, tested with GoDaddy replaced by a local stand-in inside the EE and
 the public lookup run for real against an existing name: creates a missing
-record, leaves a correct one alone, corrects a wrong one. The real GoDaddy
-read and write have not run. The GoDaddy v3 API takes the token only as a
+record, leaves a correct one alone, corrects a wrong one. At the 2026-11-17
+implementation checkpoint (`ce7989dd39a9d3c3f6e4f5cfc788df5f7aa533e6`),
+real GoDaddy reads/writes had not run; later workflow acceptance supersedes that
+normal-path limitation. It does not establish every error branch. The GoDaddy v3 API takes the token only as a
 bearer header, which Ansible does not hide; run the job template at normal
 verbosity, where module arguments are not printed.
 
@@ -1239,7 +1261,9 @@ signing key from a variable (the official Red Hat key URL); `R101` command with
 a parameter (the kernel version from facts, read only); `L071`/`L072` inline
 content without backup (a three-line credentials file that is removed again);
 `L004` deprecated `rpm_key`: a false positive, ansible-core 2.20.10 shows no
-deprecation for it. Not executed yet.
+deprecation for it. Live conversion had not run at the 2026-11-17 checkpoint
+(`9f638e5e852024acdf09ad765e08a11476748dff`); later workflow acceptance
+supersedes that normal-path limitation.
 
 Host setup, accepted APME findings: `R108` privilege escalation, `R113`/`R114`/
 `R109` package names, paths and keys from variables (inherent to host setup);
@@ -1247,9 +1271,12 @@ Host setup, accepted APME findings: `R108` privilege escalation, `R113`/`R114`/
 ansible-lint and the EE resolve them); `L068` `lineinfile` on `/etc/hosts` (keeps
 the installer's other lines); `L071` inline content for the password file;
 `L004` `rpm_key` false positive. Tested by lint, EE syntax check and a render
-test of the firewall rules, sshd settings, jail file and network XML. Not
-executed yet. The end-to-end test host is the test hypervisor (decided 18 November
-2026); its current AAP instance may be erased for it.
+test of the firewall rules, sshd settings, jail file and network XML. Live setup
+had not run at the 2026-11-17 checkpoint
+(`42f09089c9447201d7dde7468f63b1905a78849f`); later workflow acceptance
+supersedes that normal-path limitation. The test-hypervisor selection and erase
+approval recorded on 18 November 2026 were scoped to that historical test;
+they are not reusable permission for another erase.
 
 Host access bootstrap with the move to the managed port, and the SSH listen
 addresses, accepted APME findings: `L032`/`L033`/`L101` re-defining
@@ -1262,7 +1289,8 @@ scanned copy used its upstream `awx.awx`, which has the same `host` module and
 4.8.11 itself. Tested by a render test inside the EE of the bootstrap's
 transitional and final sshd settings, the SSH stage's settings, the firewall
 port item, the fail2ban `ignoreip` line and the inventory variable merge
-and removal (full, port-less and empty host variables). Not executed yet.
+and removal (full, port-less and empty host variables). Live execution was not
+established at this original checkpoint; see the later workflow acceptance above.
 
 Reboot and verify, accepted APME findings: `R101` parameterized command on the
 root login attempt (the only values are the host address and managed port from
@@ -1275,8 +1303,8 @@ file removal (meaningless for `state: absent`), `R401` an informational list of
 download sources. Tested by lint, EE syntax check and a render test inside the
 EE of every assertion with simulated results, including the root login
 outcome (refused passes; connection refused, timeout and a successful login
-fail), and of the tuning stage's KSM file (byte-identical to before). Not
-executed yet.
+fail), and of the tuning stage's KSM file (byte-identical to before). Live
+execution was not established at this original checkpoint; see later acceptance.
 
 Image download, accepted APME findings: `R101` parameterized command (rclone
 with the remote and destination from the CaC list, passed as separate
@@ -1291,7 +1319,9 @@ downloads nothing and passes; a corrupted file fails the checksum check with
 its name in the message; a free-space requirement larger than the disk fails
 at the free-space check before any download when one image is missing, and is
 skipped, with the run passing and downloading nothing, when all images are
-present. Not executed on a host yet.
+present. Host execution was not established at this original checkpoint;
+see the later normal-workflow acceptance above. Fixture-only failure cases do
+not become live-tested cases through that acceptance.
 
 Instance retire, accepted APME findings: `R105` outbound transfer (the
 configured private repository on GitHub, as for the deployment version);
@@ -1307,8 +1337,9 @@ and the counter line unchanged, against the read SHA; `24 ,V25` is normalised
 to `v24, v25`; a live version without a record deletes nothing and still
 updates the list; a version not live, the next number, a malformed or an empty
 input, and a rerun after a successful retire fail at the assertion before any
-write; a multi-page record list fails before any delete. The real GoDaddy and
-GitHub calls have not run. `all` (0.20.0), tested inside the EE with sample
+write; a multi-page record list fails before any delete. Real GoDaddy/GitHub
+calls had not run at the original fixture checkpoint; later normal retirement
+acceptance is distinct from these error-case fixtures. `all` (0.20.0), tested inside the EE with sample
 counter data: live `[37, 38]` gives `v37, v38` and an empty list; an empty
 live list ends before DNS; `allx` fails at the assertion; the hypervisor play
 skips without connecting to an unreachable host.
