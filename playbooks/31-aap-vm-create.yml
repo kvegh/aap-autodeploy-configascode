@@ -16,8 +16,8 @@
 #
 # Every AAP VM gets a fixed address (user decision 2026-12-04): the lowest
 # address of the CaC range net_internal.aap_address_range that no DHCP
-# reservation of the network holds, with a MAC generated from vm_name and the
-# hypervisor (the same on a rerun, so a run that failed after writing the
+# reservation or current IPv4 DHCP lease of the network holds, with a MAC
+# generated from vm_name and the hypervisor (the same on a rerun, so a run that failed after writing the
 # reservation finds its own address again). The range lies outside the DHCP
 # pool. The role writes the reservation, named vm_name; the instance retire
 # job removes it.
@@ -68,9 +68,13 @@
       {{ range(net_internal.aap_address_range.start.split('.')[-1] | int,
                net_internal.aap_address_range.end.split('.')[-1] | int + 1)
          | map('string') | map('regex_replace', '^', vm_address_prefix ~ '.') | list }}
+    vm_leased_addresses: >-
+      {{ vm_network_leases.stdout | default('') | regex_findall('ipv4 +([0-9.]+)/') }}
     vm_address: >-
       {{ vm_reservation_own.ip if vm_reservation_own
-         else vm_address_range | reject('in', vm_reservations | map(attribute='ip')) | first | default('') }}
+         else vm_address_range
+         | reject('in', vm_reservations | map(attribute='ip'))
+         | reject('in', vm_leased_addresses) | first | default('') }}
   tasks:
     - name: Read the AAP VMs' network
       community.libvirt.virt_net:
@@ -90,14 +94,29 @@
         vm_network_hosts.failed | default(false)
         and 'does not reference a node' not in vm_network_hosts.msg | default('')
 
+    # virt_net has no lease query. Libvirt filters expired leases from this
+    # read-only view; existing reservations keep their address without this read.
+    # Rationale: ../README.md#aap-vm-address-checks.
+    - name: Read current DHCP leases before allocating a new AAP address
+      ansible.builtin.command:
+        argv: [virsh, --connect, 'qemu:///system', net-dhcp-leases, '{{ vm_network }}']
+      environment:
+        LC_ALL: C
+      register: vm_network_leases
+      changed_when: false
+      check_mode: false
+      timeout: 30
+      no_log: true
+      when: vm_reservation_own | length == 0
+
     # A defined VM holds its own reservation (same generated MAC), so this
-    # fails only for a new VM when the range is full.
+    # fails only for a new VM when the range is reserved or still leased.
     - name: Require a free address for the AAP VM
       ansible.builtin.assert:
         that: vm_address | length > 0
         fail_msg: >-
           No free address left in {{ net_internal.aap_address_range.start }} -
-          {{ net_internal.aap_address_range.end }}: retire an AAP or widen the range.
+          {{ net_internal.aap_address_range.end }}: all addresses are reserved or still leased.
 
     - name: Create the AAP VM if it is not defined
       ansible.builtin.include_role:

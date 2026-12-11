@@ -1,5 +1,31 @@
 # Design decisions history
 
+## Exclude current DHCP leases from new AAP address selection (0.28.3) — 2026-12-11 22:01 CET
+
+A normal replacement deployment exposed a retained lease after its old static
+reservation was removed. Select a new address only when both reservation and
+current IPv4 lease views are free. Preserve reuse of the selected MAC's existing
+reservation, default existing-guest behavior and the configured address range.
+Do not delete leases, relocate guests or restart networking. This is a focused
+repair within the authorized deployment; live repair and live acceptance are
+separate operations.
+
+The selected libvirt collection module has no lease query. Use one bounded,
+read-only native `virsh net-dhcp-leases` command with stable locale and native
+Ansible filters; libvirt excludes expired leases, while infinite leases remain
+occupied. An added helper, address registry or collection would add maintenance
+without filling another gap. The query fails closed and is skipped for an
+existing same-MAC reservation.
+
+Seven native address-expression fixtures and six existing VM-parameter fixtures
+passed on Ansible core 2.20.10. The first fixture run caught and corrected a
+regex escaping error. Strict offline production lint passed five encountered
+YAML files with zero findings, using a temporary synthetic required-version
+input; its existing local core 2.16.19 emitted a collection compatibility notice.
+No dependencies were installed and no target was changed by these checks.
+Live allocation, full deployment and formal review acceptance remain unverified
+by this source-only correction. Publication is pending parent inspection.
+
 ## Record native standalone implementation and verification — 2026-12-11 18:58:14 CET
 
 Public implementation: `3c8569408c3e647e11dd0f90a07f8b3176825916`;

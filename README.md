@@ -49,7 +49,9 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Published executable capability is **0.28.2**. Its ordinary AutoDeploy catalog
+Published executable capability is **0.28.2**. Working patch **0.28.3** excludes
+current DHCP leases when assigning a new AAP address; publication and live
+acceptance are pending. The ordinary AutoDeploy catalog
 registration passed on one existing test AAP; see [catalog acceptance](#catalog-subtree-checks).
 New-AAP provisioning and self-CaC repeat acceptance are separate. Generic VM
 existing-guest repeats passed, while fresh/Windows/shutdown/retire acceptance
@@ -339,6 +341,42 @@ files that exist. Files keep root ownership and mode 0644; the image
 directories, their SELinux label and owner come from the storage stage, and
 libvirt takes over a VM's disks when it starts. The image list and its
 checksums are required CaC in the private repository.
+
+### AAP VM address checks
+
+Working 0.28.3 selects a new AAP address only when it is absent from both static
+DHCP reservations and libvirt's current IPv4 lease view. A retired guest can
+leave an unexpired lease after its reservation is removed; selecting that
+address would make dnsmasq give the replacement guest another address and leave
+the deployment waiting at the reservation. Existing same-MAC reservations keep
+their address and skip the additional read. Existing-guest creation/setup rules
+are unchanged; this does not relocate an existing guest, delete a lease or
+restart networking.
+
+The selected `community.libvirt.virt_net` module exposes network XML but no
+DHCP lease query. A bounded, read-only native
+[`virsh net-dhcp-leases`](https://libvirt.org/manpages/virsh.html#net-dhcp-leases)
+call fills that gap; libvirt excludes expired leases, while infinite leases
+remain occupied. `LC_ALL=C` stabilizes the protocol column and native Ansible
+filters extract only IPv4 addresses. No helper, parser plugin, dependency or
+parallel address registry is added. A failed native query stops allocation.
+This retains the existing selected libvirt content instead of creating a custom
+collection for one read operation.
+
+Run the focused fixtures in the existing target-core Ansible environment:
+
+```sh
+python3 -m unittest discover -s tests -p test_aap_vm_addresses.py -v
+```
+
+The native fixtures load the actual playbook variables and free-address guard,
+provide owned lease-query output, and cover no leases, an unexpired other-MAC
+lease, static reservations plus leases, same-MAC reuse, exhausted ranges,
+infinite leases and IPv6 rows. They contact no hypervisor or guest. The existing
+`test_rhel_vm_parameters.py` checks retain coverage of no creation/first-boot
+setup for an existing guest. All seven address fixtures and six existing VM
+parameter fixtures passed on Ansible core 2.20.10. These fixtures do not establish
+live allocation acceptance; a full formal review is not claimed.
 
 The AAP VM stage (`31-aap-vm-create.yml`), the first step of the AAP
 deployment, builds the VM with the shared role `rhel_vm` (section "Shared VM
