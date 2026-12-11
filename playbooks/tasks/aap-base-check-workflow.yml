@@ -1,0 +1,36 @@
+---
+# Check the selected graph without executing a business workflow.
+# Rationale: ../../README.md#deployed-aap-base-checks.
+- name: Require one named deployed workflow
+  ansible.builtin.assert:
+    that: aap_check_matches | length == 1
+  vars:
+    aap_check_matches: "{{ aap_check_workflows | selectattr('name', 'equalto', aap_check_workflow_expected.name) | list }}"
+  no_log: true
+
+- name: Keep the selected deployed workflow
+  ansible.builtin.set_fact:
+    aap_check_workflow: "{{ aap_check_workflows | selectattr('name', 'equalto', aap_check_workflow_expected.name) | first }}"
+  no_log: true
+
+- name: Read the selected workflow nodes
+  ansible.builtin.set_fact:
+    aap_check_nodes: >-
+      {{ query('ansible.platform.gateway_api', aap_check_workflow.related.workflow_nodes,
+               return_all=true, max_objects=100, **aap_base_check_auth) }}
+  no_log: true
+
+- name: Require the exact selected graph identifiers and use-case input
+  ansible.builtin.assert:
+    that:
+      - aap_check_nodes | map(attribute='identifier') | sort == aap_check_workflow_expected.simplified_workflow_nodes | map(attribute='identifier') | sort
+      - aap_check_workflow.extra_vars | from_yaml == aap_check_workflow_expected.extra_vars
+  no_log: true
+
+- name: Check each selected node and its success edges
+  ansible.builtin.include_tasks: aap-base-check-workflow-node.yml
+  loop: "{{ aap_check_workflow_expected.simplified_workflow_nodes }}"
+  loop_control:
+    loop_var: aap_check_node_expected
+    label: "{{ aap_check_node_expected.identifier }}"
+  no_log: true

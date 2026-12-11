@@ -1,0 +1,40 @@
+---
+# Project status alone does not establish that its dependencies installed.
+# Rationale: ../../README.md#deployed-aap-base-checks.
+- name: Read the completed selected project update
+  ansible.builtin.set_fact:
+    aap_check_project_update: >-
+      {{ lookup('ansible.platform.gateway_api',
+                '/api/controller/v2/project_updates/' ~ aap_base_check_project_update_id ~ '/'
+                if aap_base_check_project_update_id is defined else aap_check_project.related.last_update,
+                **aap_base_check_auth) }}
+  no_log: true
+
+- name: Require an actual successful update of the selected project
+  ansible.builtin.assert:
+    that:
+      - aap_check_project_update.project == aap_check_project.id
+      - aap_check_project_update.status == 'successful'
+      - not aap_check_project_update.failed
+      - aap_check_project_update.scm_revision | length > 0
+      - aap_check_project_update.finished | default('', true) | length > 0
+  no_log: true
+
+- name: Read successful events from that actual project update
+  ansible.builtin.set_fact:
+    aap_check_project_events: >-
+      {{ query('ansible.platform.gateway_api', aap_check_project_update.related.events,
+               query_params={'event': 'runner_on_ok'}, return_all=true, max_objects=1000, **aap_base_check_auth) }}
+  no_log: true
+
+- name: Require a completed native collection installation rather than a skipped or cached task
+  ansible.builtin.assert:
+    that:
+      - aap_check_install_events | length > 0
+      - aap_check_install_events | map(attribute='event_data.res.rc') | reject('equalto', 0) | list | length == 0
+      - aap_check_install_events | selectattr('failed', 'equalto', true) | list | length == 0
+  vars:
+    aap_check_install_events: >-
+      {{ aap_check_project_events | selectattr('event_data.task', 'defined')
+         | selectattr('event_data.task', 'in', aap_base_check_collection_install_tasks) | list }}
+  no_log: true

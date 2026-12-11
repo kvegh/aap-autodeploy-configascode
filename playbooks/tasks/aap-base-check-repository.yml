@@ -1,0 +1,40 @@
+---
+# Read-only named Hub repository/distribution and organization credential checks.
+# Rationale: ../../README.md#deployed-aap-base-checks.
+- name: Read a named collection repository, distribution and project organization
+  ansible.builtin.set_fact:
+    aap_check_repository: >-
+      {{ lookup('ansible.platform.gateway_api', '/api/galaxy/pulp/api/v3/repositories/ansible/ansible/',
+                query_params={'name': aap_check_repository_expected.name}, expect_one=true, **aap_base_check_auth) }}
+    aap_check_distribution: >-
+      {{ lookup('ansible.platform.gateway_api', '/api/galaxy/pulp/api/v3/distributions/ansible/ansible/',
+                query_params={'name': aap_check_repository_expected.distribution.name}, expect_one=true, **aap_base_check_auth) }}
+    aap_check_galaxy_credentials: >-
+      {{ query('ansible.platform.gateway_api', '/api/controller/v2/organizations/' ~ aap_check_project.organization ~ '/galaxy_credentials/',
+               return_all=true, max_objects=100, **aap_base_check_auth) }}
+  no_log: true
+
+- name: Require synced content published by the named distribution and an own-Hub Galaxy source
+  ansible.builtin.assert:
+    that:
+      - aap_check_repository.remote | default('', true) | length > 0
+      - aap_check_repository.last_synced_metadata_time | default('', true) | length > 0
+      - aap_check_repository.latest_version_href | default('', true) | length > 0
+      - aap_check_distribution.repository == aap_check_repository.pulp_href
+      - aap_check_distribution.base_path == aap_check_repository_expected.distribution.name
+      - aap_check_galaxy_credentials | selectattr('inputs.url', 'equalto', aap_check_galaxy_url) | list | length == 1
+  vars:
+    aap_check_galaxy_url: "{{ aap_hostname | regex_replace('/$', '') }}/api/galaxy/content/{{ aap_check_distribution.base_path }}/"
+  no_log: true
+
+- name: Read the synced collection repository version
+  ansible.builtin.set_fact:
+    aap_check_repository_version: >-
+      {{ lookup('ansible.platform.gateway_api', aap_check_repository.latest_version_href, **aap_base_check_auth) }}
+  no_log: true
+
+- name: Require actual collection versions in the repository
+  ansible.builtin.assert:
+    that:
+      - aap_check_repository_version.content_summary.present['ansible.collection_version'].count | int > 0
+  no_log: true

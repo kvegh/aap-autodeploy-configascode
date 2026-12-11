@@ -1,0 +1,59 @@
+---
+# Compare named deployer definitions; never launch a template.
+# Rationale: ../../README.md#deployed-aap-base-checks.
+- name: Select exactly one deployed template with the expected name
+  ansible.builtin.assert:
+    that: aap_check_matches | length == 1
+  vars:
+    aap_check_matches: "{{ aap_check_templates | selectattr('name', 'equalto', aap_check_template_expected.name) | list }}"
+  no_log: true
+
+- name: Keep the selected deployed template
+  ansible.builtin.set_fact:
+    aap_check_template: "{{ aap_check_templates | selectattr('name', 'equalto', aap_check_template_expected.name) | first }}"
+  no_log: true
+
+- name: Read the selected template's credential relationships
+  ansible.builtin.set_fact:
+    aap_check_template_credentials: >-
+      {{ query('ansible.platform.gateway_api', aap_check_template.related.credentials,
+               return_all=true, max_objects=100, **aap_base_check_auth) }}
+  no_log: true
+
+- name: Require the expected project, inventory, EE, playbook and credentials
+  ansible.builtin.assert:
+    that:
+      - aap_check_template.summary_fields.project.name == aap_check_template_expected.project
+      - aap_check_template.summary_fields.inventory.name == aap_check_template_expected.inventory
+      - aap_check_template.summary_fields.execution_environment.name == aap_check_template_expected.execution_environment
+      - aap_check_template.playbook == aap_check_template_expected.playbook
+      - aap_check_template_credentials | map(attribute='name') | sort == aap_check_template_expected.credentials | sort
+      - aap_check_template.survey_enabled == aap_check_template_expected.survey_enabled | default(false)
+  no_log: true
+
+- name: Read and check an enabled survey against its actual canonical definition
+  when: aap_check_template_expected.survey_enabled | default(false)
+  no_log: true
+  block:
+    - name: Read the actual selected survey
+      ansible.builtin.set_fact:
+        aap_check_survey: "{{ lookup('ansible.platform.gateway_api', aap_check_template.related.survey_spec, **aap_base_check_auth) }}"
+
+    - name: Require the same survey variables
+      ansible.builtin.assert:
+        that: aap_check_survey.spec | map(attribute='variable') | sort == aap_check_template_expected.survey_spec.spec | map(attribute='variable') | sort
+
+    - name: Require each declared survey type, choices, required flag and default
+      ansible.builtin.assert:
+        that:
+          - aap_check_question.type == item.type
+          - aap_check_question.required == item.required | default(false)
+          - item.choices is not defined or aap_check_actual_choices == aap_check_expected_choices
+          - item.default is not defined or aap_check_question.default == item.default
+      vars:
+        aap_check_question: "{{ aap_check_survey.spec | selectattr('variable', 'equalto', item.variable) | first }}"
+        aap_check_actual_choices: "{{ aap_check_question.choices.splitlines() if aap_check_question.choices is string else aap_check_question.choices }}"
+        aap_check_expected_choices: "{{ item.choices.splitlines() if item.choices is string else item.choices }}"
+      loop: "{{ aap_check_template_expected.survey_spec.spec }}"
+      loop_control:
+        label: "{{ item.variable }}"

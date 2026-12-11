@@ -1,0 +1,43 @@
+---
+# Optional normal stage-70 evidence from its actual source controller.
+# Rationale: ../../README.md#deployed-aap-base-checks.
+- name: Read the selected stage-70 deployment job and successful events
+  ansible.builtin.set_fact:
+    aap_check_stage70_job: >-
+      {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/jobs/' ~ aap_base_check_stage70_job_id ~ '/',
+                **(aap_base_check_stage70_auth | default(aap_base_check_auth))) }}
+    aap_check_stage70_events: >-
+      {{ query('ansible.platform.gateway_api', '/api/controller/v2/jobs/' ~ aap_base_check_stage70_job_id ~ '/job_events/',
+               query_params={'event': 'runner_on_ok'}, return_all=true, max_objects=2000,
+               **(aap_base_check_stage70_auth | default(aap_base_check_auth))) }}
+  no_log: true
+
+- name: Require successful stage-70 execution for the explicitly selected version
+  ansible.builtin.assert:
+    that:
+      - aap_check_stage70_job.status == 'successful'
+      - not aap_check_stage70_job.failed
+      - aap_check_stage70_job.playbook == 'playbooks/70-aap-base-content-config.yml'
+      - (aap_check_stage70_job.extra_vars | from_yaml).autodeploy_deployment_version == autodeploy_deployment_version
+  no_log: true
+
+- name: Require actual completed EE and collection sync results from that run
+  ansible.builtin.assert:
+    that:
+      - aap_check_sync_events | length == 1
+      - aap_check_sync_results | map(attribute='name') | sort == item.names | sort
+      - aap_check_sync_results | map(attribute='sync_status') | reject('equalto', 'Complete') | list | length == 0
+      - aap_check_sync_results | selectattr('failed', 'defined') | selectattr('failed') | list | length == 0
+  vars:
+    aap_check_sync_events: >-
+      {{ aap_check_stage70_events | selectattr('event_data.task', 'defined')
+         | selectattr('event_data.task', 'equalto', item.task) | list }}
+    aap_check_sync_results: "{{ (aap_check_sync_events | first).event_data.res.results | default([]) }}"
+  loop:
+    - task: Sync the EE repositories from their registries
+      names: "{{ hub_ee_repositories | map(attribute='name') | list }}"
+    - task: Sync the collection repositories from their remotes
+      names: "{{ hub_collection_repositories | map(attribute='name') | list }}"
+  loop_control:
+    label: "{{ item.task }}"
+  no_log: true

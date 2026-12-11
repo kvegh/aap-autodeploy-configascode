@@ -1,5 +1,39 @@
 # Design decisions history
 
+## Maintain read-only deployed AAP base acceptance (0.28.4) — 2026-12-11 22:28 CET
+
+Add a repeatable native Ansible checker for the actual deployed base. Process
+health and configuration registration do not establish content/dependency
+functionality. Reuse the canonical private base/deployer definitions through
+the existing local filetree reader and the selected certified platform API
+lookup for authenticated Controller/Galaxy GETs. Do not copy deployment logic,
+introduce an API helper/framework or repeat a sync or use-case execution.
+
+Assertions cover the own-API credential host and TLS setting, pinned/default EE
+and project links, named Hub publication/content and image digest, named template
+surveys and workflow edges, and a successful actual project update with a native
+collection-install rc=0 event. Optional explicitly selected normal stage-70 job
+evidence checks actual synchronous EE/collection results. Protected input stays
+hidden; static checkpoints identify progress. A skipped/cache-only project task
+and a launched/started Hub task are not success evidence. A caller may explicitly
+select the same project's historical dependency-install update; that does not
+establish changed requirements at a later cached revision.
+
+Eight native fixtures passed on Ansible core 2.20.10 in 18.913 seconds. These
+include actual owned local CaC reading, selected installed lookup response
+shapes for Controller/Pulp/Galaxy and pagination forwarding, complete control
+flow, and rejection of missing dependency outcomes, started syncs, empty content,
+wrong edges and wrong API host/disabled TLS. Strict offline production lint
+passed seven YAML files with zero findings; all 19 API lookup expressions parsed.
+Three focused compatibility checks (positive flow, local reader and selected
+lookup shapes) also passed in the existing native core 2.16.19 environment in
+5.994 seconds. No dependencies were installed, credentials decrypted or deployed targets
+contacted by these checks. Existing selected modules' source confirms waited
+sync results report `name`, `sync_status: Complete` and task reference; actual
+live event/API compatibility and deployed acceptance remain pending execution.
+EE job execution and business use cases remain separate scopes. Publication and
+formal full-project review acceptance are not implied by local fixtures.
+
 ## Retry only explicitly selected interrupted AAP VM setup (0.28.3) — 2026-12-11 22:07 CET
 
 Resume implementation: `2d2b5e3826740eb542b30464b367968a49383770`;

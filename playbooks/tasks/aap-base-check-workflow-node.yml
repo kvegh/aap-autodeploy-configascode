@@ -1,0 +1,22 @@
+---
+# Read-only relationship check scoped to one canonical workflow node.
+# Rationale: ../../README.md#deployed-aap-base-checks.
+- name: Keep the selected actual workflow node
+  ansible.builtin.set_fact:
+    aap_check_node: "{{ aap_check_nodes | selectattr('identifier', 'equalto', aap_check_node_expected.identifier) | first }}"
+  no_log: true
+
+- name: Read the selected node's success edges
+  ansible.builtin.set_fact:
+    aap_check_success_nodes: >-
+      {{ query('ansible.platform.gateway_api', aap_check_node.related.success_nodes,
+               return_all=true, max_objects=100, **aap_base_check_auth) }}
+  no_log: true
+
+- name: Require the canonical template and success ordering
+  ansible.builtin.assert:
+    that:
+      - aap_check_node.summary_fields.unified_job_template.name == aap_check_node_expected.unified_job_template
+      - aap_check_success_nodes | map(attribute='identifier') | sort == aap_check_node_expected.success_nodes | default([]) | sort
+      - not aap_check_node.all_parents_must_converge
+  no_log: true

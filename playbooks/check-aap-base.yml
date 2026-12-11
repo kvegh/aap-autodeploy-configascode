@@ -1,0 +1,185 @@
+---
+# Read-only deployed base acceptance, never a deployment or sync entrypoint.
+# Rationale and protected inputs: ../README.md#deployed-aap-base-checks.
+- name: Check the deployed AAP base through its supported APIs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    aap_base_check_auth:
+      host: "{{ aap_hostname }}"
+      username: "{{ aap_username | default('') }}"
+      password: "{{ aap_password | default('') }}"
+      oauth_token: "{{ aap_token | default('') }}"
+      verify_ssl: "{{ aap_validate_certs | default(true) }}"
+      request_timeout: 30
+    controller_configuration_filetree_read_layout: create
+    controller_configuration_filetree_read_secure_logging: true
+    aap_base_check_collection_install_tasks:
+      - Install content with ansible-galaxy collection install
+      - Fetch galaxy collections from collections/requirements.(yml/yaml)
+  tasks:
+    - name: Read protected inputs and verify the selected deployed base
+      no_log: true
+      block:
+        - name: Require an explicit target and local canonical CaC
+          ansible.builtin.assert:
+            that:
+              - aap_hostname is match('^https://[^/]+/?$')
+              - aap_base_check_cac_dir is abs
+              - aap_token | default('') | length > 0 or aap_password | default('') | length > 0
+            fail_msg: Supply the selected target, protected API login and absolute local private CaC path.
+
+        - name: Read expected base objects from the same local CaC used by stage 70
+          ansible.builtin.include_role:
+            name: infra.aap_configuration_extended.filetree_read
+            apply:
+              no_log: true
+          vars:
+            dir_orgs_vars: "{{ aap_base_check_cac_dir }}/{{ aap_content_cac_dir | default('aap-content/base') }}"
+            filetree_read_run_all: true
+            controller_configuration_filetree_read_tasks:
+              - {name: controller_execution_environments, tags: checks}
+              - {name: controller_credentials, tags: checks}
+              - {name: hub_collection_repositories, tags: checks}
+              - {name: hub_ee_repositories, tags: checks}
+
+        - name: Read expected deployer definitions without applying them
+          ansible.builtin.include_role:
+            name: infra.aap_configuration_extended.filetree_read
+            apply:
+              no_log: true
+          vars:
+            dir_orgs_vars: "{{ aap_base_check_cac_dir }}/{{ aap_deployer_cac_dir | default('aap-content/usecase-deployer') }}"
+            filetree_read_run_all: true
+            controller_configuration_filetree_read_tasks:
+              - {name: controller_inventories, tags: checks}
+              - {name: controller_projects, tags: checks}
+              - {name: controller_job_templates, tags: checks}
+              - {name: controller_workflow_job_templates, tags: checks}
+
+        - name: Require nonempty canonical expectations
+          ansible.builtin.assert:
+            that:
+              - controller_execution_environments | length == 1
+              - controller_projects | length == 1
+              - controller_credentials | length > 0
+              - controller_templates | length > 0
+              - controller_workflows | length > 0
+              - hub_collection_repositories | length > 0
+              - hub_ee_repositories | length > 0
+              - "'@sha256:' in controller_execution_environments[0].image"
+
+        - name: Report safe acceptance checkpoint
+          ansible.builtin.debug:
+            msg: "Canonical base/deployer expectations loaded locally."
+          no_log: false
+
+        - name: Read the actual EE, global default, project and own-API credential
+          ansible.builtin.set_fact:
+            aap_check_ee: >-
+              {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/execution_environments/',
+                        query_params={'name': controller_execution_environments[0].name}, expect_one=true, **aap_base_check_auth) }}
+            aap_check_settings: >-
+              {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/settings/jobs/', **aap_base_check_auth) }}
+            aap_check_project: >-
+              {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/projects/',
+                        query_params={'name': controller_projects[0].name}, expect_one=true, **aap_base_check_auth) }}
+            aap_check_api_credential: >-
+              {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/credentials/',
+                        query_params={'name': aap_base_check_api_credential_name | default('AutoDeploy - AAP API')},
+                        expect_one=true, **aap_base_check_auth) }}
+
+        - name: Require the own-Hub default image and own-AAP API credential
+          ansible.builtin.assert:
+            that:
+              - aap_check_ee.image == controller_execution_environments[0].image
+              - aap_check_settings.DEFAULT_EXECUTION_ENVIRONMENT | int == aap_check_ee.id
+              - aap_check_api_credential.inputs.host | regex_replace('/$', '') == aap_hostname | regex_replace('/$', '')
+              - aap_check_api_credential.inputs.verify_ssl | default(false) is true
+              - aap_check_project.scm_url == controller_projects[0].scm_url
+              - aap_check_project.default_environment == aap_check_ee.id
+              - aap_check_project.status == 'successful'
+              - aap_check_project.scm_revision | length > 0
+              - aap_check_project.related.last_update is defined
+
+        - name: Report safe acceptance checkpoint
+          ansible.builtin.debug:
+            msg: "Controller own-API, default EE and project links verified."
+          no_log: false
+
+        - name: Check each named collection repository and distribution
+          ansible.builtin.include_tasks: tasks/aap-base-check-repository.yml
+          loop: "{{ hub_collection_repositories }}"
+          loop_control:
+            loop_var: aap_check_repository_expected
+            label: "{{ aap_check_repository_expected.name }}"
+
+        - name: Read the synced default EE image manifest
+          ansible.builtin.set_fact:
+            aap_check_ee_images: >-
+              {{ lookup('ansible.platform.gateway_api', '/api/galaxy/v3/plugin/execution-environments/repositories/' ~
+                        hub_ee_repositories[0].name ~ '/_content/images/', query_params={'limit': 100}, **aap_base_check_auth) }}
+
+        - name: Require the expected digest to be present in the selected Hub repository
+          ansible.builtin.assert:
+            that:
+              - controller_execution_environments[0].image.split('@')[1] in aap_check_ee_images.data | map(attribute='digest') | list
+              - not aap_check_ee_images.links.next | default(none)
+
+        - name: Report safe acceptance checkpoint
+          ansible.builtin.debug:
+            msg: "Hub repository publication and expected image digest verified."
+          no_log: false
+
+        - name: Read named deployer templates and workflows
+          ansible.builtin.set_fact:
+            aap_check_templates: >-
+              {{ query('ansible.platform.gateway_api', '/api/controller/v2/job_templates/',
+                       query_params={'name__in': controller_templates | map(attribute='name') | join(',')},
+                       return_all=true, max_objects=100, **aap_base_check_auth) }}
+            aap_check_workflows: >-
+              {{ query('ansible.platform.gateway_api', '/api/controller/v2/workflow_job_templates/',
+                       query_params={'name__in': controller_workflows | map(attribute='name') | join(',')},
+                       return_all=true, max_objects=100, **aap_base_check_auth) }}
+
+        - name: Check each expected template's links and survey
+          ansible.builtin.include_tasks: tasks/aap-base-check-template.yml
+          loop: "{{ controller_templates }}"
+          loop_control:
+            loop_var: aap_check_template_expected
+            label: "{{ aap_check_template_expected.name }}"
+
+        - name: Check each expected workflow's node relationships
+          ansible.builtin.include_tasks: tasks/aap-base-check-workflow.yml
+          loop: "{{ controller_workflows }}"
+          loop_control:
+            loop_var: aap_check_workflow_expected
+            label: "{{ aap_check_workflow_expected.name }}"
+
+        - name: Report safe acceptance checkpoint
+          ansible.builtin.debug:
+            msg: "Named template, survey and workflow relationships verified."
+          no_log: false
+
+        - name: Read actual project dependency-install evidence
+          ansible.builtin.import_tasks: tasks/aap-base-check-project.yml
+
+        - name: Report safe acceptance checkpoint
+          ansible.builtin.debug:
+            msg: "Successful project update and native collection-install event verified."
+          no_log: false
+
+        - name: Verify the selected normal deployment's actual synchronous Hub syncs
+          ansible.builtin.include_tasks: tasks/aap-base-check-deployment.yml
+          when: aap_base_check_stage70_job_id | default(0) | int > 0
+
+    - name: Report read-only deployed-base acceptance
+      ansible.builtin.debug:
+        msg: >-
+          PASS: named base/deployer objects, Hub image and collection content,
+          own-API credential, global default EE, surveys/workflow links and actual
+          project collection-install outcome verified. Stage-70 run evidence
+          {{ 'verified' if aap_base_check_stage70_job_id | default(0) | int > 0 else 'not selected' }}.
+          No job, sync or use case was launched; EE job execution remains a separate check.

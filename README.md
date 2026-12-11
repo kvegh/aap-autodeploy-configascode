@@ -49,7 +49,9 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Published executable capability is **0.28.3**. It excludes current DHCP leases
+Published executable capability is **0.28.3**. Working **0.28.4** adds the
+read-only [deployed-base checker](#deployed-aap-base-checks); publication and live
+checker execution remain pending. It excludes current DHCP leases
 when assigning a new AAP address and adds an explicit, identity-checked retry
 for interrupted initial VM setup. Live acceptance of these two corrections
 remains pending. The ordinary AutoDeploy catalog
@@ -1215,6 +1217,98 @@ stages that follow are written to be repeatable.
 
 Check mode is not supported for the provider writes. The query and the
 assertions are read-only and safe to run at any time.
+
+## Deployed AAP base checks
+
+After stage 70, run `playbooks/check-aap-base.yml` against the selected AAP 2.7
+through its platform gateway. This is a read-only acceptance command: it never
+creates objects, starts syncs, launches a job/use case or changes an inventory.
+It reads the same local private base/deployer CaC with the existing
+`infra.aap_configuration_extended.filetree_read` role and uses the selected
+`ansible.platform.gateway_api` lookup for authenticated GETs across Controller
+and Galaxy. No API wrapper, new collection or dependency is added. Reuse the
+existing pinned collections and target-compatible native Ansible runtime.
+
+```sh
+ansible-playbook -i localhost, playbooks/check-aap-base.yml \
+  -e @/protected/base-check-target.yml \
+  -e @/checkouts/private/usecases/example/env_variables.yml \
+  --vault-password-file /protected/vault-password
+```
+
+Keep the target file outside public source. Supply `aap_hostname` (the selected
+HTTPS gateway), `aap_username`/`aap_password` or `aap_token`, and
+`aap_base_check_cac_dir` (absolute local private checkout). Use the same rendered
+protected CaC inputs as stages 60/70, including `vm_fqdn`, the selected instance
+identity/tokens and any references in its definitions. Secrets remain Vault
+values; the command uses the existing selected external Vault password source.
+Do not put passwords/tokens on the command line. TLS validation defaults to
+true. Optional `aap_content_cac_dir` and `aap_deployer_cac_dir` retain the normal
+`aap-content/base` and `aap-content/usecase-deployer` paths.
+
+The checker verifies:
+
+- The named default EE's exact pinned image, global default selection and
+  project link; the own-AAP API credential's host and `verify_ssl: true`.
+- Each named collection repository has sync metadata, actual collection-version
+  content and its declared distribution; the project organization's matching
+  Galaxy credential points to this AAP's distribution. The expected default EE
+  digest is present in its own Hub repository.
+- Each canonical deployer template has the expected project, inventory, EE,
+  playbook and credentials. Surveys preserve declared variables, types, choices,
+  required flags and defaults, allowing the API's extra default fields and
+  newline choice representation. Each selected workflow preserves its use-case
+  input, node templates and success ordering.
+- The selected project's successful update has a nonempty revision and finished
+  time, and an actual successful native collection-install event with `rc: 0`.
+  A successful project status alone, a skipped install or a cached task does not
+  pass this check. By default it checks `related.last_update`; for a later
+  cache-only sync, explicitly select `aap_base_check_project_update_id` from the
+  successful dependency-install run of that same project. Its revision is
+  checked for presence, not assumed equal to a later cached revision; this does
+  not prove changed requirements in an untested later source revision. Current
+  source has collection requirements, so a separate role-install event is not
+  required.
+
+For normal deployment provenance, also supply `aap_base_check_stage70_job_id`
+and `autodeploy_deployment_version`. If that job ran on another controller,
+provide `aap_base_check_stage70_auth` using the lookup's protected `host`,
+`username`/`password` or `oauth_token`, `verify_ssl` and `request_timeout` fields.
+The checker reads that actual job and its successful aggregate events, requires
+the correct playbook/version and terminal success, and requires every selected
+EE/collection sync result to report `sync_status: Complete`. Omitting the job
+prints `Stage-70 run evidence not selected`; it does not claim that provenance.
+The selected pinned Hub modules return those fields only after their wait loops
+observe completed tasks. No sync is repeated to obtain evidence.
+
+The command returns nonzero on a failed assertion/read and zero only after its
+final `PASS` summary. Protected output stays hidden; static progress checkpoints
+and descriptive task names identify the failed check group. Controller/Pulp
+list pagination uses the existing lookup; the Hub image response retains its
+`meta/links/data` shape and refuses an incomplete page. Checks concern named
+objects, never global platform totals, and leave unrelated objects untouched.
+
+Local validation passed eight native fixtures on Ansible core 2.20.10, including
+actual local CaC reading, selected lookup response shaping and rejection of
+missing dependency-install evidence, a started sync, empty collection content,
+wrong graph edges and wrong own-API host/disabled TLS. The positive path, local
+reader and lookup-shape checks also passed in the existing native core 2.16.19
+runtime. Strict offline production lint passed seven YAML files with zero findings. Repeat the fixtures with:
+
+```sh
+python3 -m unittest discover -s tests -p test_aap_base_check.py -v
+```
+
+They require the existing `infra.aap_configuration_extended` and
+`ansible.platform` collections. API responses are owned local fixtures, so they
+do not establish deployed acceptance. Live execution remains pending at this
+checkpoint. The checker verifies actual content/dependency outcomes and
+configuration relationships; EE job execution and business use-case execution
+are separate acceptance scopes. It does not claim a formal full-project review.
+See the official AAP 2.7 guidance on
+[gateway component APIs](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/upgrade-con_upgrade_api_changes_27),
+[collection syncs](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/administer-proc_create_synclist)
+and [project collection dependencies](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/develop-ref_projects_collections_support).
 
 ## Layout
 
