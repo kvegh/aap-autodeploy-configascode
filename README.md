@@ -1228,6 +1228,9 @@ assertions are read-only and safe to run at any time.
 
 ## Deployed AAP base checks
 
+See [acceptance check types, counts and code examples](acceptance_tests.md) for
+what the checker tests and why a 293-task recap does not mean 293 test cases.
+
 After stage 70, run `playbooks/check-aap-base.yml` against the selected AAP 2.7
 through its platform gateway. This is a read-only acceptance command: it never
 creates objects, starts syncs, launches a job/use case or changes an inventory.

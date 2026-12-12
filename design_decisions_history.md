@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Explain acceptance-check counts separately — 2026-12-12 06:50 CET
+
+The user requested a separate explanation of acceptance-check types, counts and
+representative code because the 293-task result appeared excessive. Add
+`acceptance_tests.md`, linked from the README, covering the maintained deployed
+checker and its local regression fixtures. Explain source definitions, per-object
+expansion and supporting API/local tasks separately from the historical Ansible
+recap; do not invent a per-type reconstruction of that run.
+
+Static inspection of executable version 0.28.6 at
+`c9bc90fa8b8ebe78690dae7e26849e620431bc20` found 17 assertion definitions with
+63 condition expressions across 46 leaf task definitions. The local suite has
+eight test methods and twelve expanded cases. Representative excerpts, protected
+repeat commands, historical verification and unverified scopes are documented.
+The alternative of repeating live acceptance solely to explain counts adds no
+needed evidence. This documentation change adds no tests, changes no checker
+behavior and does not change the executable version. Its implementation commit
+reference follows after publication; no new runtime acceptance is claimed.
+
 ## Record a separate licensed software-only target — 2026-12-12 00:14 CET evidence
 
 Documentation implementation: `dc131378216d9d45c148f9ba47090d61927f83e5`.
