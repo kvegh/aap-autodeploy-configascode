@@ -28,16 +28,19 @@ remains separately qualified in the private companion. The separately approved
 development HTTPS pattern is unchanged. This overview selects no new target,
 credential or MCP profile.
 
-**Main AAP** (user decisions 2026-12-12): AutoDeploy's first AAP is the main
-AAP (currently v39). There is no separate AD guest AAP any more: Active
-Directory and local logins work side by side in one AAP (tested on v39), and
-the AD use case is deployed to the main AAP with the use case deployer.
-AutoDeploy plans no second AAP for AD. v40 exists only as a software-only test
-target for the [native standalone base entrypoint](#standalone-aap-base-configuration)
-("from-scratch" test) and stays for that. The Intelligent Assistant stays part
-of the base install (stage 52), with MaaS as the shared default model backend
-(private companion 0.29.3). See the
-[decision](design_decisions_history.md#2026-12-12-1830-cet-main-aap-and-installer-retry-0300).
+**Main AAP:** AutoDeploy's first AAP is the main AAP. The established design
+supports Active Directory and local logins side by side. Install the AD use case
+on that main AAP through the use-case deployer when selected, with no second AD
+guest AAP. The Intelligent Assistant
+remains part of software installation (stage52), with the existing shared model
+backend selected in the private companion.
+
+The user has now selected a fresh test-host rebuild through normal AAP base
+configuration, then stop. Earlier selected test instances are retired; exact
+live targets, operation receipts and current deployment state are in the private
+companion. The existing hypervisor workflow ends at image staging; the AAP
+workflow ends at stage70 and registers use-case definitions without launching
+them. This operational run changes no architecture or native/bootstrap behavior.
 
 ## Repository continuity and current limits
 

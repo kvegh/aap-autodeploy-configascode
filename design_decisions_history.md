@@ -1,5 +1,16 @@
 # Design decisions history
 
+## 2026-12-12 21:45:35 CET — Selected fresh test-host rebuild stops at base
+
+The user explicitly selected retiring the prior test instances, a complete test
+hypervisor reinstall and the next AAP through base, then stop. Reuse existing
+retirement and normal hypervisor/AAP workflows; no new provisioner, image-build
+architecture or use-case execution. Production-host SSH reference inspection and
+a later fresh TRA backup are separate scopes. Production reinstall is not
+selected. Exact private target/state/receipts remain in the owning companion.
+This documentation records operation scope only; version remains0.32.1 and live
+rebuild completion is not inferred from source capability or launch acceptance.
+
 ## 2026-12-12 20:34:07 CET — Complete native image-free base acceptance
 
 Fresh native first application and the corrected 0.32.1 repeat passed. Final
