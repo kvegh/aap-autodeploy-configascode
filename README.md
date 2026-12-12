@@ -49,7 +49,8 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.28.6**, including safe HTTP-status reporting when
+Executable capability is **0.28.7**, including a 60-second API request timeout
+for use case content application (parallel project syncs), safe HTTP-status reporting when
 the protected canonical token save fails. Request/response bodies and token
 values stay hidden; the job still fails, and canonical/token state must be
 reconciled before retrying this non-idempotent step. This does not change the

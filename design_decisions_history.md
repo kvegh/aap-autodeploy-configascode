@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Longer API request timeout for use case content (0.28.7) — 2026-12-12 09:08 CET
+
+Context: bead-wd-l92n (user request 2026-12-12: test AD and local logins on one
+AAP) deploys the Active Directory use case onto the main test AAP aap27-v39.
+Job 8 and its rerun Job 19 — Deploy UseCase AAP content failed identically:
+the project wait of `infra.aap_configuration.controller_projects` got
+`TimeoutError The read operation timed out` on `project_updates/<id>/` while the
+six AD projects synced in parallel (all six updates themselves succeeded). The
+roles' default `request_timeout` is 10 seconds.
+
+Decision (agent choice, test target, pre-approved rerun): set
+`aap_request_timeout: 60` in `playbooks/usecase-aap-content.yml`, the native
+CoP variable every role passes as `request_timeout`. No retry wrapper, no
+serialization of the project syncs, no change to the async retries. Other
+playbooks keep the default until they show the same symptom.
+Suspicion, not verified: the single-node AAP answers slowly while it runs
+several SCM updates at once; the earlier AD content runs (2026-12-09) passed
+on another AAP without this setting.
+
 ## Explain acceptance-check counts separately — 2026-12-12 06:50 CET
 
 The user requested a separate explanation of acceptance-check types, counts and
