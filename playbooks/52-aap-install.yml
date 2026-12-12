@@ -131,12 +131,24 @@
       no_log: true
 
     # The installer is an Ansible collection in the bundle; no module runs it.
+    # Workaround for vendor behaviour, one automatic retry (user decision
+    # 2026-12-12): on a rerun the installer can recreate the gateway containers
+    # (changed redis ACL file and gateway redis URL secret) and start them
+    # outside systemd; systemd rejects the PID (result "protocol") and the
+    # installer aborts, although systemd restarts the services a second later.
+    # Evidence: Job 5897 failed this way, its immediate rerun Job 5900 passed.
+    # The retry wraps the whole async run (start and polling); the installer is
+    # rerunnable. If it still fails after the retry, investigate deeper.
     - name: Run the AAP installer
       ansible.builtin.command:
         argv: [ansible-playbook, -i, inventory, ansible.containerized_installer.install]
         chdir: "{{ aap_installer_dir }}"
       async: "{{ aap_installer_timeout }}"
       poll: 30
+      register: _aap_installer_run
+      until: _aap_installer_run is succeeded
+      retries: 1
+      delay: 30
       changed_when: true
       no_log: true
 

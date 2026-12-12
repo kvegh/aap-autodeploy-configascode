@@ -43,7 +43,8 @@ Workflow "AutoDeploy - AAP deploy", once per AAP instance (survey
    shared CA, installer account, packages).
 5. AAP software deployment: `11-dns-record-publish` with the AAP name (job
    template 50), `51-aap-certificate-request` (Let's Encrypt),
-   `52-aap-install` (bundle unpack, containerized installer with vault secrets, snapshot
+   `52-aap-install` (bundle unpack, containerized installer with vault secrets,
+   retried once automatically for a known installer race on reruns, snapshot
    after the install, vhost, public URL proof).
 6. AAP platform config: `60-aap-platform-config` (hub and MCP tokens into the
    vault, subscription, credential type and credentials).
