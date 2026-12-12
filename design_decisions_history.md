@@ -16,8 +16,11 @@ eight test methods and twelve expanded cases. Representative excerpts, protected
 repeat commands, historical verification and unverified scopes are documented.
 The alternative of repeating live acceptance solely to explain counts adds no
 needed evidence. This documentation change adds no tests, changes no checker
-behavior and does not change the executable version. Its implementation commit
-reference follows after publication; no new runtime acceptance is claimed.
+behavior and does not change the executable version. Implementation:
+`3901c4675d5bfe1cdfb94e1b77c83e3481baaced`. Static validation confirmed counts,
+all fifteen YAML/Python excerpt blocks against maintained source, YAML-fragment
+parsing, relative file/line links and whitespace checks. No new runtime
+acceptance is claimed.
 
 ## Record a separate licensed software-only target — 2026-12-12 00:14 CET evidence
 
