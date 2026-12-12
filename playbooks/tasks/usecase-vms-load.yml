@@ -43,11 +43,10 @@
     extensions: [yml]
     ignore_unknown_extensions: true
 
-# include_vars reads its !unsafe values; only the values picked below are
-# templated.
+# Read the canonical runtime inventory; select only the shared values below.
 - name: Load the AutoDeploy inventory file
   ansible.builtin.include_vars:
-    file: "{{ cac_scratch.path }}/usecases/{{ cac_usecase }}/aap-content/Default/controller_inventories.d/AutoDeploy/AutoDeploy.yaml"
+    file: "{{ cac_scratch.path }}/usecases/{{ cac_usecase }}/inventory/hosts.yml"
     name: usecase_vm_autodeploy_inventory
 
 - name: Pick the shared values of the AutoDeploy inventory
@@ -59,8 +58,7 @@
     usecase_vm_automation_keys: "{{ shared.host_authorized_keys[shared.host_automation_user] }}"
   vars:
     shared: >-
-      {{ (usecase_vm_autodeploy_inventory.controller_inventories
-          | selectattr('name', 'equalto', 'AutoDeploy') | first).variables }}
+      {{ usecase_vm_autodeploy_inventory.all.vars }}
 
 # One list of every VM of the use case, each tagged with its kind (os).
 - name: Collect the use case's VMs

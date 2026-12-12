@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UseCaseTreeTests(unittest.TestCase):
-    def run_tree(self, stage, selected="default"):
+    def run_tree(self, stage, selected="default", usecase_name="example"):
         runner = shutil.which("ansible-playbook")
         if not runner:
             self.skipTest("Existing ansible-playbook is required")
@@ -41,8 +41,8 @@ class UseCaseTreeTests(unittest.TestCase):
             if selected == "absolute":
                 selected = str(outside)
             usecase = {} if selected == "default" else {f"{stage}_dir": selected}
-            play["vars"].update({"usecase_catalog": {"example": usecase},
-                                 "usecase_name": "example",
+            play["vars"].update({"usecase_catalog": {usecase_name: usecase},
+                                 "usecase_name": usecase_name,
                                  "usecase_target_aap_fqdn": "aap.example.invalid",
                                  "usecase_target_aap": "example",
                                  "vaulted_aap_instance_tokens": {"example": {"mcp": "fixture-only"}},
@@ -91,6 +91,12 @@ class UseCaseTreeTests(unittest.TestCase):
                     self.assertEqual(code, 0, output)
                     self.assertIn("SELECTED_TREE_APPLIED", output)
                     self.assertIn("TREE_STAGE_COMPLETE", output)
+
+    def test_ad_content_import_finishes_without_running_runtime_readiness(self):
+        code, output = self.run_tree("content", usecase_name="Active Directory")
+        self.assertEqual(code, 0, output)
+        self.assertIn("SELECTED_TREE_APPLIED", output)
+        self.assertIn("TREE_STAGE_COMPLETE", output)
 
     def test_explicit_null_config_does_not_read_or_apply_the_existing_root_config(self):
         code, output = self.run_tree("config", None)

@@ -1,5 +1,36 @@
 # Design decisions history
 
+## 2026-12-12 17:54 CET documentation — Git runtime inventory and AD ownership
+
+Source version 0.29.0; implementation commit reference follows publication.
+
+The user directed starting the already selected Git-sourced inventory rollout.
+Shared VM readers now consume the private standard inventory at
+usecases/autodeploy/inventory/hosts.yml, selecting all.vars. The matching private
+settings and downstream AD/AIOps/sniper/Assistant Team consumers must be released
+together; ordinary AAP objects remain explicit manual applies. No new inventory
+plugin, service, dependency or credential source was selected.
+
+The user separately directed moving AAP-102555 runtime preparation into the AD
+use-case repository, and clarified that AutoDeploy imports definitions rather
+than running the workaround/tests. This supersedes the earlier integrated
+content-stage placement. AutoDeploy's old implementation and automatic call are
+removed; AD owns an explicitly launched preparation job, and its normal Smoke
+Test stays observational. The earlier confirmed vendor issue/workaround and
+successful12-user runs remain historical evidence, not proof of this relocation.
+
+Target-core2.20 native fixtures passed2actual shared-input tests and4tree tests,
+including unrelated unresolved runtime Jinja, missing-input failure and AD
+import-only behavior. Local oldercore2.16 eager-template limitations are explicit.
+Host strictlint could not start because its existing launcher lacks Ansible;
+initial container syntax invocations did not establish execution. The final
+content-playbook syntax check passed with the existing shell entrypoint and
+read-only collection mounts. Review also corrected the local self-CaC example to
+require its chosen private ref for the new SCM project. No tools were installed
+and no live AAP apply or workload job ran. Actual AAP source-sync and
+post-relocation functional verification remain unperformed.
+
+
 ## 60 s use case content timeout is a workaround (0.28.8) — 2026-12-12 11:15 CET
 
 User decision (2026-12-12): the `aap_request_timeout: 60` from 0.28.7

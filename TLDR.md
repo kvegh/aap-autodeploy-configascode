@@ -55,9 +55,9 @@ Workflow "AutoDeploy - AAP deploy", once per AAP instance (survey
    infra runs the use case's own playbook for what lies outside AAP, if it
    declares one; config applies what changes AAP itself (`aap-config/`);
    content applies what AAP uses (`aap-content/`, incl. EDA, activations
-   enabled). Active Directory additionally runs its existing functional test
-   after a version-specific AAP-102555 readiness step; other use cases launch
-   no runtime jobs. See the README for scope and removal. Also the generic VM job
+   enabled). Content import launches no AD runtime workaround or test. The AD
+   use case owns its explicitly launched preparation job and smoke test. See the
+   README for the source/live verification boundary. Also the generic VM job
    templates "AutoDeploy - Deploy RHEL VMs", "- Deploy Windows VMs",
    "- Shutdown VMs" and "- Retire VMs" (survey: use case, VM names or all).
 
@@ -97,3 +97,8 @@ imports the same stages 60 and 70 as normal deployment. Private
 installation; no other AAP or control-machine EE is required. The target still
 needs an independently available pinned job image. See the
 [full procedure and current verification limits](README.md#standalone-aap-base-configuration).
+
+Runtime inventory values now live in the private standard YAML inventory and
+refresh from Git before jobs start. AAP object definitions remain explicit manual
+CaC applies. Shared readers require the coordinated private/public update and
+target core 2.20; local fixtures do not establish live source synchronization.

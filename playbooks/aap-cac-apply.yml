@@ -10,8 +10,9 @@
 #   cac_repository_path    local checkout of the private repository; when set,
 #                          nothing is downloaded (command line runs)
 #   cac_repository         private repository as owner/name, for the download
-#   cac_repository_ref     branch, tag or commit to download, e.g. main; only
-#                          needed for the download
+#   cac_repository_ref     selected branch, tag or commit, e.g. main; required
+#                          also for local AutoDeploy apply, because its SCM
+#                          inventory project must use the chosen private ref
 #   counter_git_username   GitHub account and token that can read the private
 #   counter_git_token      repository, from the credential
 #                          "AutoDeploy - CaC repository"

@@ -49,7 +49,11 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.28.8**, including a 60-second API request timeout
+Executable capability is **0.29.0**. Runtime shared-input readers now use the
+private standard YAML inventory, and AD content import ends after applying its
+definitions. AD owns its explicitly launched readiness job; AutoDeploy launches
+no AD workaround or smoke test. These source changes are not live-applied or
+end-to-end verified. Earlier capability includes a 60-second API request timeout
 for use case content application. The 60 s timeout is a **workaround**: it
 treats the symptom (status polls of `project_updates/<id>/` exceeding the 10 s
 default while a use case's project syncs run in parallel on a single-node AAP),
@@ -176,11 +180,29 @@ variables; the AAP values sit in the CaC.
 
 ### Inventory: Git values only
 
-The AAP inventory AutoDeploy holds only values from the private
-repository's CaC. No job writes into it: no host variables, no hosts (user
-decision 2026-12-04). This is the prerequisite for making it a Git-sourced
-inventory with "update on launch", which AAP replaces from Git before every
-job. Connection values that used to be written by jobs are derived instead:
+The private companion owns the standard YAML runtime inventory at
+`usecases/autodeploy/inventory/hosts.yml`. Its inventory-only SCM project and
+source refresh it before each job, with zero project/source cache timeout and
+replacement of source-managed hosts, groups and variables. Apply these AAP
+object definitions explicitly; later runtime-setting changes need only a Git
+commit and the next source synchronization. The initial base/deployer inventory
+stays empty until the AutoDeploy use case is explicitly installed.
+
+No job writes persistent state into this inventory. The deployment counter and
+instance registry remain in their existing state files; secrets remain in
+credentials. Shared VM/use-case readers select `all.vars` from that same file.
+Native inventory strings use ordinary Jinja, without CoP apply-time `!unsafe`
+markers. Target core 2.20 supplies the existing lazy-template behavior; the older
+local 2.16 executable does not establish consumer compatibility.
+
+The paired use-case repositories migrate their runtime inventories by the same
+pattern. Refresh the matching public reader projects and apply the matching
+private definitions together before running deployment jobs. Inventory-source
+configuration is a manual CaC change; synchronization does not apply unrelated
+AAP templates, credentials or projects. See the private README for paths,
+credential bindings and the current source/live verification boundary.
+
+Connection values that used to be written by jobs are derived instead:
 
 - Hypervisor SSH port: the CaC host `hactar-ng` sets `ansible_port` to
   `{{ host_ssh_port }}`, the managed port. The only stage that runs while SSH
@@ -678,82 +700,43 @@ launch no runtime job templates or workflows.
 Deployed to v31 (23 November 2026): AIOps self-healing, RHEL sniper patching,
 CCNG, Disconnected Windows, Assistant team, Automation Orchestrator.
 
-### Temporary AD readiness (AAP-102555)
+### AD-owned readiness (AAP-102555)
 
-Version 0.22.0 adds an AD-only final step to the existing content node,
-after resources and team grants. AAP-102555 can leave a newly authenticated
-user without controller memberships even when gateway mappings are correct.
-A successful login or a later synchronization alone does not establish that
-first-login propagation is fixed.
+The owner directed AD-specific runtime work out of AutoDeploy. Content import
+now only applies the AD definitions and team assignments. It does not authenticate
+the demo users, reconcile controller resources, launch an AD job or run its smoke
+test. The previous `tasks/usecase-ad-readiness.yml` implementation is removed.
 
-Only the verified affected pair, gateway API version **2.7** and controller
-**4.8.14**, receives the workaround: authenticate the twelve users declared
-by the private **Active Directory - Smoke Test** template, run native
-controller `resource_sync user team organization --retries 1 --retrysleep 1
---no-color`, then launch that existing smoke test and wait for its result.
-Other versions skip reconciliation and still run the functional test. No
-vendor code, recurring task, service or permission policy is changed.
+The [AAP-ActiveDirectory use case](https://github.com/kvegh/AAP-ActiveDirectory)
+owns the explicitly launched **Active Directory - Prepare demo access** job,
+its affected-version guard, user-preservation checks, reconciliation validation
+and full twelve-user verification. Its ordinary **Active Directory - Smoke Test**
+remains independently runnable and observational. The AD repository documents
+prerequisites, protected credential bindings, verification and the condition for
+removing the temporary workaround after a vendor fix is actually demonstrated.
 
-The content job already loads the AD and AutoDeploy vaults. The temporary
-SSH key comes from the existing shared automation-key variable and is removed
-in an `always` block. Protected AutoDeploy inventory data supplies the
-hypervisor, internal SSH port, automation account, VM network and container
-owner. The target guest address comes from its named DHCP reservation; access
-is directly over the existing internal network. Native SSH host-key policy
-is retained. No addresses, account values or credentials are embedded in
-public code. Existing collections provide the network/XML reads and
-`ansible.controller.job_launch`; no dependency is added.
+Earlier 9 December content-stage runs proved the old integrated behavior.
+They do not establish deployment or live verification of this relocation.
+The local content-tree fixture now exercises the AD case and requires import to
+finish without executing runtime readiness. No live AD operation is launched by
+these source changes.
 
-The direct API reads are necessary to exercise ordinary AD authentication
-and inspect the caller's component state; configuration modules would manage
-objects instead of testing that login path. The native management command
-has no equivalent controller configuration module. It runs through standard
-`ansible.builtin.command` in the existing rootless controller task container,
-as its configured owner. Raw authentication and command output are protected;
-failure identifies the stage without printing protected responses.
+### Inventory runtime input checks
 
-Before reconciliation, both user lists must be complete and every existing
-controller username must exist in gateway. Unexpected users stop deployment
-for investigation rather than being deliberately removed. Native assignment
-reconciliation still follows gateway desired state across the selected AAP.
-Exit zero is insufficient: all three resource summaries, an assignment
-summary reporting `Errors 0` and the native finish marker are required.
-Nonzero error/conflict/unavailable counts, missing manifests and incomplete
-fetches stop deployment. The later
-smoke test checks all twelve users' exact memberships, scoped resources and
-effective launch/edit permissions without launching the mock regional jobs.
+Use the existing target-compatible EE with core 2.20 and Python/PyYAML; no new
+runtime dependency or production helper is needed. From the repository root:
 
-**Repeatable verification:** use the existing **Deploy UseCase AAP content**
-job with the Active Directory use case and the authorized target AAP; full
-VM/infra provisioning is unnecessary. Prerequisites are completed AD infra
-and config, reachable LDAPS and internal SSH, the existing protected inputs,
-and the expanded twelve-user smoke template in the private content tree.
-Success requires the content job and its **Active Directory - Smoke Test**
-child job to finish successfully. Rerunning reconciles drift; ephemeral key
-files and job history are expected, with no user reset or fabricated cold
-test. A changed-version run is a regression check, not proof of a vendor fix.
+```sh
+python3 -m unittest discover -s tests -p test_autodeploy_runtime_inventory.py -v
+python3 -m unittest discover -s tests -p test_usecase_trees.py -v
+```
 
-**Removal condition:** remove this include and its content-node call only
-after the vendor correction passes an explicitly authorized cold first-login
-test plus membership-change/revocation and the full access matrix without
-manual synchronization. This workaround prepares the configured demo cohort;
-it does not repair first-login behavior for arbitrary future users.
-
-Local verification: the installed Ansible-core 2.16.19 accepted the content
-playbook syntax, and strict offline production lint passed (eight discovered
-files, no lint findings). Tool diagnostics still report that the installed
-community.general does not support this older local core and that lint could
-not resolve the job-launch FQCN metadata. Twenty-one cases evaluated the actual
-Ansible expressions against native-format completion, errors and partial
-results, version gates and user preservation without contacting a target.
-
-Deployed verification on 9 December 2026 used Python 3.12.15/core 2.20.10 in the
-existing immutable EE. The normal content job and full twelve-user Smoke Test
-passed. A separate cold identity had no controller record after its first
-gateway login; the integrated reconciliation restored its exact reader access
-before the periodic fallback was due. Repeat and preservation results are
-recorded in the decision history. This verifies the content-stage workaround;
-it does not claim a fresh VM rebuild or a vendor first-login fix.
+The first command exercises the actual shared-input tasks against owned local
+standard inventories, including unrelated unresolved runtime Jinja and missing
+input refusal. The second runs the existing tree guards and AD import-only
+regression with local role fixtures. Neither contacts a managed host or proves
+AAP source-update-on-launch. Post-apply acceptance still requires an authorized
+AAP job to consume newly synchronized values; no production launch is implied.
 
 The web edge's port-80 catch-all serves `/.well-known/acme-challenge/` from
 the certbot webroot for every name and answers everything else with 444, so
@@ -1396,9 +1379,16 @@ Command line example:
     ansible-playbook playbooks/aap-cac-apply.yml \
       -e cac_usecase=autodeploy \
       -e cac_repository_path=../aap-autodeploy-configascode-secrets \
+      -e cac_repository_ref=<chosen-ref> \
       --vault-password-file <file>
 
 ## Verification
+
+The table below records earlier baseline verification, not a new formal review
+of 0.29.0. For the current changes, native core2.20 input/tree fixtures and the
+complete content playbook syntax check passed. Strict lint could not start in the
+existing host environment; live SCM synchronization and the AD relocation are
+not deployed or functionally verified on AAP.
 
 | Check | Result |
 |---|---|

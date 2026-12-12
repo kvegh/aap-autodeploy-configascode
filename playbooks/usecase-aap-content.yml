@@ -7,9 +7,8 @@
 # team role assignments and the EDA objects
 # (credentials, projects, event streams, decision environments, rulebook
 # activations, created enabled). Third node of the use case's workflow
-# (infra, config, content); the same playbook serves every use case. Active
-# Directory ends with its existing functional test and a version-specific
-# AAP-102555 readiness workaround; other use cases launch no runtime jobs.
+# (infra, config, content); the same playbook serves every use case.
+# Runtime jobs, workarounds and tests are separately launched use-case actions.
 #
 # One dispatch call with the role's default object list (CoP order, user
 # decision 2026-12-04): hub remotes, repositories and their syncs before the
@@ -74,7 +73,3 @@
       ansible.builtin.include_role:
         name: infra.aap_configuration.gateway_role_team_assignments
       when: gateway_role_team_assignments is defined
-
-    - name: Establish readiness of the Active Directory demo
-      ansible.builtin.include_tasks: tasks/usecase-ad-readiness.yml
-      when: usecase_name == 'Active Directory'
