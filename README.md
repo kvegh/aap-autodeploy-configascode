@@ -49,8 +49,11 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.28.7**, including a 60-second API request timeout
-for use case content application (parallel project syncs), safe HTTP-status reporting when
+Executable capability is **0.28.8**, including a 60-second API request timeout
+for use case content application. The 60 s timeout is a **workaround**: it
+treats the symptom (status polls of `project_updates/<id>/` exceeding the 10 s
+default while a use case's project syncs run in parallel on a single-node AAP),
+not the cause, which is under measurement. It also includes safe HTTP-status reporting when
 the protected canonical token save fails. Request/response bodies and token
 values stay hidden; the job still fails, and canonical/token state must be
 reconciled before retrying this non-idempotent step. This does not change the

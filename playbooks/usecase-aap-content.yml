@@ -48,8 +48,10 @@
     aap_validate_certs: true
     aap_configuration_secure_logging: true
     aap_configuration_async_dir: /tmp/.ansible_async  # empty default broke async_status ("could not find job") on ansible-core 2.20
-    # The roles' 10 s default timed out polling project updates while a use
-    # case's projects sync in parallel (AD on aap27-v39, 2026-12-12).
+    # WORKAROUND (user decision 2026-12-12): the roles' 10 s default timed out
+    # polling project updates while a use case's projects sync in parallel
+    # (AD on aap27-v39). Symptom, not cause; the single-node load is under
+    # measurement.
     aap_request_timeout: 60
     aap_configuration_dispatcher_exclude_roles:
       - gateway_role_team_assignments

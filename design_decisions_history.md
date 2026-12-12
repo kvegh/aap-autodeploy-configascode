@@ -1,5 +1,16 @@
 # Design decisions history
 
+## 60 s use case content timeout is a workaround (0.28.8) — 2026-12-12 11:15 CET
+
+User decision (2026-12-12): the `aap_request_timeout: 60` from 0.28.7
+(`d4101051`, `playbooks/usecase-aap-content.yml`) stays, as a documented
+**workaround** kept in CaC. It treats the symptom — CoP status polls of
+`project_updates/<id>/` exceeding the 10 s default while a use case's project
+syncs run in parallel on the single-node AAP — not the cause. The cause (single
+node API slowness under parallel syncs; suspected load, unconfirmed) is under
+measurement with native host methods at the next deployment (bead-wd-hqp2).
+Change: wording only (README, playbook comment, this entry); value unchanged.
+
 ## Longer API request timeout for use case content (0.28.7) — 2026-12-12 09:08 CET
 
 Context: bead-wd-l92n (user request 2026-12-12: test AD and local logins on one
