@@ -28,6 +28,17 @@ remains separately qualified in the private companion. The separately approved
 development HTTPS pattern is unchanged. This overview selects no new target,
 credential or MCP profile.
 
+**Main AAP** (user decisions 2026-12-12): AutoDeploy's first AAP is the main
+AAP (currently v39). There is no separate AD guest AAP any more: Active
+Directory and local logins work side by side in one AAP (tested on v39), and
+the AD use case is deployed to the main AAP with the use case deployer.
+AutoDeploy plans no second AAP for AD. v40 exists only as a software-only test
+target for the [native standalone base entrypoint](#standalone-aap-base-configuration)
+("from-scratch" test) and stays for that. The Intelligent Assistant stays part
+of the base install (stage 52), with MaaS as the shared default model backend
+(private companion 0.29.3). See the
+[decision](design_decisions_history.md#2026-12-12-1830-cet-main-aap-and-installer-retry-0300).
+
 ## Repository continuity and current limits
 
 The recovery baseline is this repository, its private companion and established
@@ -49,7 +60,10 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.31.0**, including the read-only live Git inventory checker. Earlier 0.29.0 behavior remains: Runtime shared-input readers now use the
+Executable capability is **0.31.0**, including the read-only live Git inventory
+checker. Earlier0.30.0 behavior remains: stage52 retries the AAP product installer
+once automatically, a workaround for an installer rerun race (see
+[Known issues](#known-issues)). Earlier0.29.0 runtime shared-input readers use the
 private standard YAML inventory, and AD content import ends after applying its
 definitions. AD owns its explicitly launched readiness job; AutoDeploy launches
 no AD workaround or smoke test. A selected test AAP now has the five Git inventory sources and explicit AD
@@ -795,6 +809,8 @@ on 5 December 2026 without a single rerun: instance retire of v34, hypervisor
 deploy, AAP deploy of v35 and v36 (two AAPs, each on its own reservation), then
 the use cases AIOps self-healing, CCNG, Disconnected Windows (all eight stages)
 and Active Directory (on v36) deployed and their functional tests passed.
+AD on its own guest AAP was the layout then; since 2026-12-12 AD runs on the
+main AAP (see "Main AAP" at the top).
 
 ## Shared VM roles
 
@@ -1229,6 +1245,22 @@ Not installer inventory settings but read by the install stage:
 (its directory in the VM), `aap_installer_dir` (the unpacked bundle) and
 `aap_installer_timeout` (7200 s async, kept from the old implementation;
 design history 2026-11-20, wf2-analysis `03-aap-install.md`).
+
+## Known issues
+
+- **Product installer gateway/systemd race on reruns** (user decision
+  2026-12-12). On a rerun, Red Hat's containerized installer
+  (`ansible.containerized_installer`) can recreate the gateway containers
+  because the redis ACL file and the gateway redis URL secret changed
+  (suspected: the installer regenerates them on reruns) and start them outside
+  systemd. systemd rejects the new main PID (result `protocol`), the start
+  fails and the installer aborts before the Lightspeed role; systemd restarts
+  gateway and proxy successfully a second later. Evidence: Job 5897 — 52
+  AutoDeploy - AAP install (v39, 2026-12-12 17:39–17:47 CET) failed this way;
+  the immediate rerun, Job 5900, succeeded. Workaround for vendor behaviour:
+  stage 52 retries the installer task once automatically (native
+  `until`/`retries: 1`/`delay: 30`, covering the whole async run). If the
+  failure recurs after the retry, investigate deeper instead of adding retries.
 
 ## Conventions
 

@@ -25,14 +25,48 @@ variable hashes and source-owned resources provide repeatable pass/fail evidence
 No helper framework, inventory plugin or dependency is added. Sensitive target
 and expectation data remain external; the public checker contains generic code.
 
-Source version0.31.0. Offline target-core2.20 main/task syntax and literal-Jinja
+Source version0.31.0. Concurrent published0.30.0 installer/README changes
+were preserved through a normal merge; checker code does not change those tasks.
+Offline target-core2.20 main/task syntax and literal-Jinja
 hash fixtures passed. The GET-only live run completed on 2026-12-12
 18:51:00.527–18:51:22.284 CET: all five sources passed, 42 tasks, zero changes
 or failures. Independent preservation proof completed at19:00:31.028 CET;
 all106baselineobjects remain, with only intended source-derived inventory counters
 changed, and normal playbook-job count unchanged. Automatic job-launch dependency handling
 and workloads remain outside the approved configuration-only run. Implementation
-reference follows the code commit.
+commit: `bd33bf5f9b825edd650eb0a5c1c968043f1becef`.
+
+## 2026-12-12 18:30 CET Main AAP and installer retry (0.30.0)
+
+Automatic installer retry (user decision 2026-12-12, bead-wd-21r3): Job 5897 —
+52 AutoDeploy - AAP install (v39, 17:39–17:47 CET) failed. Red Hat's
+containerized product installer recreated the gateway containers because the
+redis ACL file and the gateway redis URL secret had changed (suspected:
+regenerated on reruns), started them outside systemd, systemd refused the new
+main PID (result `protocol`) and the installer aborted before the Lightspeed
+role; systemd restarted gateway/proxy 1 s later. The immediate rerun, Job 5900,
+succeeded. The user's words: "We will take note, document it, keep it in mind
+and do the rerun whenever necessary. It must happen automated. If it causes
+trouble we can still investigate deeper." Change: the "Run the AAP installer"
+task in `playbooks/52-aap-install.yml` gets native `register`/`until: ... is
+succeeded`/`retries: 1`/`delay: 30` (agent choice of the values). The task is
+async with polling; ansible-core's retry loop wraps the whole async start and
+poll, so a failed attempt is rerun completely (verified locally on core 2.16
+with a fail-then-succeed async command). `no_log` stays. Worst case, a second
+attempt can use another full `aap_installer_timeout`. This is a workaround for
+vendor behaviour, documented under README "Known issues"; if the failure
+recurs after the retry, investigate deeper. Not live-run.
+
+Main AAP definition (user decisions 2026-12-12, bead-wd-jl2b): AutoDeploy's
+first AAP is the main AAP (currently v39). There is no separate AD guest AAP
+any more: AD and local logins work side by side in one AAP (tested on v39), and
+the AD use case is deployed to the main AAP with the deployer. AutoDeploy no
+longer plans a second AAP for AD; this supersedes the earlier layout with AD on
+its own guest AAP (v36, 2026-12-05 entry). v40 exists only as a software-only
+test of the standalone base entrypoint ("from-scratch" test) and stays for
+that. The Intelligent Assistant stays part of the base install (stage 52) with
+MaaS as the shared default (private repository 0.29.3). Change: README and
+this history only.
 
 ## 2026-12-12 17:54 CET documentation — Git runtime inventory and AD ownership
 
