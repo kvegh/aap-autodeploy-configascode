@@ -1,5 +1,19 @@
 # Design decisions history
 
+## 2026-12-12 20:03:37 CET — Record selected ordinary Windows lifecycle acceptance
+
+The user selected a disposable Windows VM for the remaining ordinary checks.
+The existing generic capability passed fresh Windows2022 creation/authenticated
+WinRM, graceful Windows shutdown, same-identity start, TCP listener verification
+and retirement. Independent owned-resource absence and existing identity/state/
+inode checks passed. Forced-fallback, other OS/UEFI profiles and broad matrix
+coverage remain unperformed. Concurrent separately owned demo snapshot/revert
+work prevents an unqualified XML-byte preservation claim. The private companion
+retains exact source/target/job evidence. No new provisioner or test framework
+was introduced; the explicit private catalog fixture reuses existing generic jobs.
+This documentation changes no executable code or version.
+
+
 ## 2026-12-12 19:42:36 CET documentation — Configure a fresh AAP natively without importing a custom image
 
 The user selected image-free plain-command-line base configuration, using the

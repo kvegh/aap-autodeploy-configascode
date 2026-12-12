@@ -90,8 +90,9 @@ software installation and DNS/certificate/nginx publication. The ordinary AutoDe
 registration passed on one existing test AAP; see [catalog acceptance](#catalog-subtree-checks).
 That selected fresh AAP path does not establish native cold-bootstrap or self-CaC
 repeat acceptance. Generic VM
-existing-guest repeats passed, while fresh/Windows/shutdown/retire acceptance
-remains qualified in [generic VM verification](#generic-vm-job-templates).
+existing-guest repeats and the selected ordinary Windows creation, WinRM,
+shutdown/restart/retirement checks passed; broader OS/fallback acceptance remains
+qualified in [generic VM verification](#generic-vm-job-templates).
 Development launcher registration and guest deployment are separate outcomes;
 current protected continuation evidence is in the private companion README.
 Before resuming an operation, verify its actual target, current native request,
@@ -910,6 +911,20 @@ continuation coverage; its already-deleted guest was not recreated for another
 live unregister attempt. Fresh provisioning, broad repeat acceptance and formal
 project review remain separate. Exact protected operational outcomes belong in
 the private companion.
+
+On 2026-12-12 CET, one separately declared disposable Windows Server2022 VM
+passed the normal generic Windows deploy job and authenticated WinRM wait,
+graceful Windows shutdown (ACPI/forced-off fallback tasks skipped), guarded
+same-UUID restart, WinRM TCP-listener reachability and generic retirement.
+Independent checks confirmed its domain, disk and static DHCP reservation absent,
+and existing guest identities/states/disk inodes preserved. A normal expiring
+owned DHCP lease remained. Separately owned demo snapshot/revert work changed
+four other XML definitions during the observation window; byte-identical XML
+preservation is not claimed. Exact receipts and scope are in the private
+companion's dated operation record. This proves that selected ordinary path,
+not every Windows version, UEFI profile or forced-fallback branch. Existing
+version-controlled generic jobs provide the repeatable checks with the exact
+private fixture selector; fresh run/cleanup require actual target authorization.
 
 Guest shutdown uses the normal asynchronous command for `rhel` entries and a
 Python-independent raw command for other `linux` appliances. This lets a guest
