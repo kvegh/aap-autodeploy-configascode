@@ -1,0 +1,44 @@
+---
+# Read-only verification after an explicitly authorized configuration/sync run.
+# Inputs and hash format: ../README.md#read-only-live-git-inventory-verification.
+- name: Check synchronized Git inventories through the selected AAP API
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    inventory_check_auth:
+      host: "{{ aap_hostname }}"
+      username: "{{ aap_username | default('') }}"
+      password: "{{ aap_password | default('') }}"
+      oauth_token: "{{ aap_token | default('') }}"
+      verify_ssl: true
+      request_timeout: 30
+  tasks:
+    - name: Read protected expectations and verify only existing objects
+      no_log: true
+      block:
+        - name: Require an explicit HTTPS target and protected API login
+          ansible.builtin.assert:
+            that:
+              - aap_hostname is match('^https://[^/@ ]+/?$')
+              - >-
+                aap_token | default('') | length > 0 or
+                (aap_username | default('') | length > 0 and
+                 aap_password | default('') | length > 0)
+              - inventory_checks is sequence and inventory_checks is not string and inventory_checks is not mapping
+              - inventory_checks | length > 0
+            fail_msg: Supply the selected HTTPS target, API login and protected inventory_checks manifest.
+
+        - name: Check each explicitly named source and completed update
+          ansible.builtin.include_tasks: tasks/check-git-inventory.yml
+          loop: "{{ inventory_checks }}"
+          loop_control:
+            loop_var: inventory_check
+            label: "{{ inventory_check.source_name }}"
+
+    - name: Report completed read-only inventory verification
+      ansible.builtin.debug:
+        msg: >-
+          Verified {{ inventory_checks | length }} Git inventory sources,
+          completed updates and canonical imported data. No job or sync was launched.

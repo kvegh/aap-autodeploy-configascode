@@ -1,5 +1,39 @@
 # Design decisions history
 
+## 2026-12-12 CET — Image-free native base configuration clarified; live test deferred
+
+The user reconfirmed that a fresh AAP must be configurable through native
+command-line Ansible using the six pinned collection packages in the private
+Git companion. No custom EE is technically required to execute that API
+configuration. The current bootstrap nevertheless requires aap_base_ee and
+shared stage70 imports it as desired resulting state. That coupling still exists
+and must be adjusted for the clarified image-free scope; no implementation change
+or compatibility of supplied EEs is claimed here. The alternative of requiring
+another AAP Hub or a new image source is not required merely to run configuration.
+Normal AAP deployment and future job runtimes retain their existing behavior.
+The user stated the reserved fresh test target is down and testing will happen
+later. No live bootstrap was run; exact message times are unavailable.
+
+
+## 2026-12-12 18:38:49 CET — Verify authorized inventory imports without workload jobs
+
+The user approved configuration-only application on the existing selected test
+AAP and inventory synchronization verification. Add a GET-only native checker
+using the existing certified platform lookup and builtins, following the deployed
+base checker pattern. Exact update receipts, source relationships, canonical raw
+variable hashes and source-owned resources provide repeatable pass/fail evidence.
+No helper framework, inventory plugin or dependency is added. Sensitive target
+and expectation data remain external; the public checker contains generic code.
+
+Source version0.31.0. Offline target-core2.20 main/task syntax and literal-Jinja
+hash fixtures passed. The GET-only live run completed on 2026-12-12
+18:51:00.527–18:51:22.284 CET: all five sources passed, 42 tasks, zero changes
+or failures. Independent preservation proof completed at19:00:31.028 CET;
+all106baselineobjects remain, with only intended source-derived inventory counters
+changed, and normal playbook-job count unchanged. Automatic job-launch dependency handling
+and workloads remain outside the approved configuration-only run. Implementation
+reference follows the code commit.
+
 ## 2026-12-12 17:54 CET documentation — Git runtime inventory and AD ownership
 
 Implementation commit for the source changes in this entry: `2b6f4914466c614959f90c8a5d2e19f3140c78fe`.

@@ -1,0 +1,118 @@
+---
+# Compare actual imported data with protected canonical hashes; never synchronize.
+# Rationale and manifest: ../../README.md#read-only-live-git-inventory-verification.
+- name: Verify one existing Git inventory and its completed update
+  no_log: true
+  block:
+    - name: Require complete source expectations and an exact update receipt
+      ansible.builtin.assert:
+        that:
+          - inventory_check.inventory_name | length > 0
+          - inventory_check.organization_name | length > 0
+          - inventory_check.source_name | length > 0
+          - inventory_check.project_name | length > 0
+          - inventory_check.source_path | length > 0
+          - inventory_check.project_revision | length > 0
+          - inventory_check.update_id | int > 0
+          - inventory_check.inventory_variables_sha256 is match('^[a-f0-9]{64}$')
+          - inventory_check.hosts is sequence and inventory_check.hosts is not string and inventory_check.hosts is not mapping
+          - inventory_check.groups is sequence and inventory_check.groups is not string and inventory_check.groups is not mapping
+          - inventory_check.hosts | map(attribute='name') | unique | length == inventory_check.hosts | length
+          - inventory_check.groups | map(attribute='name') | unique | length == inventory_check.groups | length
+
+    - name: Read the exact inventory and source project
+      ansible.builtin.set_fact:
+        inventory_check_inventory: >-
+          {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/inventories/',
+                    query_params={'name': inventory_check.inventory_name,
+                                  'organization__name': inventory_check.organization_name},
+                    expect_one=true, **inventory_check_auth) }}
+        inventory_check_project: >-
+          {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/projects/',
+                    query_params={'name': inventory_check.project_name,
+                                  'organization__name': inventory_check.organization_name},
+                    expect_one=true, **inventory_check_auth) }}
+
+    - name: Read the exact source and independently completed update records
+      ansible.builtin.set_fact:
+        inventory_check_source: >-
+          {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/inventory_sources/',
+                    query_params={'name': inventory_check.source_name,
+                                  'inventory': inventory_check_inventory.id},
+                    expect_one=true, **inventory_check_auth) }}
+        inventory_check_update: >-
+          {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/inventory_updates/' ~
+                    inventory_check.update_id ~ '/', **inventory_check_auth) }}
+        inventory_check_project_update: >-
+          {{ lookup('ansible.platform.gateway_api', inventory_check_project.related.last_update,
+                    **inventory_check_auth) }}
+
+    - name: Require the expected source configuration and successful terminal updates
+      ansible.builtin.assert:
+        that:
+          - inventory_check_source.inventory == inventory_check_inventory.id
+          - inventory_check_source.source_project == inventory_check_project.id
+          - inventory_check_source.source == 'scm'
+          - inventory_check_source.source_path == inventory_check.source_path
+          - inventory_check_source.overwrite is true
+          - inventory_check_source.overwrite_vars is true
+          - inventory_check_source.update_on_launch is true
+          - inventory_check_source.update_cache_timeout | int == 0
+          - inventory_check_source.status == 'successful'
+          - inventory_check_update.inventory_source == inventory_check_source.id
+          - inventory_check_update.status == 'successful'
+          - inventory_check_update.failed is false
+          - inventory_check_update.started | default('', true) | length > 0
+          - inventory_check_update.finished | default('', true) | length > 0
+          - inventory_check_update.event_processing_finished is not defined or inventory_check_update.event_processing_finished is true
+          - inventory_check_project.status == 'successful'
+          - inventory_check_project.scm_update_on_launch is true
+          - inventory_check_project.scm_update_cache_timeout | int == 0
+          - inventory_check_project.scm_revision == inventory_check.project_revision
+          - inventory_check_project_update.project == inventory_check_project.id
+          - inventory_check_project_update.status == 'successful'
+          - inventory_check_project_update.failed is false
+          - inventory_check_project_update.finished | default('', true) | length > 0
+          - inventory_check_project_update.scm_revision == inventory_check.project_revision
+          - >-
+            inventory_check_inventory.variables | from_yaml | default({}, true)
+            | dict2items | rejectattr('key', 'equalto', '_awx_description') | items2dict
+            | to_json(sort_keys=true, ensure_ascii=true, separators=[',', ':']) | hash('sha256')
+            == inventory_check.inventory_variables_sha256
+
+    - name: Read only source-owned hosts and groups
+      ansible.builtin.set_fact:
+        inventory_check_hosts: >-
+          {{ query('ansible.platform.gateway_api', inventory_check_source.related.hosts,
+                   return_all=true, max_objects=1000, **inventory_check_auth) }}
+        inventory_check_groups: >-
+          {{ query('ansible.platform.gateway_api', inventory_check_source.related.groups,
+                   return_all=true, max_objects=1000, **inventory_check_auth) }}
+
+    - name: Require exactly the canonical source-owned host and group names
+      ansible.builtin.assert:
+        that:
+          - inventory_check_hosts | map(attribute='name') | sort == inventory_check.hosts | map(attribute='name') | sort
+          - inventory_check_groups | map(attribute='name') | sort == inventory_check.groups | map(attribute='name') | sort
+
+    # Hash parsed API data directly: never render the stored job-time Jinja.
+    - name: Require each imported variable map and optional metadata description
+      ansible.builtin.assert:
+        that:
+          - inventory_check_resource.variables_sha256 is match('^[a-f0-9]{64}$')
+          - >-
+            inventory_check_actual.variables | from_yaml | default({}, true)
+            | dict2items | rejectattr('key', 'equalto', '_awx_description') | items2dict
+            | to_json(sort_keys=true, ensure_ascii=true, separators=[',', ':']) | hash('sha256')
+            == inventory_check_resource.variables_sha256
+          - inventory_check_resource.description is not defined or inventory_check_actual.description == inventory_check_resource.description
+      vars:
+        inventory_check_actual: >-
+          {{ (inventory_check_hosts if inventory_check_resource.kind == 'host' else inventory_check_groups)
+             | selectattr('name', 'equalto', inventory_check_resource.name) | first }}
+      loop: >-
+        {{ (inventory_check.hosts | map('combine', {'kind': 'host'}) | list)
+           + (inventory_check.groups | map('combine', {'kind': 'group'}) | list) }}
+      loop_control:
+        loop_var: inventory_check_resource
+        label: "{{ inventory_check_resource.kind }} {{ inventory_check_resource.name }}"

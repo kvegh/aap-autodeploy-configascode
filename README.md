@@ -49,11 +49,14 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.29.0**. Runtime shared-input readers now use the
+Executable capability is **0.31.0**, including the read-only live Git inventory checker. Earlier 0.29.0 behavior remains: Runtime shared-input readers now use the
 private standard YAML inventory, and AD content import ends after applying its
 definitions. AD owns its explicitly launched readiness job; AutoDeploy launches
-no AD workaround or smoke test. These source changes are not live-applied or
-end-to-end verified. Earlier capability includes a 60-second API request timeout
+no AD workaround or smoke test. A selected test AAP now has the five Git inventory sources and explicit AD
+preparation definition. The maintained GET-only checker passed all five imports
+with zero changes, including reviewed revisions and canonical source-owned data.
+No preparation or workload job ran; automatic job-launch dependency handling,
+stale-field deletion and end-to-end workloads remain unverified. Earlier capability includes a 60-second API request timeout
 for use case content application. The 60 s timeout is a **workaround**: it
 treats the symptom (status polls of `project_updates/<id>/` exceeding the 10 s
 default while a use case's project syncs run in parallel on a single-node AAP),
@@ -694,11 +697,55 @@ role); an existing project re-syncs on a rerun only with `update_project:
 true` (and waits with `wait: true`, the module default), so the job
 templates find its current playbooks. Deploy
 means ready to demonstrate: rulebook activations are created as their tree
-says (enabled). Active Directory then runs its existing functional test,
-with the temporary version-specific readiness step below; other use cases
-launch no runtime job templates or workflows.
+says (enabled). Active Directory readiness and its functional test are explicitly launched
+AD-owned jobs, as described below. Content import launches no runtime job
+templates or workflows.
 Deployed to v31 (23 November 2026): AIOps self-healing, RHEL sniper patching,
 CCNG, Disconnected Windows, Assistant team, Automation Orchestrator.
+
+### Read-only live Git inventory verification
+
+After an explicitly authorized configuration apply and waited source update,
+run the maintained checker through the selected AAP API:
+
+```sh
+ansible-playbook -i localhost, playbooks/check-git-inventories.yml \
+  -e @<protected-api-inputs.yml> -e @<protected-inventory-checks.yml>
+```
+
+Use the existing target-compatible runtime and pinned `ansible.platform`
+collection. The API input provides an explicit `aap_hostname` HTTPS origin and
+existing `aap_token`, or `aap_username`/`aap_password`. Keep those inputs outside
+public Git and follow the existing protected credential mechanism; certificate
+verification is mandatory. The checker performs GET requests only and returns
+nonzero on an assertion/API failure. It launches no job or synchronization.
+
+The protected `inventory_checks` list supplies, per source:
+
+- `inventory_name`, `organization_name`, `source_name`, `project_name`, `source_path`.
+- `update_id`: the exact native update receipt; `project_revision`: its reviewed
+  source commit. A launch acknowledgement is insufficient.
+- `inventory_variables_sha256` and `hosts`/`groups` lists. Each resource has `name`
+  and `variables_sha256`; optional `description` checks imported metadata.
+
+Hashes are SHA-256 of parsed raw variable maps, excluding only `_awx_description`,
+serialized as sorted compact ASCII JSON (`sort_keys=True`, `ensure_ascii=True`,
+`separators=(',', ':')`). Preserve literal job-time Jinja; do not hash flattened
+inherited host variables or render those expressions. Source ownership links
+limit comparisons to the selected source's hosts/groups, preserving unrelated
+manual objects such as the AD regional fixtures.
+
+The checker requires exact source/project/inventory relationships, zero-cache
+SCM/update-on-launch/overwrite settings, independent successful update records,
+project revision and canonical imported data. Manual synchronization plus these
+flags does not execute the automatic job-launch dependency. Exercising that
+requires a separately authorized job; the configuration-only check makes no
+claim about workload behavior. On 2026-12-12 CET, the checker passed five
+authorized imports on one selected AAP 2.7: 42 tasks, zero changes/failures.
+Exact protected target/update evidence is in the private companion delivery
+record. Stale-variable deletion is established only when
+a real stale field or a bounded owned nonsecret metadata marker is observed to
+be removed by synchronization, not from flags alone.
 
 ### AD-owned readiness (AAP-102555)
 
@@ -1385,10 +1432,11 @@ Command line example:
 ## Verification
 
 The table below records earlier baseline verification, not a new formal review
-of 0.29.0. For the current changes, native core2.20 input/tree fixtures and the
-complete content playbook syntax check passed. Strict lint could not start in the
-existing host environment; live SCM synchronization and the AD relocation are
-not deployed or functionally verified on AAP.
+of 0.31.0. Current native core2.20 input/tree fixtures and complete content
+playbook syntax passed. The GET-only live inventory checker passed all five
+selected imports with zero changes; independent preservation checks passed.
+The AD preparation definition is installed, but its relocated runtime execution
+is unverified. Strict lint could not start in the existing host environment.
 
 | Check | Result |
 |---|---|
