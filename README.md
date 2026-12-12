@@ -61,9 +61,9 @@ Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
 Executable capability is **0.31.0**, including the read-only live Git inventory
-checker. Earlier0.30.0 behavior remains: stage52 retries the AAP product installer
+checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
-[Known issues](#known-issues)). Earlier0.29.0 runtime shared-input readers use the
+[Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the
 private standard YAML inventory, and AD content import ends after applying its
 definitions. AD owns its explicitly launched readiness job; AutoDeploy launches
 no AD workaround or smoke test. A selected test AAP now has the five Git inventory sources and explicit AD
@@ -1349,9 +1349,9 @@ The checker verifies:
   source has collection requirements, so a separate role-install event is not
   required.
 
-For normal deployment provenance, also supply `aap_base_check_stage70_job_id`
+For normal deployment provenance, also supply `aap_base_check_stage 70_job_id`
 and `autodeploy_deployment_version`. If that job ran on another controller,
-provide `aap_base_check_stage70_auth` using the lookup's protected `host`,
+provide `aap_base_check_stage 70_auth` using the lookup's protected `host`,
 `username`/`password` or `oauth_token`, `verify_ssl` and `request_timeout` fields.
 The checker reads that actual job and its successful aggregate events, requires
 the correct playbook/version and terminal success, and requires every selected

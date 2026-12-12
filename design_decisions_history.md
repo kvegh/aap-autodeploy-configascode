@@ -6,7 +6,7 @@ The user reconfirmed that a fresh AAP must be configurable through native
 command-line Ansible using the six pinned collection packages in the private
 Git companion. No custom EE is technically required to execute that API
 configuration. The current bootstrap nevertheless requires aap_base_ee and
-shared stage70 imports it as desired resulting state. That coupling still exists
+shared stage 70 imports it as desired resulting state. That coupling still exists
 and must be adjusted for the clarified image-free scope; no implementation change
 or compatibility of supplied EEs is claimed here. The alternative of requiring
 another AAP Hub or a new image source is not required merely to run configuration.
@@ -25,13 +25,13 @@ variable hashes and source-owned resources provide repeatable pass/fail evidence
 No helper framework, inventory plugin or dependency is added. Sensitive target
 and expectation data remain external; the public checker contains generic code.
 
-Source version0.31.0. Concurrent published0.30.0 installer/README changes
+Source version 0.31.0. Concurrent published 0.30.0 installer/README changes
 were preserved through a normal merge; checker code does not change those tasks.
-Offline target-core2.20 main/task syntax and literal-Jinja
+Offline target core 2.20 main/task syntax and literal-Jinja
 hash fixtures passed. The GET-only live run completed on 2026-12-12
 18:51:00.527–18:51:22.284 CET: all five sources passed, 42 tasks, zero changes
-or failures. Independent preservation proof completed at19:00:31.028 CET;
-all106baselineobjects remain, with only intended source-derived inventory counters
+or failures. Independent preservation proof completed at 19:00:31.028 CET;
+all 106 baseline objects remain, with only intended source-derived inventory counters
 changed, and normal playbook-job count unchanged. Automatic job-launch dependency handling
 and workloads remain outside the approved configuration-only run. Implementation
 commit: `bd33bf5f9b825edd650eb0a5c1c968043f1becef`.
