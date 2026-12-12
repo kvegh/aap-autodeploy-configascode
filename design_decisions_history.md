@@ -19,6 +19,11 @@ Suspicion, not verified: the single-node AAP answers slowly while it runs
 several SCM updates at once; the earlier AD content runs (2026-12-09) passed
 on another AAP without this setting.
 
+Implementation: `d4101051ad026c8014c7a1f6dbdb91add722232e`. Verified 2026-12-12:
+Job 27 — Deploy UseCases to AAP successful (877.6 s) with Job 32 — Deploy
+UseCase AAP content successful (486.8 s; six project syncs in parallel, no
+timeout) and Job 39 — Active Directory - Smoke Test successful (106.8 s).
+
 ## Explain acceptance-check counts separately — 2026-12-12 06:50 CET
 
 The user requested a separate explanation of acceptance-check types, counts and
