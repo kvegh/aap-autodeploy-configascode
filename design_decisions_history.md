@@ -1,5 +1,20 @@
 # Design decisions history
 
+
+## 2026-12-12 23:10 CET — Complete the selected rebuild and stop at base
+
+The user-selected test-host retirement/reinstall and fresh normal AAP deployment
+completed through base only. Every hypervisor/AAP stage succeeded. The maintained
+GET-only base check passed 293 OK tasks with zero changes/failures, including actual
+project dependency-install and synchronous Hub-sync outcomes. Independent target
+readback confirmed no job, workflow or ad hoc runs. Existing execution-image,
+credential and IaC ownership choices remain unchanged; no use-case or workload
+launch follows. Protected receipts and target identities stay in the private
+companion. Executable version stays 0.32.1: actual public revisions 75f2f61 and
+529224f differ only in README/decision-history documentation. This records the
+verified execution of the earlier approved scope, not a new architectural choice,
+formal code review, later EE workload test or full production recreation.
+
 ## 2026-12-12 21:45:35 CET — Selected fresh test-host rebuild stops at base
 
 The user explicitly selected retiring the prior test instances, a complete test

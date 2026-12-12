@@ -35,12 +35,15 @@ guest AAP. The Intelligent Assistant
 remains part of software installation (stage52), with the existing shared model
 backend selected in the private companion.
 
-The user has now selected a fresh test-host rebuild through normal AAP base
-configuration, then stop. Earlier selected test instances are retired; exact
-live targets, operation receipts and current deployment state are in the private
-companion. The existing hypervisor workflow ends at image staging; the AAP
-workflow ends at stage70 and registers use-case definitions without launching
-them. This operational run changes no architecture or native/bootstrap behavior.
+The selected fresh test-host rebuild through normal AAP base configuration
+passed on 2026-12-12 CET. All hypervisor and AAP workflow stages succeeded; the
+maintained read-only base checker passed 293 OK tasks with zero changes/failures.
+Independent target readback found no normal job, workflow or ad hoc runs. The
+operator stopped at base. Exact protected targets, receipts and deployment state
+are in the private companion. The hypervisor workflow ends at image staging;
+the AAP workflow ends at stage 70 and registers deployer definitions without
+installing or launching use cases. This operational run changes no architecture
+or native/bootstrap behavior; later workloads and restore tests remain separate.
 
 ## Repository continuity and current limits
 
