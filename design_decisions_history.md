@@ -2,6 +2,8 @@
 
 ## 2026-12-12 17:54 CET documentation — Git runtime inventory and AD ownership
 
+Implementation commit for the source changes in this entry: `2b6f4914466c614959f90c8a5d2e19f3140c78fe`.
+
 Source version 0.29.0; implementation commit reference follows publication.
 
 The user directed starting the already selected Git-sourced inventory rollout.
