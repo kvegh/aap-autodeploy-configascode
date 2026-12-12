@@ -27,8 +27,8 @@ SURVEY = [{"variable": "usecase_names", "type": "multiselect", "required": True,
            "choices": ["Example", "Other"]}]
 
 
-def expected_objects():
-    return {
+def expected_objects(image_free=False):
+    objects = {
         "controller_execution_environments": [{"name": "fixture-ee", "image": "aap.example.invalid/fixture-ee@" + DIGEST}],
         "controller_projects": [{"name": "fixture-project", "scm_url": "https://example.invalid/source.git"}],
         "controller_credentials": [{"name": "fixture-own-api"}],
@@ -43,6 +43,10 @@ def expected_objects():
                                       {"identifier": "first", "unified_job_template": "fixture-template", "success_nodes": ["last"]},
                                       {"identifier": "last", "unified_job_template": "fixture-template"}]}],
     }
+    if image_free:
+        objects["controller_execution_environments"] = []
+        objects["hub_ee_repositories"] = []
+    return objects
 
 
 def responses():
@@ -87,37 +91,40 @@ def responses():
     }
 
 
-def substitute_boundaries(value):
+def substitute_boundaries(value, image_free=False):
     if isinstance(value, list):
-        return [substitute_boundaries(item) for item in value]
+        return [substitute_boundaries(item, image_free) for item in value]
     if not isinstance(value, dict):
         return value
     task = copy.deepcopy(value)
     if "ansible.builtin.include_role" in task:
-        return {"name": task["name"], "ansible.builtin.set_fact": expected_objects(), "no_log": True}
+        return {"name": task["name"], "ansible.builtin.set_fact": expected_objects(image_free), "no_log": True}
     if "ansible.builtin.set_fact" in task:
         for name, expression in task["ansible.builtin.set_fact"].items():
             if "ansible.platform.gateway_api" in str(expression):
                 task["ansible.builtin.set_fact"][name] = (
                     "{{ fixture_api.success_nodes[aap_check_node_expected.identifier] }}"
                     if name == "aap_check_success_nodes" else "{{ fixture_api['" + name + "'] }}")
-    return {key: substitute_boundaries(item) for key, item in task.items()}
+    return {key: substitute_boundaries(item, image_free) for key, item in task.items()}
 
 
 class AapBaseCheckTests(unittest.TestCase):
-    def run_native(self, api=None):
+    def run_native(self, api=None, image_free=False):
         runner = shutil.which("ansible-playbook")
         self.assertIsNotNone(runner, "The existing target Ansible runtime is required")
         with tempfile.TemporaryDirectory(prefix="aap-base-check-") as temporary:
             directory = Path(temporary)
             (directory / "tasks").mkdir()
             for source in (ROOT / "playbooks/tasks").glob("aap-base-check-*.yml"):
-                content = substitute_boundaries(yaml.safe_load(source.read_text()))
+                content = substitute_boundaries(yaml.safe_load(source.read_text()), image_free)
                 (directory / "tasks" / source.name).write_text(yaml.safe_dump(content))
-            plays = substitute_boundaries(yaml.safe_load((ROOT / "playbooks/check-aap-base.yml").read_text()))
+            plays = substitute_boundaries(yaml.safe_load((ROOT / "playbooks/check-aap-base.yml").read_text()), image_free)
             plays[0]["vars"].update({"aap_hostname": "https://aap.example.invalid", "aap_password": CANARY,
                                      "aap_base_check_cac_dir": str(directory), "fixture_api": api or responses(),
                                      "aap_base_check_stage70_job_id": 15, "autodeploy_deployment_version": "v99"})
+            if image_free:
+                plays[0]["vars"].update({"aap_bootstrap_image_free": True,
+                                         "aap_bootstrap_job_environment": "fixture-ee"})
             playbook = directory / "check.yml"
             playbook.write_text(yaml.safe_dump(plays))
             environment = dict(os.environ, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCAL_TEMP=str(directory / "local"))
@@ -194,6 +201,24 @@ class AapBaseCheckTests(unittest.TestCase):
         code, output = self.run_native()
         self.assertEqual(code, 0, output)
         self.assertIn("PASS: named base/deployer", output)
+
+    def test_image_free_check_accepts_existing_vendor_binding_without_custom_image_or_global_default(self):
+        api = responses()
+        api["aap_check_ee"]["image"] = "registry.example.invalid/vendor-ee:provided"
+        api["aap_check_settings"]["DEFAULT_EXECUTION_ENVIRONMENT"] = None
+        api["aap_check_ee_images"] = {}
+        api["aap_check_stage70_events"] = api["aap_check_stage70_events"][1:]
+        code, output = self.run_native(api, image_free=True)
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS: named base/deployer", output)
+        self.assertIn("not applicable in image-free mode", output)
+
+    def test_image_free_check_still_rejects_the_wrong_project_environment(self):
+        api = responses()
+        api["aap_check_project"]["default_environment"] = 999
+        code, output = self.run_native(api, image_free=True)
+        self.assertNotEqual(code, 0, output)
+        self.assertNotIn("PASS: named base/deployer", output)
 
     def test_wrong_own_api_host_or_disabled_tls_is_rejected(self):
         for field, value in [("host", "https://unrelated.example.invalid"), ("verify_ssl", False)]:

@@ -32,3 +32,22 @@ Live ownership, blockers and exact native requests remain in Beads.
 The original short deletion/Git-cleanup notes above are qualified by this sequence.
 AutoDeploy's ordinary use-case catalog registration is now implemented and passed
 on an existing test AAP (0.27.0); fresh provisioning/self-reapply remain separate.
+
+## Additional continuation items
+
+- **Native base configuration without a custom image (`bead-wd-155r`):** Source
+  implementation has resumed. Finish the image-free native configuration path;
+  live fresh-target validation waits for resources after Windows verification.
+  See the [native base procedure](README.md#standalone-aap-base-configuration).
+- **New subscription manifest (`bead-wd-0gnz.52`, deferred):** Reconcile whether
+  the requested manifest is still needed with the current service-account
+  subscription path. Follow the [private companion prerequisites](https://github.com/kvegh/aap-autodeploy-configascode-secrets#readme)
+  before any portal action.
+- **Runtime Vaults to CaC (`bead-wd-0gnz.54`, deferred):** At each use case's
+  review, assess moving playbook-loaded runtime configuration into plain YAML
+  with inline Vault values where its owning rules permit. Secret values remain
+  Vault-encrypted and protected-input ownership stays with the existing project.
+- **Separate repository for generic CaC apply (`bead-wd-0gnz.39`, deferred):**
+  Review the proposal to separate the use-case apply code from AutoDeploy.
+  Repository location and bootstrap remain unselected; no repository creation
+  or code/configuration move is approved by this entry.

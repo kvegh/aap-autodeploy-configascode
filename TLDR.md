@@ -95,8 +95,9 @@ Run `playbooks/configure-aap-from-scratch.yml` with native `ansible-playbook`,
 the one-target private inventory and existing Vault data/password source. It
 imports the same stages 60 and 70 as normal deployment. Private
 `deployment-from-scratch/collections/` contains the pinned packages for local
-installation; no other AAP or control-machine EE is required. The target still
-needs an independently available pinned job image. See the
+installation; no other AAP, control-machine EE or custom-image import is required.
+Select an existing registered vendor job EE explicitly for later job bindings;
+its workload compatibility remains to be verified. See the
 [full procedure and current verification limits](README.md#standalone-aap-base-configuration).
 
 Runtime inventory values now live in the private standard YAML inventory and

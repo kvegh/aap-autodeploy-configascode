@@ -31,9 +31,7 @@ class AapBootstrapTests(unittest.TestCase):
             self.skipTest("Existing native ansible-playbook is required")
         inputs = {
             "aap_base_user": "selected-admin", "aap_base_password": SECRET,
-            "aap_base_ee": {"registry_url": "https://registry.example.invalid",
-                            "repository": "automation/ee-aap-cac", "tag": "2.0.0",
-                            "digest": "sha256:" + "a" * 64},
+            "aap_bootstrap_job_environment": "Default execution environment",
             "vaulted_aap_installer": {"gateway_admin_password": "shared-default-canary"},
         }
         if changes:
@@ -42,17 +40,46 @@ class AapBootstrapTests(unittest.TestCase):
             directory = Path(temporary)
             plays = directory / "source/playbooks"
             plays.mkdir(parents=True)
-            shutil.copyfile(ROOT / "playbooks/configure-aap-from-scratch.yml",
-                            plays / "configure-aap-from-scratch.yml")
+            bootstrap = yaml.safe_load((ROOT / "playbooks/configure-aap-from-scratch.yml").read_text())
+            # Substitute only the read-only API lookup. Its real field values
+            # still render; native target, local-input and mode guards run.
+            lookup = next(task for task in bootstrap[0]["tasks"]
+                          if "ansible.controller.execution_environment" in task)
+            request = lookup.pop("ansible.controller.execution_environment")
+            self.assertEqual(request["state"], "exists")
+            self.assertTrue(request["validate_certs"])
+            ee_marker = directory / "existing-ee"
+            bootstrap[0].setdefault("vars", {})["fixture_existing_ee_request"] = request
+            lookup["ansible.builtin.copy"] = {
+                "content": "{{ fixture_existing_ee_request.name }}",
+                "dest": str(ee_marker), "mode": "0600"}
             marker = directory / "stages"
             inventory = directory / "inventory.yml"
             hosts = inputs.pop("fixture_inventory_hosts", {
                 "aap27-v99": {"aap_api_fqdn": "aap27.v99.example.invalid"}})
             inventory.write_text(yaml.safe_dump({"aap_bootstrap": {"hosts": hosts}}))
-            secret_file = directory / "vault-password"
+            private = directory / "private"
+            if not inputs.pop("fixture_private_missing", False):
+                private.mkdir()
+            location = inputs.pop("fixture_vpf_inside", "external")
+            secret_file = ((private if location == "private" else plays.parent)
+                           if location in {"private", "public"} else directory) / "vault-password"
             secret_file.write_text("  fixture-only-vault-password \n")
             secret_file.chmod(0o600)
-            inputs["cac_repository_path"] = str(directory / "private")
+            if inputs.pop("fixture_vpf_symlink", False):
+                link = directory / "vault-password-link"
+                link.symlink_to(secret_file)
+                secret_file = link
+            mode = inputs.pop("fixture_vpf_mode", None)
+            if mode:
+                # Native Ansible already read the safe regular file at startup.
+                # Change its metadata only inside this owned local fixture;
+                # the production in-play guard must refuse it before the API.
+                bootstrap[0]["tasks"].insert(0, {
+                    "name": "Change only the owned VPF metadata after native startup",
+                    "ansible.builtin.file": {"path": str(secret_file), "mode": mode}})
+            (plays / "configure-aap-from-scratch.yml").write_text(yaml.safe_dump(bootstrap))
+            inputs["cac_repository_path"] = str(private)
             for index, name in enumerate(("60-aap-platform-config.yml", "70-aap-base-content-config.yml")):
                 play = copy.deepcopy(yaml.safe_load((ROOT / "playbooks" / name).read_text())[0])
                 # The actual variable bindings are retained. The API boundary
@@ -63,6 +90,7 @@ class AapBootstrapTests(unittest.TestCase):
                     "ansible.builtin.assert": {"that": [
                         "aap_hostname == 'https://aap27.v99.example.invalid'",
                         "aap_username == expected_user", "aap_password == expected_password",
+                        "(aap_bootstrap_image_free | default(false) | bool) == expected_image_free",
                     ]}, "no_log": True,
                 }, {
                     "name": "Record only the API boundary stage order",
@@ -72,7 +100,8 @@ class AapBootstrapTests(unittest.TestCase):
                 (plays / name).write_text(yaml.safe_dump([play]))
             if standalone:
                 entry = plays / "configure-aap-from-scratch.yml"
-                inputs.update({"expected_user": "selected-admin", "expected_password": SECRET})
+                inputs.update({"expected_user": "selected-admin", "expected_password": SECRET,
+                               "expected_image_free": True})
             else:
                 entry = plays / "normal.yml"
                 entry.write_text(yaml.safe_dump([
@@ -82,7 +111,7 @@ class AapBootstrapTests(unittest.TestCase):
                 inputs.pop("aap_base_password")
                 inputs.update({"vm_name": "aap27-v99", "vm_fqdn": "aap27.v99.example.invalid",
                                "aap_base_user": "existing-admin", "expected_user": "existing-admin",
-                               "expected_password": "shared-default-canary"})
+                               "expected_password": "shared-default-canary", "expected_image_free": False})
             variables = directory / "inputs.json"
             variables.write_text(json.dumps(inputs))
             variables.chmod(0o600)
@@ -92,6 +121,9 @@ class AapBootstrapTests(unittest.TestCase):
                                     env=environment, capture_output=True, text=True, timeout=30)
             output = result.stdout + result.stderr
             order = marker.read_text().splitlines() if marker.exists() else []
+            if result.returncode == 0 and standalone:
+                self.assertEqual(ee_marker.read_text(), inputs["aap_bootstrap_job_environment"])
+                self.assertTrue(private.is_dir())
             return result.returncode, output, order
 
     def run_token_persistence(self, changed_local=False):
@@ -141,6 +173,17 @@ class AapBootstrapTests(unittest.TestCase):
                                     "aap_platform_vault_file": {"json": {
                                         "content": "{{ lookup('ansible.builtin.file', fixture_canonical, rstrip=false) | b64encode }}",
                                         "sha": "fixture-current-sha"}}}
+                    actions = task.get("block", [])
+                    for index, action in enumerate(actions):
+                        if action.get("name") == "Write the tokens into the vault file":
+                            # Successful copy models Git PUT, including its HTTP
+                            # status. A failed copy still stops before this fact.
+                            actions.insert(index + 1, {
+                                "name": "Return HTTP success from the completed local API fixture",
+                                "ansible.builtin.set_fact": {
+                                    "aap_platform_vault_save": "{{ aap_platform_vault_save | combine({'status': 200}) }}"},
+                                "no_log": True})
+                            break
                 if name.startswith("60-"):
                     bootstrap = yaml.safe_load((ROOT / "playbooks/configure-aap-from-scratch.yml").read_text())[0]
                     binding = next(task for task in bootstrap["tasks"]
@@ -221,7 +264,7 @@ class AapBootstrapTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertTrue(archive.exists())
 
-    def test_explicit_target_reuses_platform_then_base_without_leaking_password(self):
+    def test_image_free_entrypoint_reuses_shared_stages_without_image_input_or_secret_output(self):
         code, output, order = self.run_entrypoint()
         self.assertEqual(code, 0, output)
         self.assertEqual(order, ["0", "1"])
@@ -262,10 +305,21 @@ class AapBootstrapTests(unittest.TestCase):
                     if status != 200:
                         self.assertIn("HTTP " + str(status), output)
 
-    def test_absent_independent_image_stops_before_any_api_boundary(self):
-        for value in (None, {}, {"registry_url": "https://registry.example.invalid"}):
+    def test_missing_or_control_plane_job_environment_stops_before_api_boundary(self):
+        for value in (None, "", "control-plane-ee", "Control Plane Execution Environment"):
             with self.subTest(value=value):
-                code, output, order = self.run_entrypoint({"aap_base_ee": value})
+                code, output, order = self.run_entrypoint({"aap_bootstrap_job_environment": value})
+                self.assertNotEqual(code, 0, output)
+                self.assertEqual(order, [])
+                self.assertNotIn(SECRET, output)
+
+    def test_unprotected_or_internal_vpf_and_missing_checkout_stop_before_api_boundary(self):
+        changes = ({"fixture_vpf_mode": "0644"}, {"fixture_vpf_mode": "0700"},
+                   {"fixture_vpf_symlink": True}, {"fixture_vpf_inside": "private"},
+                   {"fixture_vpf_inside": "public"}, {"fixture_private_missing": True})
+        for change in changes:
+            with self.subTest(change=change):
+                code, output, order = self.run_entrypoint(change)
                 self.assertNotEqual(code, 0, output)
                 self.assertEqual(order, [])
                 self.assertNotIn(SECRET, output)
@@ -279,14 +333,85 @@ class AapBootstrapTests(unittest.TestCase):
                 self.assertEqual(order, [])
                 self.assertNotIn(SECRET, output)
 
-    def test_conflicting_target_or_unpinned_image_stops_before_api_boundary(self):
-        for change in ({"vm_fqdn": "different.example.invalid"},
-                       {"aap_base_ee": {"registry_url": "https://aap27.v99.example.invalid",
-                                        "repository": "ee", "tag": "2.0.0", "digest": "sha256:" + "a" * 64}}):
+    def test_conflicting_target_stops_before_api_boundary(self):
+        for change in ({"vm_fqdn": "different.example.invalid"}, {"vm_name": "aap27-v98"}):
             with self.subTest(change=change):
                 code, output, order = self.run_entrypoint(change)
                 self.assertNotEqual(code, 0, output)
                 self.assertEqual(order, [])
+
+    def test_image_free_guards_refuse_stale_private_images_and_bindings(self):
+        runner = shutil.which("ansible-playbook")
+        if runner is None:
+            self.skipTest("Existing native ansible-playbook is required")
+        names = {"Require image-free platform data without an origin image registry",
+                 "Require image-free base data without custom image definitions",
+                 "Require image-free deployer bindings to use the selected existing environment"}
+        guards = []
+        for name in ("60-aap-platform-config.yml", "70-aap-base-content-config.yml"):
+            source = yaml.safe_load((ROOT / "playbooks" / name).read_text())[0]
+            guards.extend(copy.deepcopy(task) for task in source["tasks"] if task["name"] in names)
+        self.assertEqual(len(guards), 3)
+        valid = {"aap_bootstrap_image_free": True, "aap_bootstrap_job_environment": "vendor-ee",
+                 "hub_ee_registries": [], "hub_ee_repositories": [], "controller_execution_environments": [],
+                 "controller_credentials": [{"name": "existing-api"}],
+                 "controller_projects": [{"default_environment": "vendor-ee"}],
+                 "controller_templates": [{"execution_environment": "vendor-ee"}]}
+        cases = [({}, True), ({"hub_ee_registries": [{"name": "old-origin"}]}, False),
+                 ({"controller_execution_environments": [{"name": "old-custom-ee"}]}, False),
+                 ({"controller_templates": [{"execution_environment": "old-custom-ee"}]}, False),
+                 ({"aap_bootstrap_image_free": False,
+                   "controller_execution_environments": [{"name": "normal-custom-ee"}],
+                   "controller_templates": [{"execution_environment": "normal-custom-ee"}]}, True)]
+        for changes, expected in cases:
+            with self.subTest(changes=changes), tempfile.TemporaryDirectory(prefix="aap-image-contract-") as temporary:
+                directory = Path(temporary)
+                play = {"hosts": "localhost", "connection": "local", "gather_facts": False,
+                        "vars": {**valid, **changes},
+                        "tasks": guards + [{"ansible.builtin.debug": {"msg": "IMAGE_INPUT_CONTRACT_PASSED"}}]}
+                path = directory / "fixture.yml"
+                path.write_text(yaml.safe_dump([play]))
+                result = subprocess.run([runner, "-i", "localhost,", str(path)],
+                                        env=dict(os.environ, ANSIBLE_LOCAL_TEMP=str(directory / "local")),
+                                        capture_output=True, text=True, timeout=30)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode == 0, expected, output)
+                self.assertEqual("IMAGE_INPUT_CONTRACT_PASSED" in output, expected, output)
+
+    def test_shared_base_skips_image_actions_only_in_image_free_mode(self):
+        runner = shutil.which("ansible-playbook")
+        if runner is None:
+            self.skipTest("Existing native ansible-playbook is required")
+        source = yaml.safe_load((ROOT / "playbooks/70-aap-base-content-config.yml").read_text())[0]
+        names = ("Sync the EE repositories from their registries", "Look up the default EE",
+                 "Make it the global default EE")
+        for image_free in (False, True):
+            with self.subTest(image_free=image_free), tempfile.TemporaryDirectory(prefix="aap-image-mode-") as temporary:
+                directory = Path(temporary)
+                play = copy.deepcopy(source)
+                play.pop("module_defaults", None)
+                play["vars"] = {"hub_ee_repositories": [{"name": "fixture-ee", "timeout": 30}],
+                                "controller_execution_environments": [{"name": "fixture-ee"}]}
+                if image_free:
+                    play["vars"]["aap_bootstrap_image_free"] = True
+                tasks = []
+                for index, name in enumerate(names):
+                    task = copy.deepcopy(next(item for item in source["tasks"] if item["name"] == name))
+                    action = next(key for key in task if key.startswith("ansible."))
+                    del task[action]
+                    task.pop("register", None)
+                    task["ansible.builtin.copy"] = {"content": "executed", "dest": str(directory / str(index)),
+                                                   "mode": "0600"}
+                    tasks.append(task)
+                play["tasks"] = tasks
+                path = directory / "fixture.yml"
+                path.write_text(yaml.safe_dump([play]))
+                result = subprocess.run([runner, "-i", "localhost,", str(path)],
+                                        env=dict(os.environ, ANSIBLE_LOCAL_TEMP=str(directory / "local")),
+                                        capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual([str(index) for index in range(3) if (directory / str(index)).exists()],
+                                 [] if image_free else ["0", "1", "2"])
 
 
 if __name__ == "__main__":

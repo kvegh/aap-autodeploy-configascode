@@ -40,4 +40,5 @@
       names: "{{ hub_collection_repositories | map(attribute='name') | list }}"
   loop_control:
     label: "{{ item.task }}"
+  when: not aap_base_check_image_free or item.task != 'Sync the EE repositories from their registries'
   no_log: true

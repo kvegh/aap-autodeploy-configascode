@@ -7,6 +7,10 @@
   gather_facts: false
   become: false
   vars:
+    aap_base_check_image_free: "{{ aap_bootstrap_image_free | default(false) | bool }}"
+    aap_base_check_environment_name: >-
+      {{ aap_bootstrap_job_environment if aap_base_check_image_free
+         else controller_execution_environments[0].name }}
     aap_base_check_auth:
       host: "{{ aap_hostname }}"
       username: "{{ aap_username | default('') }}"
@@ -62,14 +66,15 @@
         - name: Require nonempty canonical expectations
           ansible.builtin.assert:
             that:
-              - controller_execution_environments | length == 1
+              - controller_execution_environments | length == (0 if aap_base_check_image_free else 1)
+              - not aap_base_check_image_free or aap_bootstrap_job_environment | default('') | length > 0
               - controller_projects | length == 1
               - controller_credentials | length > 0
               - controller_templates | length > 0
               - controller_workflows | length > 0
               - hub_collection_repositories | length > 0
-              - hub_ee_repositories | length > 0
-              - "'@sha256:' in controller_execution_environments[0].image"
+              - (hub_ee_repositories | length == 0) if aap_base_check_image_free else (hub_ee_repositories | length > 0)
+              - "aap_base_check_image_free or '@sha256:' in controller_execution_environments[0].image"
 
         - name: Report safe acceptance checkpoint
           ansible.builtin.debug:
@@ -80,7 +85,7 @@
           ansible.builtin.set_fact:
             aap_check_ee: >-
               {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/execution_environments/',
-                        query_params={'name': controller_execution_environments[0].name}, expect_one=true, **aap_base_check_auth) }}
+                        query_params={'name': aap_base_check_environment_name}, expect_one=true, **aap_base_check_auth) }}
             aap_check_settings: >-
               {{ lookup('ansible.platform.gateway_api', '/api/controller/v2/settings/all/', **aap_base_check_auth) }}
             aap_check_project: >-
@@ -94,8 +99,9 @@
         - name: Require the own-Hub default image and own-AAP API credential
           ansible.builtin.assert:
             that:
-              - aap_check_ee.image == controller_execution_environments[0].image
-              - aap_check_settings.DEFAULT_EXECUTION_ENVIRONMENT | int == aap_check_ee.id
+              - aap_check_ee.image | length > 0
+              - aap_base_check_image_free or aap_check_ee.image == controller_execution_environments[0].image
+              - aap_base_check_image_free or aap_check_settings.DEFAULT_EXECUTION_ENVIRONMENT | int == aap_check_ee.id
               - aap_check_api_credential.inputs.host | regex_replace('/$', '') == aap_hostname | regex_replace('/$', '')
               - aap_check_api_credential.inputs.verify_ssl | default(false) is true
               - aap_check_project.scm_url == controller_projects[0].scm_url
@@ -106,7 +112,7 @@
 
         - name: Report safe acceptance checkpoint
           ansible.builtin.debug:
-            msg: "Controller own-API, default EE and project links verified."
+            msg: "Controller own-API, selected EE and project links verified."
           no_log: false
 
         - name: Check each named collection repository and distribution
@@ -117,12 +123,14 @@
             label: "{{ aap_check_repository_expected.name }}"
 
         - name: Read the synced default EE image manifest
+          when: not aap_base_check_image_free
           ansible.builtin.set_fact:
             aap_check_ee_images: >-
               {{ lookup('ansible.platform.gateway_api', '/api/galaxy/v3/plugin/execution-environments/repositories/' ~
                         hub_ee_repositories[0].name ~ '/_content/images/', query_params={'limit': 100}, **aap_base_check_auth) }}
 
         - name: Require the expected digest to be present in the selected Hub repository
+          when: not aap_base_check_image_free
           ansible.builtin.assert:
             that:
               - controller_execution_environments[0].image.split('@')[1] in aap_check_ee_images.data | map(attribute='digest') | list
@@ -130,7 +138,9 @@
 
         - name: Report safe acceptance checkpoint
           ansible.builtin.debug:
-            msg: "Hub repository publication and expected image digest verified."
+            msg: >-
+              Collection publication and selected job EE registration verified.
+              Custom Hub image checks {{ 'not applicable' if aap_base_check_image_free else 'passed' }}.
           no_log: false
 
         - name: Read named deployer templates and workflows
@@ -178,8 +188,10 @@
     - name: Report read-only deployed-base acceptance
       ansible.builtin.debug:
         msg: >-
-          PASS: named base/deployer objects, Hub image and collection content,
-          own-API credential, global default EE, surveys/workflow links and actual
-          project collection-install outcome verified. Stage-70 run evidence
+          PASS: named base/deployer objects, collection content, own-API credential,
+          selected job EE, surveys/workflow links and actual project collection-install
+          outcome verified. Custom Hub image/global-default checks
+          {{ 'not applicable in image-free mode' if aap_base_check_image_free else 'passed' }}.
+          Stage-70 run evidence
           {{ 'verified' if aap_base_check_stage70_job_id | default(0) | int > 0 else 'not selected' }}.
           No job, sync or use case was launched; EE job execution remains a separate check.

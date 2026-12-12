@@ -1,5 +1,48 @@
 # Design decisions history
 
+## 2026-12-12 19:42:36 CET documentation — Configure a fresh AAP natively without importing a custom image
+
+The user selected image-free plain-command-line base configuration, using the
+existing public/private checkouts, pinned local collections and approved external
+VPF. Original user-message time is unavailable; this heading records documentation
+time. This supersedes the earlier current-coupling gap: the standalone entrypoint
+sets aap_bootstrap_image_free, removes mandatory aap_base_ee input and validates
+an explicitly named existing vendor job EE before shared stages 60 and 70.
+The paired private CaC omits the unused origin registry/custom image definitions
+and binds its project/templates to that existing EE only in this mode. Stage 70
+skips custom-image synchronization and global-default changes. Normal AAP-driven
+mode remains absent/false with its existing behavior. No duplicate configuration
+implementation, new launcher, image/runtime installation or credential source
+is introduced. Vendor-EE runtime/collection compatibility remains unverified.
+
+The external VPF is regular, non-symlink, nonexecutable, runner-owned mode0600 and
+outside both checkouts. Native setup/stat/file operations validate these controls
+before AAP actions. Native Ansible loads the VPF before any play, so the operator
+must inspect metadata before launch; playbook checks cannot prevent execution of
+an executable client at native startup. The existing token encryption, canonical
+save and guarded local mirror remain. Local checkouts are preserved.
+
+Image-free pre-dispatch guards refuse stale custom-image declarations or
+project/template bindings that do not name the selected vendor EE. The existing
+GET-only base checker supports this mode, preserving API, project, collection and
+job-binding checks while omitting custom-image/global-default equality checks.
+Normal-mode defaults and checks remain.
+
+Source version 0.32.0. Native core 2.16.19/Python 3.12.14 passed all 12 bootstrap
+and 10 base-check test methods across focused runs, with the six pinned collection
+packages. Exact entrypoint/shared-stage and checker syntax passed with those
+packages. A pre-existing synthetic Git-save fixture now supplies the HTTP 200
+status after its owned local copy succeeds; production canonical-save guards
+were not changed. Live first/repeat execution is separately sequenced by the
+primary operator after the selected Windows tests. No live AAP, VM, workload,
+credential or global runtime change was performed by this source implementation.
+The coordinated TODO documentation now records the native-bootstrap continuation
+and three previously tracked deferred topics: subscription-manifest relevance,
+runtime Vault/CaC placement and a separate generic CaC-apply repository proposal.
+This preserves their existing deferred status; it does not select a new repository,
+move protected data or authorize subscription/portal changes.
+Implementation commit reference will follow the coordinated implementation commit.
+
 ## 2026-12-12 CET — Image-free native base configuration clarified; live test deferred
 
 The user reconfirmed that a fresh AAP must be configurable through native

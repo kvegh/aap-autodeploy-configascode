@@ -60,7 +60,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.31.0**, including the read-only live Git inventory
+Executable capability is **0.32.0**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the
@@ -1704,52 +1704,64 @@ establish a fresh AAP deployment or formal review acceptance.
 After installing AAP 2.7 itself, run
 `playbooks/configure-aap-from-scratch.yml` with native `ansible-playbook`.
 It imports the same `60-aap-platform-config.yml` and
-`70-aap-base-content-config.yml` used by normal AAP deployment. There is no
-second platform/base implementation, navigator dependency, control-machine EE,
-VM creation, host installation or runtime use-case launch.
+`70-aap-base-content-config.yml` used by normal AAP deployment. Use the existing
+public and private AutoDeploy checkouts and external Vault password file. No
+second AAP, control-machine EE, navigator, image build or custom-image import is
+required to configure the APIs. VM/host installation and use-case runtime jobs
+remain separate operations.
 
-Use two checkouts: this public execution repository and its existing private
-CaC companion. The private `deployment-from-scratch/` directory contains the
-inventory/input templates, actual pinned collection packages, provenance and
-local installation instructions. The inventory selects exactly one existing
-AAP in group `aap_bootstrap`; its host key is the normal instance identity and
-`aap_api_fqdn` is its HTTPS API hostname. This is API configuration from the
-local machine, not SSH execution on the AAP host. This first version retains
-the private catalog's existing instance-name/DNS-zone convention.
+This entrypoint selects `aap_bootstrap_image_free: true` for the shared stages.
+The paired private CaC omits the origin EE registry, custom EE repository,
+custom controller EE and its unused Hub registry credential. Stage 70 skips the
+custom-image sync and global-default update. Base/deployer templates and project
+reference the explicitly selected, **already registered vendor job EE** named by
+`aap_bootstrap_job_environment`; a read-only native `state: exists` lookup checks
+it before either shared stage starts. No image is imported or pulled by that
+lookup. Before each configuration dispatch, image-free guards reject stale private
+image definitions or project/template bindings that differ from that selection.
+Do not select `control-plane-ee`: its internal project-update purpose is
+not a workload-runtime compatibility guarantee. The existing vendor EE's actual
+core/collections and later job compatibility remain unverified until tested.
+
+Normal AAP-driven stages leave the flag absent/false and retain the existing
+custom-image import, bindings and global-default behavior. The same shared
+configuration code remains responsible for both paths.
 
 Prerequisites:
 
-- Native Ansible with the bundled compatible collections installed locally;
-  the delivered package metadata supports ansible-core 2.16 or later. No
-  controller or Hub is needed to install these local collection archives.
-- The Ansible Python environment also needs the collections' API dependencies,
-  notably `requests` and Ansible's PyYAML. Collection archives do not install
-  Python packages. Use an existing suitable environment; this playbook does not
-  install or upgrade control-machine tools.
-- The existing AutoDeploy Vault data and the same approved external `cac`
-  password file. Set `ANSIBLE_VAULT_PASSWORD_FILE` to that existing regular,
-  nonexecutable file outside both checkouts. Native Ansible decrypts the normal
-  input; the shared token-encryption/target Vault-credential mechanism uses the
-  same transient secret. No Vault password is added to Git or command arguments.
-- Correct target inventory and additional bootstrap data prepared from the
-  private templates. Existing Git credentials, subscription/Hub credentials,
-  secrets and token registry remain in the existing owning Vault. A genuinely
-  different manual-install admin password may be an explicit protected override
-  under the same Vault identity; it is not copied into a new credential store.
-- A reachable, trusted HTTPS API, existing licensing/content entitlements and
+- Native Ansible with the six pinned collection packages from the private
+  `deployment-from-scratch/collections/` installed locally. The package metadata
+  supports core 2.16 or later; no second controller or Hub is needed to install
+  those archives. Use existing Python/API dependencies, including `requests` and
+  PyYAML. This entrypoint installs or upgrades no control-machine tools.
+- Both current local AutoDeploy checkouts, with the matching private conditional
+  CaC and prepared `deployment-from-scratch/inventory.yml` / `inputs.yml`.
+  `cac_repository_path` selects the existing private checkout; it is not created,
+  reset, deleted or downloaded. Inventory group `aap_bootstrap` contains exactly
+  one existing AAP and its HTTPS `aap_api_fqdn`. Existing instance-name/DNS-zone
+  conventions remain. The named vendor job EE must already exist on that AAP.
+- The existing AutoDeploy Vault data and approved external `cac` password source.
+  The VPF must be a regular, non-symlink, nonexecutable file, mode **0600**, owned
+  by the local runner and outside both checkouts. **Validate this metadata before
+  starting Ansible.** Native startup loads its configured password file before
+  any playbook guard and executes a file marked executable as a password client.
+  In-play checks repeat those controls before any AAP action; they cannot undo
+  startup execution of an incorrectly supplied password client. Do not print,
+  copy or put the password into Git or command arguments.
+- The existing private input/Vault supplies admin, subscription/Hub and Git
+  credentials. A genuinely different manual-install admin password may use an
+  explicit protected override under the same Vault identity. Existing credentials,
+  keys and native login histories are preserved; no new secret store is selected.
+- A reachable trusted HTTPS API, existing licensing/content entitlements and
   GitHub read/write access for the existing encrypted token-registry commit.
-  This is not a completely disconnected AAP installation.
-- An explicitly supplied independent source for the target AAP's pinned default
-  job image (`aap_base_ee`: registry URL, repository, tag and digest). The runner
-  uses no EE, but the configured AAP still needs its normal EE for later jobs.
-  No independent copy/build definition of the current custom image was verified
-  by this delivery. Do not silently use another AAP as the recovery image source.
+  This is not a completely disconnected AAP installation. `aap_base_ee` and an
+  independent custom-image source are not prerequisites for this entrypoint.
 
-From the public checkout, after the private inputs have been prepared:
+From the public checkout, after protected inputs and VPF metadata are verified:
 
 ```sh
 export ANSIBLE_VAULT_PASSWORD_FILE=/secure/existing-cac-password
-export ANSIBLE_COLLECTIONS_PATH="$PWD/.collections"
+export ANSIBLE_COLLECTIONS_PATH=/path/to/existing-pinned-collections
 ansible-playbook \
   -i ../aap-autodeploy-configascode-secrets/deployment-from-scratch/inventory.yml \
   playbooks/configure-aap-from-scratch.yml \
@@ -1768,39 +1780,48 @@ token update as an uncommitted file while its Git HEAD still precedes that commi
 reconcile it with normal Git operations without discarding other work.
 
 The normal AAP-run path retains its existing remote download and credential
-fallbacks. The optional target admin/image inputs affect the same shared stages
-and CaC, so fixes apply to both entrypoints. A stale registry identity from a
-previous installation is not silently rotated: reconcile/retire it through its
-normal owner before treating a replacement as a new identity.
+fallbacks. A stale registry identity from a previous installation is not silently
+rotated: reconcile/retire it through its normal owner before treating a replacement
+as a new identity.
 
 ### Standalone AAP base configuration tests
 
-Run the direct native fixtures with the existing Python that has PyYAML:
+Run the direct native fixtures with the existing Python that has Ansible/PyYAML:
 
 ```sh
 python3.12 -m unittest discover -s tests -p test_aap_bootstrap.py -v
+python3.12 -m unittest discover -s tests -p test_aap_base_check.py -v
 ```
 
 These execute the actual wrapper preflight/imports, shared-stage variables and
 shared token encryption/edit/mirroring/cleanup. Only external API boundaries are
-replaced with owned local fixtures. Coverage includes selected versus normal
-passwords, zero/multiple/conflicting target selections, missing image inputs,
-the normal remote-source branch, first apply plus repeat token reuse, modified-local-Vault refusal and
-secret-canary suppression. The final eight-test native run passed in 17.494 seconds.
-The actual bundled-collection syntax check, strict production lint on all five
-changed public YAML files (zero warnings/failures), ten private CaC default/override
-renders and native offline installation of the six packaged collections also
-passed. These checks are not a fresh-AAP acceptance test.
+replaced with owned local fixtures. Coverage includes image-free operation with
+no custom-image input, existing vendor-EE selection, unchanged normal defaults,
+private checkout preservation, VPF controls, target conflicts, first/repeat token
+reuse, local-Vault refusal and secret-canary suppression. Bad executable-file
+metadata is introduced only after native startup in an owned fixture; no invalid
+password client is executed. The final guards also reject stale custom-image
+configuration and wrong template bindings while preserving normal-mode defaults.
 
-Actual cold-bootstrap acceptance remains **unverified**: no suitable manually
-installed target or independent custom EE image source was selected or changed.
-After those prerequisites are provided within actual deployment authority, run
-the native entrypoint against that fresh AAP, verify the expected platform/base
-objects and own-API bindings through supported AAP interfaces, then repeat and
-confirm token identities and unrelated resources are preserved. No new-AAP/VM
-provisioning or installed use-case workflow should execute during this test.
-The current native fixtures and syntax checks establish development evidence,
-not formal review or complete recreation.
+All 12 bootstrap and 10 base-check test methods passed under native core 2.16.19
+with Python 3.12.14 and the six pinned collections. These results came from the
+11-method bootstrap run, the additional guard test and the 10-method checker run.
+Entrypoint/shared-stage and checker syntax also passed with those same packages.
+The existing GET-only `playbooks/check-aap-base.yml` accepts the same protected
+`aap_bootstrap_image_free: true` and `aap_bootstrap_job_environment` inputs. It
+checks the registered vendor EE and project/template bindings; custom-Hub-image
+and global-default equality checks do not apply in that mode. The normal checker
+path retains those checks. These source tests do not establish live acceptance.
 
-References: [Ansible playbook reuse](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse.html)
-and [AAP 2.7 Hub image synchronization](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/administer-con_container_registry).
+The authorized fresh-AAP native run and repeat remain pending. Verify actual
+platform/base objects and selected job-EE bindings through supported APIs, then
+repeat and confirm token identities and unrelated resources are preserved.
+No new AAP/VM provisioning, workload job or runtime use-case workflow is needed
+to establish configuration-only acceptance. Later job execution under the vendor
+EE needs its own meaningful runtime verification. Formal project review and
+complete recreation are not established by these focused source checks.
+
+References: [Ansible core 2.16 Vault password-file behavior](https://docs.ansible.com/projects/ansible-core/2.16/reference_appendices/config.html#default-vault-password-file),
+[Ansible playbook reuse](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse.html),
+[AAP 2.7 EE precedence](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/administer-proc_obtain_images),
+and [AAP 2.7 job-template execution environments](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/get_started-con_gs_auto_dev_job_templates).

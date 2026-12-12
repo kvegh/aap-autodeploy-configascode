@@ -23,6 +23,10 @@
 # types are applied. The download stays in the execution environment's
 # scratch directory, which goes away with the job.
 #
+# Native image-free bootstrap applies conditional private definitions and skips
+# custom image synchronization/default changes. Normal AAP-driven runs retain
+# their existing behavior when aap_bootstrap_image_free is absent or false.
+#
 # Rerunnable: everything converges.
 #
 # Credentials: "AutoDeploy - CaC repository" (counter_git_username,
@@ -86,12 +90,24 @@
       ansible.builtin.include_role:
         name: infra.aap_configuration_extended.filetree_read
 
+    - name: Require image-free base data without custom image definitions
+      ansible.builtin.assert:
+        that:
+          - hub_ee_repositories | default([]) | length == 0
+          - controller_execution_environments | default([]) | length == 0
+          - controller_credentials | selectattr('name', 'equalto', 'Automation Hub registry') | list | length == 0
+        fail_msg: Image-free bootstrap requires the matching private CaC without custom EE repository, image or registry credential definitions.
+        quiet: true
+      when: aap_bootstrap_image_free | default(false) | bool
+      no_log: true
+
     - name: Apply the base content tree
       ansible.builtin.include_role:
         name: infra.aap_configuration.dispatch
 
     # The CoP sync role stops waiting after about 50 s.
     - name: Sync the EE repositories from their registries
+      when: not (aap_bootstrap_image_free | default(false) | bool)
       ansible.hub.ah_ee_repository_sync:
         name: "{{ item.name }}"
         wait: true
@@ -102,12 +118,14 @@
 
     # The tree's only EE is the default; the setting takes its id.
     - name: Look up the default EE
+      when: not (aap_bootstrap_image_free | default(false) | bool)
       ansible.controller.execution_environment:
         name: "{{ controller_execution_environments[0].name }}"
         state: exists
       register: aap_base_content_default_ee
 
     - name: Make it the global default EE
+      when: not (aap_bootstrap_image_free | default(false) | bool)
       ansible.controller.settings:
         name: DEFAULT_EXECUTION_ENVIRONMENT
         value: "{{ aap_base_content_default_ee.id }}"
@@ -128,6 +146,16 @@
         name: infra.aap_configuration_extended.filetree_read
       vars:
         dir_orgs_vars: "{{ cac_scratch.path }}/{{ aap_deployer_cac_dir }}"
+
+    - name: Require image-free deployer bindings to use the selected existing environment
+      ansible.builtin.assert:
+        that:
+          - controller_projects | map(attribute='default_environment') | unique | list == [aap_bootstrap_job_environment]
+          - controller_templates | map(attribute='execution_environment') | unique | list == [aap_bootstrap_job_environment]
+        fail_msg: Image-free bootstrap requires project and job bindings to the explicitly selected existing vendor EE.
+        quiet: true
+      when: aap_bootstrap_image_free | default(false) | bool
+      no_log: true
 
     # The project's first sync installs its collections (about 6 min on v30,
     # 14 min on v31); the CoP wait (50 polls) at 30 s per poll covers 1500 s.
