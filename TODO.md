@@ -15,8 +15,10 @@
 These are existing selected/deferred work, not permission to start a campaign.
 Live ownership, blockers and exact native requests remain in Beads.
 
-- Deferred artifact-build host: a separate development VM for EE/artifact builds,
-  publishing ahead of deployment. No deployment-time build or new host is selected.
+- **Deferred custom EE/artifact builds (`bead-wd-0gnz.43`):** Add a repeatable
+  Ansible playbook to build and publish our custom EE images ahead of deployment.
+  The existing separate development VM/build-host work remains deferred. No
+  deployment-time build, new host or builder architecture is selected here.
 - Deferred broad idempotency campaign across rewritten AutoDeploy and the owning
   AIOps, CCNG deployment, Windows and AD projects; assess exact next authorized
   targets/source before running. Existing narrow repeat results do not complete it.

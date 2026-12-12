@@ -1,5 +1,17 @@
 # Design decisions history
 
+## 2026-12-12 20:16:36 CET documentation — Track a custom EE build playbook
+
+The user requested adding a playbook that builds our custom images to the TODO.
+The existing deferred custom EE/artifact-build item now explicitly includes a
+repeatable Ansible playbook to build and publish custom EE images ahead of
+deployment. It reuses bead-wd-0gnz.43; no duplicate task, implementation, build,
+provisioning or builder/registry architecture is selected by this documentation.
+README already links the backlog and needs no change for this clarification.
+Original message time is unavailable; this heading records documentation time.
+This documentation-only change does not advance the executable version.
+
+
 ## 2026-12-12 20:03:37 CET — Record selected ordinary Windows lifecycle acceptance
 
 The user selected a disposable Windows VM for the remaining ordinary checks.
