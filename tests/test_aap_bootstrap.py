@@ -8,14 +8,17 @@ Justification: ../README.md#standalone-aap-base-configuration-tests.
 
 import copy
 import io
+import importlib
 import tarfile
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -377,6 +380,122 @@ class AapBootstrapTests(unittest.TestCase):
                 output = result.stdout + result.stderr
                 self.assertEqual(result.returncode == 0, expected, output)
                 self.assertEqual("IMAGE_INPUT_CONTRACT_PASSED" in output, expected, output)
+
+    def test_actual_private_project_first_repeat_complete_with_native_async_status(self):
+        # Optional paired-source regression: only the selected plain project
+        # definition is read. Python substitutes API I/O, retaining certified
+        # project/main, lifecycle callbacks and native async completion checks.
+        private = os.environ.get("AUTODEPLOY_TEST_PRIVATE_CHECKOUT")
+        runner = shutil.which("ansible-playbook")
+        if not private or not runner:
+            self.skipTest("Existing native Ansible and AUTODEPLOY_TEST_PRIVATE_CHECKOUT are required")
+        definition = Path(private) / "aap-content/usecase-deployer/Default/controller_projects.d/AutoDeploy.yaml"
+        roots = os.environ.get("ANSIBLE_COLLECTIONS_PATH", "").split(os.pathsep)
+        collection_root = next((Path(root) for root in roots if root and
+                                (Path(root) / "ansible_collections/ansible/controller/plugins/modules/project.py").is_file()), None)
+        if collection_root is None:
+            self.skipTest("Existing certified controller collection is required")
+        sys.path.insert(0, str(collection_root))
+        try:
+            project = importlib.import_module("ansible_collections.ansible.controller.plugins.modules.project")
+        finally:
+            sys.path.pop(0)
+        api_class = project.ControllerAPIModule
+        with tempfile.TemporaryDirectory(prefix="aap-project-repeat-") as temporary:
+            directory = Path(temporary)
+            variables = yaml.safe_load(definition.read_text())
+            variables["aap_bootstrap_job_environment"] = "fixture-vendor-ee"
+            render = {"hosts": "localhost", "connection": "local", "gather_facts": False,
+                      "vars": variables, "tasks": []}
+            for mode in (False, True):
+                render["tasks"].append({"name": "Render actual paired project definition",
+                    "ansible.builtin.copy": {"content": "{{ controller_projects[0] | to_json }}",
+                                             "dest": str(directory / (str(mode) + ".json")), "mode": "0600"},
+                    "vars": {"aap_bootstrap_image_free": mode}})
+            path = directory / "render.yml"
+            path.write_text(yaml.safe_dump([render]))
+            env = dict(os.environ, ANSIBLE_LOCAL_TEMP=str(directory / "local"))
+            rendered = subprocess.run([runner, "-i", "localhost,", str(path)], env=env,
+                                      capture_output=True, text=True, timeout=30)
+            self.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
+            normal = json.loads((directory / "False.json").read_text())
+            native = json.loads((directory / "True.json").read_text())
+            self.assertTrue(native["wait"])
+            self.assertFalse(native["update_project"])
+            self.assertTrue(normal["update_project"])
+            record = {}
+            requests = []
+            update = {"id": 9, "status": "successful", "failed": False, "elapsed": 1,
+                      "started": "2026-01-01T00:00:00Z", "finished": "2026-01-01T00:00:01Z",
+                      "scm_revision": "fixture-revision"}
+
+            class Completed(Exception):
+                def __init__(self, value):
+                    self.value = value
+
+            def post(endpoint, **kwargs):
+                requests.append(endpoint)
+                if endpoint == "projects":
+                    record.update(kwargs["data"], id=1, url="/projects/1/", type="project",
+                                  scm_revision="fixture-revision", summary_fields={"current_update": {"id": 9}},
+                                  related={"update": "/projects/1/update/"})
+                    return {"status_code": 201, "json": copy.deepcopy(record)}
+                return {"status_code": 202, "json": {"url": "/project_updates/9/"}}
+
+            def run_project(values):
+                reads = []
+                def factory(argument_spec):
+                    module = object.__new__(api_class)
+                    module.argument_spec = argument_spec
+                    module.params = {key: copy.deepcopy(spec.get("default")) for key, spec in argument_spec.items()}
+                    module.params.update({key: value for key, value in values.items() if key in argument_spec})
+                    module.json_output = {"changed": False}
+                    module.update_secrets = False
+                    module.get_one = lambda *args, **kwargs: copy.deepcopy(record) or None
+                    module.resolve_name_to_id = lambda *args: 1
+                    module.post_endpoint = post
+                    def get(endpoint):
+                        reads.append(endpoint)
+                        return {"json": copy.deepcopy(update)}
+                    module.get_endpoint = get
+                    module.exit_json = lambda **value: (_ for _ in ()).throw(Completed(value))
+                    module.fail_json = lambda **value: self.fail(str(value))
+                    return module
+                with patch.object(project, "ControllerAPIModule", side_effect=factory), patch.object(project.time, "sleep"):
+                    with self.assertRaises(Completed) as result:
+                        project.main()
+                return result.exception.value, reads
+
+            initial, initial_reads = run_project(native)
+            self.assertTrue(initial["changed"])
+            self.assertEqual(initial_reads, ["/project_updates/9/"])
+            self.assertEqual(requests, ["projects"])
+            record["summary_fields"] = {}
+            repeated, repeat_reads = run_project(native)
+            self.assertFalse(repeated["changed"])
+            self.assertEqual(repeat_reads, [])
+            self.assertEqual(requests, ["projects"])
+            collision, collision_reads = run_project(normal)
+            self.assertEqual(collision_reads, ["/project_updates/9/"])
+            self.assertEqual(requests, ["projects", "/projects/1/update/"])
+            self.assertEqual(collision["finished"], update["finished"])
+            cache = directory / "async"
+            cache.mkdir()
+            tasks = []
+            for name, result in (("initial", initial), ("repeat", repeated), ("collision", collision)):
+                (cache / name).write_text(json.dumps(result))
+                tasks.append({"ansible.builtin.async_status": {"jid": name}, "register": name})
+            tasks.append({"ansible.builtin.assert": {"that": ["initial is finished", "repeat is finished",
+                "initial.changed", "not repeat.changed",
+                "not (collision is finished) if ansible_version.full is version('2.19', '<') else true"]}})
+            tasks.append({"ansible.builtin.debug": {"msg": "PROJECT_REPEAT_ASYNC_PASSED"}})
+            path = directory / "completion.yml"
+            path.write_text(yaml.safe_dump([{"hosts": "localhost", "connection": "local", "gather_facts": False,
+                                             "vars": {"ansible_async_dir": str(cache)}, "tasks": tasks}]))
+            completed = subprocess.run([runner, "-i", "localhost,", str(path)], env=env,
+                                       capture_output=True, text=True, timeout=30)
+            self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+            self.assertIn("PROJECT_REPEAT_ASYNC_PASSED", completed.stdout)
 
     def test_shared_base_skips_image_actions_only_in_image_free_mode(self):
         runner = shutil.which("ansible-playbook")

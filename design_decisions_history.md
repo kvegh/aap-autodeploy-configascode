@@ -1,5 +1,34 @@
 # Design decisions history
 
+## 2026-12-12 20:26:18 CET documentation — Avoid native repeat project-update completion collision
+
+The first image-free native configuration succeeded, but its explicit repeat
+encountered a pinned controller 4.8.11/core 2.16 async completion collision:
+the completed forced project update returned API started/finished timestamps,
+while native async completion requires its own completion marker. This is a local
+wait failure, not evidence that the remote update remained active. Exact target,
+operation timestamps and interruption evidence remain in the private companion.
+
+The narrow paired 0.32.1 correction disables forced project refresh only for
+image-free configuration. Initial project creation retains wait:true and its
+automatic sync; normal AAP-driven configuration retains update_project:true.
+An unchanged native repeat does not force a new fetch. Later job source freshness
+retains the existing update-on-launch/cache policy, and a configuration repeat
+alone cannot guarantee fetching a newly published commit. An explicit project
+sync remains available through its normal procedure. No vendor patch, dependency
+upgrade, wait-error suppression or new helper is introduced.
+
+A focused regression renders the actual paired private project definition,
+executes installed certified module lifecycle/wait code against local API
+fixtures and uses native core 2.16 async_status to verify first/repeat completion.
+The normal forced-update response reproduces the timestamp collision as a
+negative control. The check passed in 2.929s; test start wall-clock time is unknown,
+and its terminal success was collected before the verified 20:25:46 CET clock
+read on 2026-12-12. Existing source suites were not repeated without a new reason.
+Live retry acceptance remains with the primary operator; this entry claims no
+new live outcome. Implementation commit reference follows coordinated publication.
+
+
 ## 2026-12-12 20:16:36 CET documentation — Track a custom EE build playbook
 
 The user requested adding a playbook that builds our custom images to the TODO.

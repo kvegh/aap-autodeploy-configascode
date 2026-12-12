@@ -1742,6 +1742,16 @@ Normal AAP-driven stages leave the flag absent/false and retain the existing
 custom-image import, bindings and global-default behavior. The same shared
 configuration code remains responsible for both paths.
 
+Image-free project configuration retains `wait: true`: initial project creation
+starts its normal SCM sync and the module waits for that update before dependent
+templates are applied. An unchanged repeat does not force another SCM fetch
+(`update_project: false` in this mode). This avoids the pinned controller
+module's API timestamp fields colliding with native core 2.16 async completion.
+Normal AAP-driven mode retains forced project updates. Later job launches retain
+the project's existing update-on-launch/cache policy; an image-free configuration
+repeat alone does not guarantee a fresh fetch after a new source commit. Use the
+normal project-sync procedure when that freshness is required.
+
 Prerequisites:
 
 - Native Ansible with the six pinned collection packages from the private
@@ -1822,21 +1832,37 @@ All 12 bootstrap and 10 base-check test methods passed under native core 2.16.19
 with Python 3.12.14 and the six pinned collections. These results came from the
 11-method bootstrap run, the additional guard test and the 10-method checker run.
 Entrypoint/shared-stage and checker syntax also passed with those same packages.
-The existing GET-only `playbooks/check-aap-base.yml` accepts the same protected
+A further paired-source regression passed under the same native core in 2.929s.
+It renders the actual private AutoDeploy project definition, exercises the
+installed certified module's first/repeat lifecycle with local API fixtures,
+and checks native async completion, including the forced-update collision as a
+negative control. Run it with the existing paired checkout and collection path:
+
+```sh
+AUTODEPLOY_TEST_PRIVATE_CHECKOUT=/path/to/existing-private-checkout \
+  python3.12 -m unittest discover -s tests -p test_aap_bootstrap.py -k actual_private_project -v
+```
+
+This optional check reads only the plain project definition, not Vault data,
+and performs no live API operation. The existing GET-only `playbooks/check-aap-base.yml` accepts the same protected
 `aap_bootstrap_image_free: true` and `aap_bootstrap_job_environment` inputs. It
 checks the registered vendor EE and project/template bindings; custom-Hub-image
 and global-default equality checks do not apply in that mode. The normal checker
 path retains those checks. These source tests do not establish live acceptance.
 
-The authorized fresh-AAP native run and repeat remain pending. Verify actual
-platform/base objects and selected job-EE bindings through supported APIs, then
-repeat and confirm token identities and unrelated resources are preserved.
-No new AAP/VM provisioning, workload job or runtime use-case workflow is needed
-to establish configuration-only acceptance. Later job execution under the vendor
-EE needs its own meaningful runtime verification. Formal project review and
-complete recreation are not established by these focused source checks.
+The selected fresh-AAP native first application passed on 2026-12-12 CET in
+7m03.679s (658 OK, zero failed/unreachable). The maintained GET-only checker then
+passed 287 tasks with zero changes or failures. Independent comparison preserved
+all 46 factory objects, the five original vendor EEs and null global default;
+no custom image repository or origin registry was created and no workload ran.
+The explicit repeat is in progress; token identity reuse and final preservation
+remain pending its actual result. The private companion retains exact target,
+source, command and receipt evidence. This verifies configuration only. Later
+job execution under the vendor EE needs its own meaningful runtime verification;
+formal project review and complete recreation remain separate.
 
 References: [Ansible core 2.16 Vault password-file behavior](https://docs.ansible.com/projects/ansible-core/2.16/reference_appendices/config.html#default-vault-password-file),
 [Ansible playbook reuse](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse.html),
+[AAP 2.7 project synchronization/cache behavior](https://docs.redhat.com/de/documentation/red_hat_ansible_automation_platform/2.7/develop-ref_projects_manage_playbooks_with_source_control),
 [AAP 2.7 EE precedence](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/administer-proc_obtain_images),
 and [AAP 2.7 job-template execution environments](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/get_started-con_gs_auto_dev_job_templates).
