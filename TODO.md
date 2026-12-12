@@ -37,10 +37,6 @@ on an existing test AAP (0.27.0); fresh provisioning/self-reapply remain separat
 
 ## Additional continuation items
 
-- **Native base configuration without a custom image (`bead-wd-155r`):** Source
-  implementation has resumed. Finish the image-free native configuration path;
-  live fresh-target validation waits for resources after Windows verification.
-  See the [native base procedure](README.md#standalone-aap-base-configuration).
 - **New subscription manifest (`bead-wd-0gnz.52`, deferred):** Reconcile whether
   the requested manifest is still needed with the current service-account
   subscription path. Follow the [private companion prerequisites](https://github.com/kvegh/aap-autodeploy-configascode-secrets#readme)

@@ -1,5 +1,19 @@
 # Design decisions history
 
+## 2026-12-12 20:34:07 CET — Complete native image-free base acceptance
+
+Fresh native first application and the corrected 0.32.1 repeat passed. Final
+maintained GET-only acceptance passed 287 tasks with zero changes or failures.
+Independent comparison preserved all 46 factory and 73 post-first object
+fingerprints, both token identities/values, vendor EEs, global default and Hub
+state. No workload job ran. The native repeat reported 13 changes for protected
+credential/remote updates and collection sync; this is scoped repeat acceptance,
+not zero-write idempotency. Exact evidence and recovery remain in the private
+companion. Remove the completed native item from TODO; the requested custom-image
+build playbook stays in the existing deferred artifact item. Later workload
+compatibility, full recreation and formal review remain separate. Version stays
+0.32.1; this outcome documentation changes no code or architecture.
+
 ## 2026-12-12 20:26:18 CET documentation — Avoid native repeat project-update completion collision
 
 The first image-free native configuration succeeded, but its explicit repeat
@@ -26,7 +40,7 @@ negative control. The check passed in 2.929s; test start wall-clock time is unkn
 and its terminal success was collected before the verified 20:25:46 CET clock
 read on 2026-12-12. Existing source suites were not repeated without a new reason.
 Live retry acceptance remains with the primary operator; this entry claims no
-new live outcome. Implementation commit reference follows coordinated publication.
+new live outcome. Public regression/metadata implementation: `3f844ba0f948201db5561702f6f4fafcb00a0579`; the paired private project flag supplies the native-only correction.
 
 
 ## 2026-12-12 20:16:36 CET documentation — Track a custom EE build playbook
@@ -96,7 +110,7 @@ and three previously tracked deferred topics: subscription-manifest relevance,
 runtime Vault/CaC placement and a separate generic CaC-apply repository proposal.
 This preserves their existing deferred status; it does not select a new repository,
 move protected data or authorize subscription/portal changes.
-Implementation commit reference will follow the coordinated implementation commit.
+Implementation: `e930938c868c9586cd9fffe5d956269a6a664d74`.
 
 ## 2026-12-12 CET — Image-free native base configuration clarified; live test deferred
 

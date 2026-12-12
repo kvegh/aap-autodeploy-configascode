@@ -60,7 +60,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.32.0**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.32.1**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the
@@ -1855,9 +1855,12 @@ The selected fresh-AAP native first application passed on 2026-12-12 CET in
 passed 287 tasks with zero changes or failures. Independent comparison preserved
 all 46 factory objects, the five original vendor EEs and null global default;
 no custom image repository or origin registry was created and no workload ran.
-The explicit repeat is in progress; token identity reuse and final preservation
-remain pending its actual result. The private companion retains exact target,
-source, command and receipt evidence. This verifies configuration only. Later
+The corrected 0.32.1 repeat then passed in 4m30.179s (641 OK,13 changed,zero failures);
+its maintained checker again passed287 tasks with zero changes/failures. Independent
+comparison preserved all 73 post-first object IDs/configuration fingerprints and
+both canonical token identities/values. The native 13 changes include protected
+credential/remote refresh and collection sync; this is not zero-write idempotency.
+The private companion retains exact target, source, command and receipt evidence. This verifies configuration only. Later
 job execution under the vendor EE needs its own meaningful runtime verification;
 formal project review and complete recreation remain separate.
 
