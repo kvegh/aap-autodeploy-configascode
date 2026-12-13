@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Publish checker cleanup patch 0.35.2 — 2026-12-13 14:29:30 CET
+
+Implementation commit `b8a163ee9eff3697f642b249fdf0ef29e85cf21f` and paired companion commit
+`f3eb2f0cacdd506dc111af48f16bdf7bd2a12ee8` were independently matched on their existing remote main
+branches. Relevant native tests and strict lint passed. Live import/removal
+acceptance remains in progress; source publication does not establish it.
+
 ## Verify local-source checker cleanup correction (0.35.2) — 2026-12-13 CET
 
 Native regressions reproduced deletion of caller-owned synthetic source on both

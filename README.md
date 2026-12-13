@@ -4,9 +4,10 @@ Patch **0.35.2** corrects read-only lifecycle-checker cleanup: a selected local
 CaC directory is preserved, and only downloaded scratch is removed. All ten
 checker cases pass on core 2.20; the two new cases also pass on core 2.16.
 Deployment/removal behavior and CaC object payloads are unchanged.
+Patch commit `b8a163ee9eff3697f642b249fdf0ef29e85cf21f` was independently matched on remote main.
 
 
-Verification patch `fc9243ca2f8202ec02adb76e62e070cfd50b6d02` was independently matched on remote main.
+Previous verification patch `fc9243ca2f8202ec02adb76e62e070cfd50b6d02` was independently matched on remote main.
 Live acceptance remains unverified.
 
 Rebuild a physical host and an Ansible Automation Platform instance from
@@ -14,7 +15,7 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
-Working source **0.35.2** includes **Remove UseCase from AAP**: Plan → Infrastructure →
+Published source **0.35.2** includes **Remove UseCase from AAP**: Plan → Infrastructure →
 AAP content → AAP configuration reversal → Verification. It tracks per-AAP object
 consumers and cross-AAP VM consumers in private encrypted CaC. Read the
 [lifecycle procedure and verification limits](usecase_lifecycle.md); live removal
