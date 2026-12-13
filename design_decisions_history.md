@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Align optional shared-credential metadata with base — 2026-12-13 14:56:12 CET
+
+Live acceptance stopped before mutation because the optional AutoDeploy CaC
+requires different descriptions for two credentials already provided by base.
+The strict read-only reference guard correctly refused those differences.
+Align only those two private descriptions with the canonical base definitions;
+keep their identity, type, inputs and the guard unchanged. This is a focused CaC
+correction within the approved shared-resource design, with no credential
+replacement or new architecture. Validate every selected resource in the pure
+plan before retrying only the failed content stage. Runtime code is unchanged.
+The corrected full 44-resource pure plan passes with both description checks
+retained; parsed comparison proves all other credential fields unchanged.
+The YAML parses and whitespace validation is required before publication.
+No runtime code changed or live retry occurred in this validation.
+Implementation and publication references follow delivery.
+
 ## Publish concise TODOs — 2026-12-13 14:42:06 CET
 
 Documentation `458f23a188060dc35f8740c73564ae71eab2abee` reduced TODO from
