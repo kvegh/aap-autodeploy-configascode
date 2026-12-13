@@ -1,11 +1,23 @@
 # Design decisions history
 
 
+## 2026-12-13 02:34:05 CET — Verify the clean licensed native-test fixture
+
+The existing individual software stages and certified subscription-only role
+completed. Post-readback preserved 50 factory objects, vendor EEs and global
+default; only license/client settings changed. No job/workflow/token or managed
+base configuration was added. The prepared inventory/command is for a separate
+user-run native test; that test remains unrun. Existing guests were preserved.
+Protected target identities and exact receipts stay in the private companion.
+Executable 0.32.1 is unchanged; this records the earlier approved fixture scope,
+not native first/repeat acceptance or a formal code review.
+
+
 ## 2026-12-13 01:54 CET — Separate a licensed fixture from the user's native test
 
 The user selected another software/subscription-only AAP and approved preparing
 its API inventory and exact native command. Actual platform/base configuration
-remains for the user to run. Reuse individual existing30–52 jobs, the existing
+remains for the user to run. Reuse individual existing 30–52 jobs, the existing
 certified subscription role and selected protected inputs; preserve other guests.
 Later jobs require `autodeploy_deployment_version` for the confirmed generation;
 the optional stage30 `deployment_version` is a different input. No new workflow,

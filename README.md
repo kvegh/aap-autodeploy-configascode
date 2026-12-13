@@ -59,7 +59,10 @@ Complete only subscription attachment through the existing service-account path
 or subscription wizard. Do not run full stage60/70. Verify trusted HTTPS, the
 subscription and preserved factory state before the user runs the native base
 entrypoint. Preparing a target inventory/command does not execute that test.
-Environment-specific selections and receipts stay in the private companion.
+Environment-specific selections and receipts stay in the private companion. A new
+software/subscription-only fixture passed on 2026-12-13 CET: all 50 captured factory objects,
+vendor EEs and global default were preserved; only licensing settings changed.
+No platform/base or user-native test ran as part of that preparation.
 
 ## Repository continuity and current limits
 
