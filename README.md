@@ -1952,6 +1952,11 @@ templates and their schedules receive `sim_roi` alongside `automation_dashboard`
 `sim-roi` is superseded. Intelligent Assistant has no separate existing labelable
 Controller object; its installation remains part of the software stage.
 
-Source syntax and focused lint checks passed; the private companion records the
-separate pending selected-test-AAP-only rollout and preservation checks.
+Source syntax and focused lint checks passed. The selected test-AAP acceptance
+matched all 19 existing object label sets and all 11 intended global names.
+GET-only verification and an unchanged repeat passed with zero changes, while
+non-label API-visible configuration and object counts were preserved. Final
+helper 0.33.1 passed same-state qualification with 229 OK, zero changed/failed
+and empty stderr. Production was excluded; exact target identity, timings and
+qualified coverage are recorded in the private companion.
 This change is not a full application redeployment or a formal code review.

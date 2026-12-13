@@ -50,10 +50,14 @@ certified modules and a shared YAML anchor. All four resolved dictionaries are
 exactly equal to the old group; every other task value is unchanged. This removes
 unused module metadata resolution without changing credentials, API behavior,
 labels, dependencies or scope. Only the selected test AAP is authorized for the
-rollout; production is excluded. Syntax and strict offline lint passed. A final
-same-state application and independent verification of this warning correction
-remain pending; the private companion owns exact target/results. This is not a
-formal whole-project review. Implementation: `541959de6ca42c19e1031de7c34c93a5a307c9db`.
+rollout; production is excluded. Syntax and strict offline lint passed. Final
+real-target same-state qualification passed with 229 OK, zero changed/failed
+and empty stderr. Independent readback matched all 19 declared label sets and
+11 intended global names; non-label API-visible configuration and object counts
+were preserved. GET-only verification and unchanged repeat also passed. The
+private companion owns exact target identity, intervals and qualified coverage.
+This is label-configuration acceptance, not workload deployment or a formal
+whole-project review. Implementation: `541959de6ca42c19e1031de7c34c93a5a307c9db`.
 
 
 ## Correct the public label-rollout scope record — 2026-12-13 11:05:12 CET
