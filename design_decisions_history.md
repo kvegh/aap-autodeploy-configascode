@@ -32,6 +32,47 @@ checker has executed the unsafe local-path combination. The approved base config
 unchanged 0.35.1 deployment source while this independent check-only patch is
 prepared; no provisioning/workload scope is added.
 
+## Consolidate deferred work and correct deployer ownership — 2026-12-13 CET
+
+The user requested necessity estimates for unfinished records, transfer of
+deferred TODO work into the owning repositories, and review of the remainder for
+completed, duplicate or superseded work. This is repository maintenance, not a
+resumption of the recorded work or approval of its proposed architecture.
+The agent estimates in TODO use a 1–10 necessity scale; they are not user-set
+priority. The user's standing rule requires project information rated 6–10 to
+remain in its repositories continuously, without depending on old chats/Beads.
+Explicitly requested deferred backlog transfers are retained even below that
+threshold. Exact original user-message times are unavailable.
+
+The existing TODO now combines the current deferred review/idempotency/removal,
+artifact, subscription and runtime-configuration items with still-valid older
+capture/ownership, pre-rekey routing, joint-helper-review, host-key and optional
+platform follow-ups. The independent External CloudCLI CaC proposal remains
+future planning, with repository/design/credential ownership unselected; AIOps'
+CCNG replacement does not withdraw it. Formal review names all agreed projects,
+requires actual owning review reports and preserves the joint-review/installation
+boundaries.
+It also retains the predecessor dependency-audit false-clean limitation and the
+distinct post-review fresh-deployment acceptance. The remote Red Hat registration
+cleanup gap now has a concrete TODO; reachable-guest unregistration does not
+complete it. Protected incident details, consumer mappings and unresolved
+credential decisions remain in their private owning repositories.
+
+The former separate-deployer TODO contradicted the actual 2026-11-22 user
+decision, already recorded in the generic framework history below: keep the
+deployer in AutoDeploy base, not a separate repository. The correction preserves
+that choice and subsequent implementation. The older undecided build location
+is likewise qualified by the selected separate development build host of
+2026-11-20, without selecting a specific host, registry or new builder.
+
+Source references and estimates are preserved beside the deduplicated TODOs.
+Historical task retirement must not be reported as completed functionality:
+current lifecycle live acceptance, exhaustive capture/recreation, broad repeats
+and formal reviews retain their documented limits. Existing holds, native
+requests and operational owners are unchanged. No credential selection,
+installation, AAP/host/VM action, new test or runtime-version change was performed.
+Prepared documentation is not yet a publication or task-closure claim; the final
+documentation commit/publication evidence must be recorded after integration.
 
 ## Publish AutoDeploy verification patch 0.35.1 — 2026-12-13 13:40:51 CET
 

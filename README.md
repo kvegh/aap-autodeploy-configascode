@@ -213,6 +213,14 @@ target and effects determine its scope. The production reference stays preserved
 
 Selected future work and holds are retained in the existing [backlog](TODO.md):
 
+The backlog records unmet outcomes, necessity estimates and resume conditions
+independently of historical Beads records. It also retains the 2026-11-22
+decision that the generic use-case deployer stays in AutoDeploy base; the earlier
+separate-repository proposal is superseded. Deferred formal review includes the
+remaining helper/dependency assessment and subsequent separately authorized
+fresh-deployment proof. These are distinct from the current source/runtime
+acceptance evidence below.
+
 - Artifact/EE builds belong on a separate development VM, outside AAP deployment
   (user decision 2026-11-20). This supersedes the earlier undecided build location;
   the build-host delivery remains deferred, with no particular host selected here.
