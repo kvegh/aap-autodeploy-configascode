@@ -5,11 +5,12 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
-Source **0.35.0** adds **Remove UseCase from AAP**: Plan → Infrastructure →
+Published source **0.35.0** adds **Remove UseCase from AAP**: Plan → Infrastructure →
 AAP content → AAP configuration reversal → Verification. It tracks per-AAP object
 consumers and cross-AAP VM consumers in private encrypted CaC. Read the
 [lifecycle procedure and verification limits](usecase_lifecycle.md); live removal
 acceptance remains unverified.
+Implementation `47e60516d64276bac87dd3d29d324b0668db1905` was independently verified on remote main.
 
 The [use-case label naming decision](design_decisions_history.md#2026-12-13--use-case-label-names-selected-table-only)
 records the six user-selected names and the remaining proposals. This is a naming

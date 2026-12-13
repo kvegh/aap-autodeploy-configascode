@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Publish lifecycle source 0.35.0 — 2026-12-13 13:31:07 CET
+
+Implementation commit `47e60516d64276bac87dd3d29d324b0668db1905` delivers the approved per-instance shared-object
+lifecycle and five-stage Remove UseCase workflow with the additional encrypted
+VM consumer registry. SSH push was followed by a fresh remote main lookup
+matching that exact implementation commit. The paired source uses AAP Base
+execution objects and preserves optional AutoDeploy/runtime boundaries.
+
+Scoped native tests and development lint evidence are documented separately.
+New large-state and real failure-publication checks pass; no live AAP update,
+provisioning or removal has been launched. Publication is not deployed or formal
+review acceptance. Older targets require the paired base template/input update
+before tracked jobs; incomplete historical provenance remains a hold.
+
+
 ## Final native correction verification — 2026-12-13 CET
 
 The durable before-state/failure corrections pass seven affected present cases
