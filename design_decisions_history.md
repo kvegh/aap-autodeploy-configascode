@@ -1,5 +1,11 @@
 # Design decisions history
 
+## Keep TODOs concise — 2026-12-13 CET
+
+The user requested high-level TODO summaries. Condense the consolidated entries
+to goals, essential constraints and completion checks; preserve all 19 migration
+references, holds, existing sections and published fragment links. No work is resumed.
+
 ## Publish deferred backlog consolidation — 2026-12-13 14:33:10 CET
 
 Documentation commit `da3d5ab42598fe86312f8d30da50548c2a484682` consolidates the
