@@ -5,6 +5,11 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
+The [use-case label naming decision](design_decisions_history.md#2026-12-13--use-case-label-names-selected-table-only)
+records the six user-selected names and the remaining proposals. This is a naming
+record; installed AAP labels are unchanged. The VM lifecycle verification fixture
+is internal test content, not a separate demo use case.
+
 For a manually installed AAP, use the [native standalone base entrypoint](#standalone-aap-base-configuration): the same platform/base stages, without another AAP or an EE running the playbook.
 
 **Provisioning boundary:** AutoDeployer registers generic VM job templates

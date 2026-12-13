@@ -1,5 +1,41 @@
 # Design decisions history
 
+## 2026-12-13 — Use-case label names selected (table only)
+
+Recorded 2026-12-13 10:17:28 CET; exact user-message time is unavailable.
+The user selected these six names while correcting the use-case label table:
+
+| Use case or integration | Selected label |
+| --- | --- |
+| Active Directory | `windows_ad` |
+| RHEL sniper patching | `sniper_patching` |
+| AutoDeploy | `aap_autodeploy` |
+| AIOps self-healing | `aiops_selfhealing` |
+| Assistant Team | `assistant_team` |
+| AAP intelligent assistant / Lightspeed integration | `intelligent_assistant` |
+
+These replace the earlier table proposals `ad`, `sniper`, `autodeploy`, `aiops`,
+`assistants` and `lightspeed`, respectively. Multiple words use underscores, as
+selected by the user. Other table labels remain proposals: `windows_patching`,
+`orchestrator`, `ccng`, `elastic` and `tra_dev`. The Intelligent Assistant is an
+integration currently owned by AutoDeploy software installation, not a separate
+catalog workflow; Elastic and TRA-dev are delivered additions without an
+established legacy-rewrite claim.
+
+The `VM lifecycle test` entry is a disposable verification fixture owned by this
+project and its private companion. It exercises the existing generic VM jobs;
+it is not a separate project or a normal deployable demo use case and must be
+excluded from the user-facing use-case label table. Its existing private fixture
+configuration and bounded verification record remain unchanged.
+
+Scope and status: naming decision and corrected table only. No playbook, catalog,
+CaC label, installed AAP object or provisioning boundary is changed. In particular,
+this does not claim that the existing `aap-autodeploy` label has been renamed or
+that AutoDeploy has moved out of base. Applying labels or changing that boundary
+is separate work requiring its actual authorized scope. Executable version
+remains 0.32.1; there is no code implementation commit for this decision.
+
+
 
 ## 2026-12-13 02:34:05 CET — Verify the clean licensed native-test fixture
 
