@@ -149,6 +149,16 @@ Selected future work and holds are retained in the existing [backlog](TODO.md):
   or infrastructure cleanup. Standalone VM retirement still preserves recreation
   inputs. See the [recorded requirement](design_decisions_history.md#2026-12-13--combine-use-case-removal-and-infrastructure-retirement).
 
+
+Use-case removal covers effects of the Deploy UseCase jobs only, including their
+infrastructure. Resources later created by workload jobs remain outside its scope.
+Reversal must restore the applicable prior AAP configuration and preserve remaining
+use cases. Use CoP implementations wherever supported; shared-object ownership and
+guarded field-restoration handling remain design proposals. Source checks already
+show shared base and cross-use-case dependencies, so applying absent blindly to a
+whole use-case tree is not a safe removal implementation. See the
+[scope and reversal decision](design_decisions_history.md#2026-12-13--scope-removal-to-deployment-effects-and-prefer-cop-reversal).
+
 ### Capture is not complete recovery evidence
 
 The current apply path pins `infra.aap_configuration` 4.11.1 and

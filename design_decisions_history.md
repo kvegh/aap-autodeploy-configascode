@@ -1,5 +1,43 @@
 # Design decisions history
 
+## 2026-12-13 — Scope removal to deployment effects and prefer CoP reversal
+
+Recorded 2026-12-13 10:51:05 CET; exact user-message time is unavailable.
+
+The user clarified that removal covers objects, configuration changes and
+infrastructure created or modified by Deploy UseCase jobs. Resources later
+created by executing the installed workload jobs are outside that removal scope;
+for example, uninstalling deployment tooling does not retire environments that
+its runtime provisioning workflows previously created. This narrows the earlier
+combined-removal requirement without separating its deployment-time infrastructure
+cleanup from AAP-content removal.
+
+The user requires reversal playbooks for configuration changes so the applicable
+prior AAP state can be restored. The user also directs use of CoP implementation
+wherever supported, preserving the existing filetree/dispatch and native object
+roles instead of replacing supported behavior with custom implementations.
+Explicit reversal is needed for remaining capabilities and configuration whose
+previous values cannot be expressed as object deletion.
+
+A bounded source audit confirmed shared base objects and cross-use-case
+references, including duplicate base/full-AutoDeploy declarations, shared Hub
+sources and a runtime cross-project deployment-template dependency. CaC object
+references identify dependencies; labels are not deletion authority. These are
+source findings, not a complete live-state dependency audit. Shared-secret value
+reuse does not imply that separately named credential objects are the same object.
+
+One authoritative owner per shared object, declared cross-use-case requirements,
+and guarded restoration of changed fields are proposals for discussion, not an
+implemented ownership registry or a selected new storage architecture. A reversal
+must preserve remaining deployments and later valid changes; an unavailable prior
+value cannot honestly be claimed restored. Protected prior values must remain in
+the established encrypted input architecture, not plaintext logs or API exports.
+
+Status: requirements and source findings recorded only. No executable changes,
+AAP operations, decryption, resource removal or secret capture ran for this audit.
+No runtime implementation commit exists; this documentation does not advance the
+executable version.
+
 ## 2026-12-13 — Apply the selected project labels through owning CaC
 
 The user approved replacing former project labels, retaining the two sniper OS
