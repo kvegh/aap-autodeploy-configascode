@@ -30,6 +30,15 @@ Live ownership, blockers and exact native requests remain in Beads.
   from private Git and commit. Automated Git cleanup is not implemented by this
   note. Delete-by-omission was not selected; a timestamped archive is undecided.
   VM retirement retains its declarative recreation configuration.
+- **Later use-case removal review (`bead-wd-0gnz.56`):** Verify the combined
+  removal workflow selects only objects, configuration changes and infrastructure
+  created or modified by the Deploy UseCase jobs. Resources later created by
+  running the installed use case's workload jobs are outside the removal scope.
+  Review direct and indirect deletion effects, shared/base dependencies and
+  restoration of prior configuration. Include a regression scenario proving
+  runtime-created external resources remain after use-case removal. CoP remains
+  the implementation choice wherever supported. This reminder authorizes no
+  implementation, cleanup run or resumption of deferred review work.
 
 The original short deletion/Git-cleanup notes above are qualified by this sequence.
 AutoDeploy's ordinary use-case catalog registration is now implemented and passed

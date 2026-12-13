@@ -2,6 +2,13 @@
 
 ## 2026-12-13 — Scope removal to deployment effects and prefer CoP reversal
 
+Follow-up user instruction on 2026-12-13 CET (exact message time unavailable):
+retain this deployment-only cleanup boundary as an explicit later-review item.
+The existing deferred removal record and public `TODO.md` now require checks of
+scope, shared dependencies, direct/indirect deletion effects and preservation of
+runtime-created external resources. This records the reminder without resuming
+implementation or the deferred review campaign.
+
 Recorded 2026-12-13 10:51:05 CET; exact user-message time is unavailable.
 
 The user clarified that removal covers objects, configuration changes and
