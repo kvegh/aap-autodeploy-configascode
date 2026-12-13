@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Link the deferred CaC documentation idea — 2026-12-13 CET
+
+The user asked whether automatic structured documentation from CaC is listed in
+AutoDeploy's TODO. It was captured in the Setup TODO only. Add a concise linked
+AutoDeploy entry to that same deferred idea, preserving the original need to
+agree format/tooling/protected-data handling later. No generator design, tool
+or implementation was selected or started. Existing README links already make
+the TODO discoverable; runtime version is unchanged by this documentation edit.
+
+## Approve focused native planner input copying — 2026-12-13 17:23:06 CET
+
+The user explicitly approved the focused planner fix and native regression
+checks after the synthetic core 2.20 diagnosis. Materialize input mapping/list
+structure once while preserving scalar values, literal content and safety tags;
+keep all lifecycle validation and ownership guards unchanged. The diagnostic
+JSON round trip is not the selected implementation because it drops metadata.
+Use the existing plugin and tests, without a new framework or dependency.
+
+The user separately approved bounded read-only guest/hypervisor diagnostics
+using existing protected connection details with unchanged keys and host trust.
+This grants no live state change. Actual message times are unavailable; this
+entry's timestamp is its recording time. Implementation/test/publication and
+any later live acceptance must remain distinct and evidenced.
+
 ## Record terminal native-worker failure and held acceptance — 2026-12-13 CET
 
 The live content retry terminated during pure present planning with Ansible's

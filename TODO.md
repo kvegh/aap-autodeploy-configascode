@@ -61,6 +61,11 @@ installation, protected-input and production boundaries still apply.
 
 ## Build and configuration follow-ups
 
+- **Structured CaC documentation** (`bead-wd-y1ut`, 5/10): Generate readable,
+  structured documentation from actual CaC. Keep this idea deferred; format,
+  tooling and protected-data handling require later agreement. See the existing
+  [Setup TODO](https://github.com/kvegh/Setup-Agentic-Dev-Environment/blob/main/TODO.md#open-work).
+
 - **Custom EE/artifact builds** (`bead-wd-0gnz.43`, 6/10; predecessor
   `bead-wd-72f.31.6.5.1`, 3/10): Build/publish reproducibly with Ansible on the
   selected separate development VM before deployment. Specific host/registry/
