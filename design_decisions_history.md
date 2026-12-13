@@ -60,8 +60,10 @@ syntax checks and focused strict production lint passed. All forty existing CaC
 objects preserve non-label fields. The isolated public executable files are byte
 identical to that validated source; only additive documentation conflicts were
 reconciled against newer published requirements. Implementation references are
-recorded after publication. The v41-only rollout and formal review remain
+recorded below. The v41-only rollout and formal review remain
 unverified; no production/main AAP mutation is authorized.
+
+Label alignment implementation: `2c72b36ddc789a25372e456c3f5f1cfe0c853ee8`.
 
 
 ## 2026-12-13 — Combine use-case removal and infrastructure retirement
