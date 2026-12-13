@@ -58,7 +58,7 @@ def fixture():
 
 
 class LifecycleCheckTests(unittest.TestCase):
-    def run_checker(self, scenario="success"):
+    def run_checker(self, scenario="success", source_mode=None):
         runner = shutil.which("ansible-playbook")
         if not runner:
             self.skipTest("Existing native ansible-playbook is required")
@@ -94,11 +94,29 @@ class LifecycleCheckTests(unittest.TestCase):
             (scratch / "protected-fixture").write_text(CANARY)
             def write_tasks(name, content):
                 (tasks / name).write_text(yaml.safe_dump(content, sort_keys=False))
-            write_tasks("usecase-repository-download.yml", [{"ansible.builtin.set_fact": {
+            repository_tasks = [{"ansible.builtin.set_fact": {
                 "usecase_catalog": {"Example": {"project_label": "example"}},
                 "usecase_target_aap_fqdn": "example.invalid",
                 "vaulted_aap_instance_tokens": {"fixture-aap": {"mcp": CANARY}},
-                "usecase_scratch": {"path": str(scratch)}}}])
+                "usecase_scratch": {"path": str(scratch)}}}]
+            local_cac, selection_file = directory / "caller-owned-cac", directory / "selected-source.json"
+            if source_mode:
+                self.assertIn(source_mode, ["local", "downloaded"])
+                local_cac.mkdir(mode=0o700)
+                (local_cac / "caller-sentinel").write_text(CANARY)
+                # Preserve native source selection/tempfile registration; only
+                # download/unpack transport effects are owned local fixtures.
+                private_download = yaml.safe_load((ROOT / "playbooks/tasks/private-repository-download.yml").read_text())
+                private_download[0]["block"] = [private_download[0]["block"][0], {
+                    "name": "Stage only a synthetic downloaded source sentinel",
+                    "ansible.builtin.copy": {"content": CANARY,
+                        "dest": "{{ cac_downloaded_scratch.path }}/downloaded-sentinel", "mode": "0600"},
+                    "no_log": True}]
+                write_tasks("private-repository-download.yml", private_download)
+                repository_tasks = [{"ansible.builtin.include_tasks": "private-repository-download.yml"}] + repository_tasks + [{
+                    "ansible.builtin.copy": {"content": "{{ {'path': cac_scratch.path} | to_json }}",
+                        "dest": str(selection_file), "mode": "0600"}, "no_log": True}]
+            write_tasks("usecase-repository-download.yml", repository_tasks)
             write_tasks("usecase-state-load.yml", [{"ansible.builtin.set_fact": {
                 "usecase_instance_state": "{{ lookup('ansible.builtin.file', fixture_state_file) | from_json }}",
                 "usecase_state_exists": True}, "no_log": True}])
@@ -111,6 +129,8 @@ class LifecycleCheckTests(unittest.TestCase):
                 "usecase_check_resources": expected, "usecase_check_objects": checks,
                 "fixture_state_file": str(state_file), "fixture_api_file": str(api_file),
             })
+            if source_mode == "local":
+                play[0]["vars"]["cac_repository_path"] = str(local_cac)
             play_path = directory / "check.yml"
             play_path.write_text(yaml.safe_dump(play, sort_keys=False))
             environment = dict(os.environ, ANSIBLE_NOCOLOR="1",
@@ -125,7 +145,28 @@ class LifecycleCheckTests(unittest.TestCase):
             # must remove only the registered private scratch, even after failure.
             if scenario != "empty_expectations":
                 self.assertFalse(scratch.exists(), output[-4000:])
+            if source_mode:
+                self.assertTrue(local_cac.is_dir(), "Checker deleted caller-owned CaC directory")
+                self.assertEqual((local_cac / "caller-sentinel").read_text(), CANARY)
+                selected = Path(json.loads(selection_file.read_text())["path"])
+                if source_mode == "local":
+                    self.assertEqual(selected, local_cac)
+                else:
+                    self.assertNotEqual(selected, local_cac)
+                    self.assertFalse(selected.exists(), "Checker retained its native downloaded CaC scratch")
             return result.returncode, output
+
+    def test_caller_selected_cac_survives_success_and_failure(self):
+        for scenario in ["success", "still_exists"]:
+            with self.subTest(scenario=scenario):
+                code, output = self.run_checker(scenario, source_mode="local")
+                self.assertEqual(code == 0, scenario == "success", output[-5000:])
+
+    def test_native_downloaded_cac_is_cleaned_on_success_and_failure(self):
+        for scenario in ["success", "still_exists"]:
+            with self.subTest(scenario=scenario):
+                code, output = self.run_checker(scenario, source_mode="downloaded")
+                self.assertEqual(code == 0, scenario == "success", output[-5000:])
 
     def test_completed_removal_checks_real_goals_and_retained_consumer_identity(self):
         code, output = self.run_checker()

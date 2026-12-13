@@ -124,11 +124,13 @@
           loop: "{{ usecase_check_objects | default([]) }}"
           when: item.id is defined
       always:
+        # cac_scratch can name a caller-owned checkout; only the downloader's
+        # registered temporary directory belongs to this invocation.
         - name: Remove only this check's downloaded protected scratch
           ansible.builtin.file:
             path: "{{ item.path }}"
             state: absent
-          loop: "{{ [usecase_scratch | default({}), cac_scratch | default({})] }}"
+          loop: "{{ [usecase_scratch | default({}), cac_downloaded_scratch | default({})] }}"
           when: item.path is defined
           no_log: true
 

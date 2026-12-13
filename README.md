@@ -1,5 +1,11 @@
 # AAP AutoDeploy, Configuration as Code
 
+Patch **0.35.2** corrects read-only lifecycle-checker cleanup: a selected local
+CaC directory is preserved, and only downloaded scratch is removed. All ten
+checker cases pass on core 2.20; the two new cases also pass on core 2.16.
+Deployment/removal behavior and CaC object payloads are unchanged.
+
+
 Verification patch `fc9243ca2f8202ec02adb76e62e070cfd50b6d02` was independently matched on remote main.
 Live acceptance remains unverified.
 
@@ -8,7 +14,7 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
-Published source **0.35.1** includes **Remove UseCase from AAP**: Plan → Infrastructure →
+Working source **0.35.2** includes **Remove UseCase from AAP**: Plan → Infrastructure →
 AAP content → AAP configuration reversal → Verification. It tracks per-AAP object
 consumers and cross-AAP VM consumers in private encrypted CaC. Read the
 [lifecycle procedure and verification limits](usecase_lifecycle.md); live removal
@@ -163,7 +169,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.35.1**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.35.2**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the

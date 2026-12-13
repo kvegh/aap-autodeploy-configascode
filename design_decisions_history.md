@@ -1,5 +1,31 @@
 # Design decisions history
 
+## Verify local-source checker cleanup correction (0.35.2) — 2026-12-13 CET
+
+Native regressions reproduced deletion of caller-owned synthetic source on both
+checker success and failure. The focused cleanup-target correction now passes
+all ten target-core 2.20 cases in 41.021s and the two new host-core 2.16 cases in
+12.598s. It preserves local source/sentinel and removes actual invocation-created
+downloads. No dependency/helper/architecture changes or unsafe live checker run
+occurred. The approved base configuration job continues its separately pinned 0.35.1 source. This patch
+changes only checker cleanup and its tests; live acceptance remains in progress.
+Implementation and publication references follow the patch commit.
+
+
+## Preserve selected local CaC during read-only verification — 2026-12-13 14:19:11 CET
+
+Preparing the approved live checker exposed an in-scope cleanup defect: the
+checker deletes cac_scratch even when the shared downloader selected a caller
+local repository through cac_repository_path. That path is not a downloaded
+scratch directory. Restrict cleanup to the invocation-owned usecase scratch and
+cac_downloaded_scratch, with a native regression preserving a local source
+sentinel and verifying actual downloaded cleanup. This is a focused correction
+within the existing checker, not a new execution route or architecture. No live
+checker has executed the unsafe local-path combination. The approved base configuration job runs its
+unchanged 0.35.1 deployment source while this independent check-only patch is
+prepared; no provisioning/workload scope is added.
+
+
 ## Publish AutoDeploy verification patch 0.35.1 — 2026-12-13 13:40:51 CET
 
 Patch commit `fc9243ca2f8202ec02adb76e62e070cfd50b6d02` records the bounded AutoDeploy/base removal verification,
