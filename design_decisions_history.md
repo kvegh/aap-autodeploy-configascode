@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Publish deferred backlog consolidation — 2026-12-13 14:33:10 CET
+
+Documentation commit `da3d5ab42598fe86312f8d30da50548c2a484682` consolidates the
+19 current/legacy migration records in the owning TODO, corrects the superseded
+separate-deployer proposal and preserves both previously published TODO fragment
+links. It was applied on current remote commit
+`e24899dcaa8d9046e64d6e89819f9a3fef22d871`, preserving the intervening checker
+patch and its publication history. SSH push was followed by an independent fresh
+remote-main lookup matching the exact documentation commit; the receipt time is
+the heading timestamp. The 19-record coverage, fragment aliases and whitespace
+checks passed. Runtime/source capability remains 0.35.2. No live execution,
+formal-review acceptance or Beads task closure is claimed by this publication.
+
 ## Publish checker cleanup patch 0.35.2 — 2026-12-13 14:29:30 CET
 
 Implementation commit `b8a163ee9eff3697f642b249fdf0ef29e85cf21f` and paired companion commit
