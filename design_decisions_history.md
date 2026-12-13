@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Publish shared-description correction 0.35.3 — 2026-12-13 14:58:03 CET
+
+Implementation/release commit `8183f3b59fecd0ca0ea8c743c45be1a265d43d09` and companion
+`2acbb8b7f00961be4c42481274466315cce636ad` were independently matched on their existing
+remote main branches. Full selected 44-resource pure planning succeeds with
+the two descriptions matching base; parsed field and whitespace checks pass.
+Runtime code, strict guard and credential inputs are unchanged. Live retry is
+the next authorized step, not a result established by source publication.
+
 ## Align optional shared-credential metadata with base — 2026-12-13 14:56:12 CET
 
 Live acceptance stopped before mutation because the optional AutoDeploy CaC
