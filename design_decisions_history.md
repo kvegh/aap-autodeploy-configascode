@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Correct the public label-rollout scope record — 2026-12-13 11:05:12 CET
+
+Label-only application is authorized on the selected base-configured test
+AAP only. Earlier wording that included the main AAP was an agent inference,
+not user authorization; production/main is excluded from all label mutations.
+Public label documentation uses this generic boundary; the exact target and
+actual application evidence belong in the private companion. Functional code
+remains the published label implementation
+`2c72b36ddc789a25372e456c3f5f1cfe0c853ee8`; this correction changes only
+README/history text, with no version change, AAP operation, workload or
+claim of completed test-target acceptance.
+
 ## 2026-12-13 — Keep per-instance shared state in private CaC and use shared_by
 
 Recorded 2026-12-13 11:06:20 CET; exact user-message time is unavailable.
@@ -91,7 +103,7 @@ variants and renaming the synthetic Dashboard marker to `sim_roi` only on its
 workload JTs and their schedules. Eligible objects are job templates, workflow
 job templates, inventories and schedules. The user required each project's own
 repository documentation, CaC-first delivery, and label-only application to
-existing v41 only. No missing use cases or runtime workloads are selected.
+the selected base-configured test AAP only. No missing use cases or runtime workloads are selected.
 The Intelligent Assistant remains software-install integration with no dedicated
 labelable object; this does not create one or move AutoDeploy out of base.
 
@@ -106,7 +118,7 @@ syntax checks and focused strict production lint passed. All forty existing CaC
 objects preserve non-label fields. The isolated public executable files are byte
 identical to that validated source; only additive documentation conflicts were
 reconciled against newer published requirements. Implementation references are
-recorded below. The v41-only rollout and formal review remain
+recorded below. The selected-test-AAP-only rollout and formal review remain
 unverified; no production/main AAP mutation is authorized.
 
 Label alignment implementation: `2c72b36ddc789a25372e456c3f5f1cfe0c853ee8`.

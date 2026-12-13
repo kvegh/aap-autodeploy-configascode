@@ -1946,5 +1946,5 @@ templates and their schedules receive `sim_roi` alongside `automation_dashboard`
 Controller object; its installation remains part of the software stage.
 
 Source syntax and focused lint checks passed; the private companion records the
-separate pending v41-only rollout and preservation checks.
+separate pending selected-test-AAP-only rollout and preservation checks.
 This change is not a full application redeployment or a formal code review.
