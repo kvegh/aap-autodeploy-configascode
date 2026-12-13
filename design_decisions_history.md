@@ -19,7 +19,8 @@ review remains separate. An adjacent native 44-resource plan-to-commit probe
 passed in 9.569s overall (plan 0.117s; commit 6.432s), without reproducing a
 multi-minute commit stall. No broader optimization was added. That probe emitted
 no deprecation warning; prior nested fixture output was not separately scanned.
-Implementation and publication references follow.
+Public implementation `4775d5292856ae7438bf54b7377d2ca51fe9e1d7` was
+pushed and independently confirmed on remote main. Live acceptance is pending.
 
 ## Link the deferred CaC documentation idea — 2026-12-13 CET
 
