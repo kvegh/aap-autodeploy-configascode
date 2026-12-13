@@ -45,9 +45,18 @@ AAP I/O was replaced by the existing local fixture. Eleven changed/new private
 YAML definitions parsed successfully. The pinned CoP filetree reader loaded the
 renamed project/inventory with 13 OK tasks, zero changes/failures. Independent
 diff review found no blocking findings. Optional AutoDeploy content, catalog, workflows, credentials
-and labels are unchanged. No deployed application, migration, full end-to-end
-AAP test or formal code-review acceptance is claimed. A live target has not been
-selected for this change; production and the user's reserved fixture are untouched.
+and labels are unchanged. This was the source-publication checkpoint. Subsequently, one explicitly
+selected existing base-only AAP was migrated and verified: its original Project
+and Inventory IDs and nine job bindings were preserved; the maintained GET-only
+checker passed289OK/0changed/0failed and the desired-state repeat passed336OK/
+0changed/0failed. All captured configuration fields, labels, credentials, workflow
+objects and IDs were preserved. One inventory modification timestamp advanced;
+AAP activity attributed a save to host_filter while its API-visible null value
+remained unchanged. No extra source sync or workload ran on repeat. Existing
+native invocation prerequisites are clarified under [base checks](#deployed-aap-base-checks).
+Exact protected target, timings and investigation evidence are in the private
+companion. Other targets were not migrated. Full optional-use-case import,
+provisioning, workloads and formal code-review acceptance remain outside this check.
 
 For a manually installed AAP, use the [native standalone base entrypoint](#standalone-aap-base-configuration): the same platform/base stages, without another AAP or an EE running the playbook.
 
@@ -1426,9 +1435,13 @@ ansible-playbook -i localhost, playbooks/check-aap-base.yml \
 Keep the target file outside public source. Supply `aap_hostname` (the selected
 HTTPS gateway), `aap_username`/`aap_password` or `aap_token`, and
 `aap_base_check_cac_dir` (absolute local private checkout). Use the same rendered
-protected CaC inputs as stages 60/70, including `vm_fqdn`, the selected instance
-identity/tokens and any references in its definitions. Secrets remain Vault
-values; the command uses the existing selected external Vault password source.
+protected CaC inputs as stages 60/70, including `vm_fqdn`, `vm_name`,
+`aap_base_user`, `aap_base_tokens`, the selected instance identity/tokens and any
+references in its definitions. `aap_base_user` is the established base admin name,
+even when API authentication uses a token. Do not pass a global `dir_orgs_vars`
+extra variable: it overrides the checker's separate base/deployer reader paths.
+Secrets remain Vault values; the command uses the existing selected external
+Vault password source.
 Use a regular protected target file: native core 2.16 cannot read extra variables
 through a `/dev/stdin` pipe resolved by its data loader. Do not put passwords/tokens
 on the command line. TLS validation defaults to

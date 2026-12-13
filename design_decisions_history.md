@@ -4424,3 +4424,27 @@ was the test-reader correction, not an external operation.
 
 The actual pinned CoP filetree reader also loaded the renamed base objects:13 OK,
 zero changed/failed/unreachable. No API or dispatch task ran in this local check.
+
+## 2026-12-13 12:15:49 CET — Verify the explicitly selected base-only migration
+
+An explicitly selected existing base-only AAP was migrated through native
+certified project/inventory renames and the same deployer CoP definitions.
+Project/Inventory IDs and all nine shared job bindings were retained; full
+AutoDeploy content remained absent and separately selectable. The maintained
+GET-only base checker passed289OK/0changed/0failed; the repeat passed336OK/
+0changed/0failed. Actual configuration, labels, credential metadata, workflow
+objects and IDs were preserved. Inventory modified-time bookkeeping advanced
+while its host_filter value remained null; this qualified metadata exception
+is recorded rather than claiming zero API writes. No source update occurred on
+repeat, and no provisioning/workload/use-case import ran. Other targets were
+excluded. Detailed protected evidence is in the private companion.
+
+Native invocation corrections retained secure logging, pinned collections and
+existing protected inputs: preserve distinct reader paths, supply aap_base_user,
+request the paginated count envelope, and verify exact successful SCM source
+before skipping a redundant native fetch affected by completion timestamp
+collision. The unused empty legacy object-role path was disabled without RBAC
+changes. Published desired-state code/CaC and capability version0.34.0 are unchanged.
+Implementation references remain67e63d021c1c0b70dc68b19c8c82eb4229ce189d and paired
+privatec030450201893dc71a96785aa35f4c6783eee888. This follow-up records operational
+verification and invocation documentation, not formal review/workload acceptance.

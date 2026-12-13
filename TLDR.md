@@ -17,7 +17,9 @@ secrets are vault encrypted.
 Base uses Project/Inventory **AAP Base** for all shared use-case deployment and
 VM management jobs. Selecting **AutoDeploy** separately installs its own Project,
 runtime Inventory and full environment-deployment templates. Existing targets
-need an explicit migration; source changes do not remove legacy objects.
+need an explicit migration; source changes do not remove legacy objects. One
+explicit base-only migration has passed configuration checks and a repeat;
+other installations have not been migrated.
 See the [boundary and verification limits](README.md#separate-base-resources-from-the-optional-autodeploy-use-case-0340).
 
 ## What exists today
