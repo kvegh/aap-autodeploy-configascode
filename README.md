@@ -90,7 +90,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.32.1**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.33.0**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the
@@ -140,9 +140,14 @@ Selected future work and holds are retained in the existing [backlog](TODO.md):
   deferred. Narrow successful repeats, fixtures, lint and APME are scoped evidence.
 - An exhaustive API-versus-CoP scan was stopped after a question was mistaken for
   execution authority. Later bounded research did not resume or complete it.
-- The future removal procedure is mark absent, apply and verify real deletion,
-  then remove the Git entry. Omission alone is not verified deletion. This future
-  automation is distinct from VM retirement, which preserves recreation inputs.
+- The future permanent-entry removal procedure is mark absent, apply and verify
+  real deletion, then remove the relevant Git entry. Omission alone is not verified
+  deletion. The user requires one use-case removal workflow to retire its owned
+  infrastructure and remove its AAP content, selecting resources from CaC rather
+  than labels. This combined workflow is not implemented. Its desired-state input
+  is under discussion; CoP platform_state alone does not supply teardown ordering
+  or infrastructure cleanup. Standalone VM retirement still preserves recreation
+  inputs. See the [recorded requirement](design_decisions_history.md#2026-12-13--combine-use-case-removal-and-infrastructure-retirement).
 
 ### Capture is not complete recovery evidence
 
@@ -1899,3 +1904,33 @@ References: [Ansible core 2.16 Vault password-file behavior](https://docs.ansibl
 [AAP 2.7 project synchronization/cache behavior](https://docs.redhat.com/de/documentation/red_hat_ansible_automation_platform/2.7/develop-ref_projects_manage_playbooks_with_source_control),
 [AAP 2.7 EE precedence](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/administer-proc_obtain_images),
 and [AAP 2.7 job-template execution environments](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/get_started-con_gs_auto_dev_job_templates).
+
+
+## Project labels
+
+Use the selected project labels on job templates, workflow job templates,
+inventories and existing schedules. The label-only entrypoint
+`playbooks/aap-project-labels.yml` consumes `aap_label_objects` from protected CaC;
+it changes existing label associations without importing content or launching
+workloads. Run it with the existing approved AAP credentials and TLS trust, then
+use `aap_labels_verify_only=true` for a GET-only check and repeat the application
+to establish convergence. Target manifests and environment results belong in the
+private companion; each use case maintains its own declarations and documentation.
+
+The generic import callers apply inventory `labels` metadata after CoP dispatch
+and propagate declared template labels to their existing schedules. The installed
+certified Controller inventory module does not expose labels, so the small native
+API association step fills that gap. Template, workflow and schedule changes use
+certified modules. Existing schedule recurrence/enabled state, unrelated resource
+settings and historical run labels are preserved. No missing use case, template,
+inventory or schedule is created by the label-only path.
+
+Project names supersede earlier aliases. Sniper retains `sniper_rhel7` or
+`sniper_rhel9` with `sniper_patching`. Only synthetic Dashboard workload job
+templates and their schedules receive `sim_roi` alongside `automation_dashboard`;
+`sim-roi` is superseded. Intelligent Assistant has no separate existing labelable
+Controller object; its installation remains part of the software stage.
+
+Source and rollout checks remain pending until recorded in the private companion.
+This change is not a full application redeployment or a formal code review.
+

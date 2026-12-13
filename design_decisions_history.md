@@ -1,5 +1,61 @@
 # Design decisions history
 
+## 2026-12-13 — Apply the selected project labels through owning CaC
+
+The user approved replacing former project labels, retaining the two sniper OS
+variants and renaming the synthetic Dashboard marker to `sim_roi` only on its
+workload JTs and their schedules. Eligible objects are job templates, workflow
+job templates, inventories and schedules. The user required each project's own
+repository documentation, CaC-first delivery, and label-only application to the
+existing main AAP and v41. No missing use cases or runtime workloads are selected.
+The Intelligent Assistant remains software-install integration with no dedicated
+labelable object; this does not create one or move AutoDeploy out of base.
+
+Version 0.33.0 adds a small label-only native entrypoint and post-dispatch metadata
+handling. Certified Controller modules handle labels/templates/schedules; the
+pinned inventory module lacks labels, so native URI calls handle that relationship
+only. The existing generic CaC callers reuse it. This keeps declared inventory
+metadata effective without a new dependency, service, custom module or alternate
+credential source. Existing unrelated settings and schedule state are preserved.
+Implementation checks, commit references and live rollout results remain pending;
+source edits alone do not prove main/v41 acceptance or formal review.
+
+
+## 2026-12-13 — Combine use-case removal and infrastructure retirement
+
+Recorded 2026-12-13 10:45:21 CET; exact user-message time is unavailable.
+
+The user requires one workflow to remove a selected use case from AAP and retire
+its infrastructure. Successful removal must not leave the selected deployment's
+owned infrastructure behind. This supersedes the agent's proposal to expose
+AAP-content removal and infrastructure retirement as separate operator actions.
+The workflow must identify resources from the owning CaC definitions, not labels:
+not every relevant object supports labels. Shared/base resources and resources
+owned by another deployment are outside that removal selection.
+
+Reason: removing the use case must include its declared infrastructure, and CaC
+provides the resource definitions even where labels are unavailable. The workflow
+must retain the access information needed to retire resources until cleanup has
+finished, and verify both external-resource and AAP-object absence before claiming
+success. Exact cleanup ordering requires each use case's dependency definitions;
+a global state input alone does not establish a correct teardown.
+
+The user is asking whether a present/absent desired-state variable makes sense;
+its interface and implementation remain proposals. Verified against upstream and
+the installed pinned infra.aap_configuration 4.11.1: checked object roles use an
+explicit object state before platform_state, with present as the usual fallback.
+The dispatch role iterates its configured role list without automatically reversing
+it for absent. Mapping a workflow input to platform_state is therefore a possible
+simplification, not a complete infrastructure-removal implementation. Existing
+explicit states, settings without absent semantics and infrastructure-specific
+retirement actions still require handling. The earlier permanent-entry cleanup
+policy (mark absent, apply, verify, then remove the relevant Git entry) remains
+deferred; this discussion does not authorize deleting reusable source definitions.
+
+Status: user-selected lifecycle and ownership requirements recorded only. No
+workflow, CaC object, infrastructure or running deployment was changed. No runtime
+implementation commit exists; executable version remains 0.32.1.
+
 ## 2026-12-13 — Use-case label names selected (table only)
 
 Recorded 2026-12-13 10:17:28 CET; exact user-message time is unavailable.
