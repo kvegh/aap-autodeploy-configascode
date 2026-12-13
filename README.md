@@ -1,46 +1,18 @@
 # AAP AutoDeploy, Configuration as Code
 
-Release **0.35.6** supplies the lifecycle-policy path to the standalone
-development-VM launcher in private CaC. A native regression exercises real
-launcher defaults through the production metadata gate on cores 2.16 and 2.20.
-This verifies the corrected input contract; fresh VM creation and complete
-live removal remain separate acceptance checks.
-
-Release **0.35.5** corrects CoP workflow-variable precedence. Both canonical
-and legacy workflow inputs now contain the same selected planned definitions;
-alias clearing and all lifecycle guards remain. Target native verification
-passed 49 cases, including actual pinned CoP task control flow for present,
-restoration and consecutive removal. Complete live import/removal is pending.
-
-Release **0.35.4** fixes native planner input copying. It materializes dictionaries
-and lists once while retaining scalar values and safety tags; existing lifecycle
-guards and input isolation remain unchanged. The native synthetic 44-resource
-case completes in 0.115s, with matching input/result hashes. Target-runtime
-48 cases and host-runtime 48 cases pass. Live acceptance remains pending.
-
-Release **0.35.3** aligns two optional shared-credential descriptions with their
-base definitions in the private CaC. The unchanged read-only guard caught the
-mismatch before content application. The corrected full 44-resource pure plan
-passes. The live retry failed during native Ansible planning; acceptance remains
-incomplete. Runtime code and credential inputs are unchanged.
-Commit `8183f3b59fecd0ca0ea8c743c45be1a265d43d09` was independently matched on remote main.
-
-Patch **0.35.2** corrects read-only lifecycle-checker cleanup: a selected local
-CaC directory is preserved, and only downloaded scratch is removed. All ten
-checker cases pass on core 2.20; the two new cases also pass on core 2.16.
-Deployment/removal behavior and CaC object payloads are unchanged.
-Patch commit `b8a163ee9eff3697f642b249fdf0ef29e85cf21f` was independently matched on remote main.
-
-
-Previous verification patch `fc9243ca2f8202ec02adb76e62e070cfd50b6d02` was independently matched on remote main.
-Live acceptance remains unverified.
+Release **0.35.7** fixes the use-case dispatcher survey: its multiselect
+preselects **AIOps self-healing** and retains only named catalog choices.
+The served AAP UI initializer and native CoP serialization are regression-tested;
+full browser interaction is not claimed. Target selection behavior is unchanged.
+Earlier launcher, planner and workflow corrections remain included; see
+[decision and verification history](design_decisions_history.md).
 
 Rebuild a physical host and an Ansible Automation Platform instance from
 configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
-Source **0.35.6** includes **Remove UseCase from AAP**: Plan → Infrastructure →
+Source **0.35.7** includes **Remove UseCase from AAP**: Plan → Infrastructure →
 AAP content → AAP configuration reversal → Verification. It tracks per-AAP object
 consumers and cross-AAP VM consumers in private encrypted CaC. Read the
 [lifecycle procedure and verification limits](usecase_lifecycle.md); live removal
@@ -195,7 +167,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.35.6**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.35.7**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the

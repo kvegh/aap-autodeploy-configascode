@@ -1,5 +1,46 @@
 # Design decisions history
 
+## Hold lifecycle framework expansion for lean reassessment — 2026-12-13 CET
+
+The user challenged the implementation as overengineered and asked whether it
+was a lean rewrite. Further custom lifecycle/resume framework development is
+paused. Preserve existing published code, incomplete local WIP and live failed
+operation evidence; do not delete, reset, deploy or claim completed recovery.
+The independently requested survey correction and base setup continue using
+published code only. No paused resume implementation is included in this release.
+
+A bounded read-only assessment found duplicated object semantics around native
+CoP, generalized baseline/rollback inference and forensic recovery. A smaller
+proposal is to retain native CoP present/absent definitions and explicit cleanup
+order, explicit configuration reversal hooks and minimal per-instance/shared-VM
+consumer records. Reduce the generic compiler/observer/recovery layers; handle
+incomplete failures by explicit manual reconciliation. This is a proposal for
+user review, not an approved or implemented redesign. Keep verified provisioning
+and native CoP content where their existing evidence supports it.
+
+## Correct dispatcher survey compatibility without a blank choice — 2026-12-13 CET
+
+The installed AAP 2.7 UI initializer calls `.split()` on a missing multiselect
+default. The canonical survey omitted that property, causing its launch form to
+fail before execution. An explicit string default prevents that failure. The user then explicitly
+selected **AIOps self-healing** as the default; implement that exact named choice
+and keep the existing nine valid options. No whitespace-only choice is needed.
+Choices arrays are supported by the actual served UI; replacing them was an
+initial disproved lead, not the chosen correction.
+
+Regression uses the exact attributed served initializer excerpt and pinned CoP
+survey serialization, with synthetic inputs and no live action. Original shape
+reproduces TypeError; the final shape initializes with only AIOps self-healing preselected and no
+target value. Affected host cases passed 2/2 in 1.846s and the target core 2.20
+native case passed in 2.566s. Nonblank, unique, real-catalog/workflow membership
+is checked for all nine choices. Node checks run on the existing host runtime; target core 2.20 checks
+native CoP serialization. No headless browser was installed and full browser
+interaction remains unverified. Keep existing required target behavior; a
+separate target-default proposal was withdrawn after the user clarified their
+actual complaint. No target-default change was implemented or selected.
+Private implementation `97f78a3e506a73bfc2cc55f9fcba40c68bcf69e1` was
+pushed and independently confirmed on remote main. Live application is pending.
+
 ## Correct standalone lifecycle launcher metadata — 2026-12-13 CET
 
 A standalone development launcher called the tracked infrastructure entrypoint
