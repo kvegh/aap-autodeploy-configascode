@@ -1,0 +1,367 @@
+---
+# Read-only metadata for an explicitly selected failed content phase.
+# The pure request/validation filters own intent and proof decisions. Native
+# lookups use fixed Controller paths and numeric pages; response URLs are never
+# followed. Project every response before retaining it in collector facts.
+- name: Collect native metadata for the selected failed present phase
+  no_log: true
+  vars:
+    _resume_resource_paths:
+      controller_credential_types: credential_types
+      controller_credentials: credentials
+      controller_execution_environments: execution_environments
+      controller_inventories: inventories
+      controller_projects: projects
+      controller_inventory_sources: inventory_sources
+      controller_hosts: hosts
+      controller_groups: groups
+      controller_labels: labels
+      controller_templates: job_templates
+      controller_workflows: workflow_job_templates
+      controller_schedules: schedules
+    _resume_active_suffixes:
+      controller_templates: jobs
+      controller_workflows: workflow_jobs
+      controller_projects: project_updates
+      controller_inventory_sources: inventory_updates
+    _resume_page_size: 200
+  block:
+    - name: Require bounded selectors and the existing protected TLS connection
+      ansible.builtin.assert:
+        that:
+          - usecase_present_resume_request is mapping
+          - usecase_present_resume_request.source_job_id is integer
+          - usecase_present_resume_request.source_job_id > 0
+          - usecase_present_resume_request.resources is sequence
+          - usecase_present_resume_request.resources is not string
+          - usecase_present_resume_request.resources | length <= 100
+          - usecase_present_resume_request.inventory_sources is sequence
+          - usecase_present_resume_request.inventory_sources is not string
+          - usecase_present_resume_request.inventory_sources | length <= 20
+          - usecase_present_resume_request.inventory_children is sequence
+          - usecase_present_resume_request.inventory_children is not string
+          - usecase_present_resume_request.inventory_children | length <= 200
+          - aap_hostname is string
+          - aap_hostname is match('^https://[^/@?#\s]+/?$')
+          - aap_token is string
+          - aap_token | length > 0
+          - aap_validate_certs | default(true) | bool
+        fail_msg: Continuation metadata requires bounded selected identities and the existing trusted connection.
+
+    - name: Reject unsupported resource paths before any native lookup
+      ansible.builtin.assert:
+        that:
+          - item is mapping
+          - item.key is string
+          - item.variable in _resume_resource_paths
+          - item.id is integer
+          - item.id > 0
+      loop: "{{ usecase_present_resume_request.resources }}"
+
+    - name: Require exact selected source identities
+      ansible.builtin.assert:
+        that:
+          - item is mapping
+          - item.key is string
+          - item.id is integer
+          - item.id > 0
+      loop: "{{ usecase_present_resume_request.inventory_sources }}"
+
+    - name: Require exact source-generated child identities
+      ansible.builtin.assert:
+        that:
+          - item is mapping
+          - item.inventory_key is string
+          - item.inventory_id is integer
+          - item.inventory_id > 0
+          - item.kind in ['hosts', 'groups']
+          - item.id is integer
+          - item.id > 0
+      loop: "{{ usecase_present_resume_request.inventory_children }}"
+
+    - name: Read and immediately project the original native source job
+      ansible.builtin.set_fact:
+        usecase_present_resume_evidence:
+          source_job: >-
+            {{ (query('ansible.controller.controller_api',
+                '/api/controller/v2/jobs/' ~ usecase_present_resume_request.source_job_id ~ '/',
+                host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+                request_timeout=30, max_retries=0, return_objects=false, return_all=false,
+                expect_one=true) | first) | usecase_lifecycle_resume_project('job') }}
+          job_events: []
+          apply_marker_events: []
+          activity_stream: []
+          resource_metadata: []
+          inventory_sources: []
+          inventory_updates: []
+          inventory_children: []
+          project_updates: []
+          active_jobs: []
+        _resume_source_documents: []
+        _resume_project_update_documents: []
+        _resume_inventory_update_documents: []
+        _resume_child_documents: []
+        _resume_active_documents: []
+
+    - name: Require a completed failed content job before querying its phase window
+      ansible.builtin.assert:
+        that:
+          - usecase_present_resume_evidence.source_job.id == usecase_present_resume_request.source_job_id
+          - usecase_present_resume_evidence.source_job.status == 'failed'
+          - usecase_present_resume_evidence.source_job.failed | bool
+          - usecase_present_resume_evidence.source_job.playbook == 'playbooks/usecase-aap-content.yml'
+          - usecase_present_resume_evidence.source_job.started is string
+          - usecase_present_resume_evidence.source_job.finished is string
+          - usecase_present_resume_evidence.source_job.started | length > 0
+          - usecase_present_resume_evidence.source_job.finished | length > 0
+
+    - name: Locate the unique native content application marker
+      ansible.builtin.set_fact:
+        _resume_marker: >-
+          {{ (query('ansible.controller.controller_api',
+              '/api/controller/v2/jobs/' ~ usecase_present_resume_request.source_job_id ~ '/job_events/',
+              query_params={'event': 'playbook_on_task_start',
+                'search': "Apply the use case's effective AAP content", 'page_size': 5},
+              host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+              request_timeout=30, max_retries=0, return_objects=false, return_all=false) | first)
+              | usecase_lifecycle_resume_project('events') }}
+
+    - name: Refuse an absent ambiguous or foreign native application marker
+      ansible.builtin.assert:
+        that:
+          - _resume_marker.count == 1
+          - not _resume_marker.has_next
+          - _resume_marker.results | length == 1
+          - _resume_marker.results[0].job == usecase_present_resume_request.source_job_id
+          - _resume_marker.results[0].event == 'playbook_on_task_start'
+          - _resume_marker.results[0].event_data.task == "Apply the use case's effective AAP content"
+          - _resume_marker.results[0].counter is integer
+          - _resume_marker.results[0].counter > 0
+          - _resume_marker.results[0].event_data.task_path is match('^.*/playbooks/usecase-aap-content\.yml:[0-9]+$')
+
+    - name: Read the first bounded page of native application events
+      ansible.builtin.set_fact:
+        _resume_event_first: >-
+          {{ (query('ansible.controller.controller_api',
+              '/api/controller/v2/jobs/' ~ usecase_present_resume_request.source_job_id ~ '/job_events/',
+              query_params={'counter__gte': _resume_marker.results[0].counter,
+                'page_size': _resume_page_size, 'page': 1, 'order_by': 'counter'},
+              host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+              request_timeout=30, max_retries=0, return_objects=false, return_all=false) | first)
+              | usecase_lifecycle_resume_project('events') }}
+
+    - name: Bound native event pagination before reading another page
+      ansible.builtin.assert:
+        that:
+          - _resume_event_first.count > 0
+          - _resume_event_first.count <= 2000
+          - _resume_event_first.results | length > 0
+          - ((_resume_event_first.count + (_resume_event_first.results | length) - 1) //
+            (_resume_event_first.results | length)) <= 20
+
+    - name: Start the fixed numeric native event page collection
+      ansible.builtin.set_fact:
+        _resume_event_documents: "{{ [_resume_event_first] }}"
+
+    - name: Read remaining event pages without following response URLs
+      ansible.builtin.set_fact:
+        _resume_event_documents: >-
+          {{ _resume_event_documents + [(query('ansible.controller.controller_api',
+              '/api/controller/v2/jobs/' ~ usecase_present_resume_request.source_job_id ~ '/job_events/',
+              query_params={'counter__gte': _resume_marker.results[0].counter,
+                'page_size': _resume_page_size, 'page': _resume_page_number, 'order_by': 'counter'},
+              host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+              request_timeout=30, max_retries=0, return_objects=false, return_all=false) | first)
+              | usecase_lifecycle_resume_project('events')] }}
+      loop: >-
+        {{ range(2, 1 + ((_resume_event_first.count + (_resume_event_first.results | length) - 1)
+            // (_resume_event_first.results | length))) | list }}
+      loop_control:
+        loop_var: _resume_page_number
+
+    - name: Require a complete stable native event result
+      ansible.builtin.assert:
+        that:
+          - _resume_event_documents | map(attribute='count') | unique | list == [_resume_event_first.count]
+          - not (_resume_event_documents | last).has_next
+          - _resume_event_documents | map(attribute='results') | flatten | length == _resume_event_first.count
+          - _resume_event_documents | map(attribute='results') | flatten | map(attribute='id') | unique | length ==
+            _resume_event_first.count
+
+    - name: Read the first bounded audit metadata page for the original job window
+      ansible.builtin.set_fact:
+        _resume_audit_first: >-
+          {{ (query('ansible.controller.controller_api', '/api/controller/v2/activity_stream/',
+              query_params={'timestamp__gte': usecase_present_resume_evidence.source_job.started,
+                'timestamp__lte': usecase_present_resume_evidence.source_job.finished,
+                'page_size': _resume_page_size, 'page': 1, 'order_by': 'timestamp'},
+              host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+              request_timeout=30, max_retries=0, return_objects=false, return_all=false) | first)
+              | usecase_lifecycle_resume_project('audits') }}
+
+    - name: Bound native audit metadata pagination
+      ansible.builtin.assert:
+        that:
+          - _resume_audit_first.count <= 1000
+          - _resume_audit_first.count == 0 or _resume_audit_first.results | length > 0
+          - ((_resume_audit_first.count + ([1, _resume_audit_first.results | length] | max) - 1) //
+            ([1, _resume_audit_first.results | length] | max)) <= 20
+
+    - name: Start the fixed numeric audit page collection
+      ansible.builtin.set_fact:
+        _resume_audit_documents: "{{ [_resume_audit_first] }}"
+
+    - name: Read remaining audit pages without following response URLs
+      ansible.builtin.set_fact:
+        _resume_audit_documents: >-
+          {{ _resume_audit_documents + [(query('ansible.controller.controller_api', '/api/controller/v2/activity_stream/',
+              query_params={'timestamp__gte': usecase_present_resume_evidence.source_job.started,
+                'timestamp__lte': usecase_present_resume_evidence.source_job.finished,
+                'page_size': _resume_page_size, 'page': _resume_page_number, 'order_by': 'timestamp'},
+              host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+              request_timeout=30, max_retries=0, return_objects=false, return_all=false) | first)
+              | usecase_lifecycle_resume_project('audits')] }}
+      loop: >-
+        {{ range(2, 1 + ((_resume_audit_first.count + ([1, _resume_audit_first.results | length] | max) - 1)
+            // ([1, _resume_audit_first.results | length] | max))) | list }}
+      loop_control:
+        loop_var: _resume_page_number
+
+    - name: Require complete stable native audit metadata
+      ansible.builtin.assert:
+        that:
+          - _resume_audit_documents | map(attribute='count') | unique | list == [_resume_audit_first.count]
+          - not (_resume_audit_documents | last).has_next
+          - _resume_audit_documents | map(attribute='results') | flatten | length == _resume_audit_first.count
+          - _resume_audit_documents | map(attribute='results') | flatten | map(attribute='id') | unique | length ==
+            _resume_audit_first.count
+
+    - name: Read exact current resource identity and version metadata
+      ansible.builtin.set_fact:
+        usecase_present_resume_evidence: >-
+          {{ usecase_present_resume_evidence | combine({'resource_metadata':
+              usecase_present_resume_evidence.resource_metadata + [((query('ansible.controller.controller_api',
+                '/api/controller/v2/' ~ _resume_resource_paths[item.variable] ~ '/' ~ item.id ~ '/',
+                host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+                request_timeout=30, max_retries=0, return_objects=false, return_all=false,
+                expect_one=true) | first) | usecase_lifecycle_resume_project('resources'))
+                | combine({'key': item.key})]}) }}
+      loop: "{{ usecase_present_resume_request.resources }}"
+
+    - name: Read exact selected source metadata
+      ansible.builtin.set_fact:
+        usecase_present_resume_evidence: >-
+          {{ usecase_present_resume_evidence | combine({'inventory_sources':
+              usecase_present_resume_evidence.inventory_sources + [((query('ansible.controller.controller_api',
+                '/api/controller/v2/inventory_sources/' ~ item.id ~ '/',
+                host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+                request_timeout=30, max_retries=0, return_objects=false, return_all=false,
+                expect_one=true) | first) | usecase_lifecycle_resume_project('inventory_sources'))
+                | combine({'key': item.key})]}) }}
+      loop: "{{ usecase_present_resume_request.inventory_sources }}"
+
+    - name: Read bounded original project synchronization metadata
+      ansible.builtin.set_fact:
+        _resume_project_update_documents: >-
+          {{ _resume_project_update_documents + [(query('ansible.controller.controller_api',
+              '/api/controller/v2/projects/' ~ item.id ~ '/project_updates/',
+              query_params={'started__gte': usecase_present_resume_evidence.source_job.started,
+                'finished__lte': usecase_present_resume_evidence.source_job.finished, 'page_size': _resume_page_size},
+              host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+              request_timeout=30, max_retries=0, return_objects=false, return_all=false) | first)
+              | usecase_lifecycle_resume_project('project_updates')] }}
+      loop: "{{ usecase_present_resume_request.resources }}"
+      when: item.variable == 'controller_projects'
+
+    - name: Read bounded original selected inventory synchronization metadata
+      ansible.builtin.set_fact:
+        _resume_inventory_update_documents: >-
+          {{ _resume_inventory_update_documents + [(query('ansible.controller.controller_api',
+              '/api/controller/v2/inventory_sources/' ~ item.id ~ '/inventory_updates/',
+              query_params={'started__gte': usecase_present_resume_evidence.source_job.started,
+                'finished__lte': usecase_present_resume_evidence.source_job.finished, 'page_size': _resume_page_size},
+              host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+              request_timeout=30, max_retries=0, return_objects=false, return_all=false) | first)
+              | usecase_lifecycle_resume_project('inventory_updates')] }}
+      loop: "{{ usecase_present_resume_request.inventory_sources }}"
+
+    - name: Require complete bounded synchronization metadata
+      ansible.builtin.assert:
+        that:
+          - not item.has_next
+          - item.count <= _resume_page_size
+          - item.results | length == item.count
+      loop: "{{ _resume_project_update_documents + _resume_inventory_update_documents }}"
+
+    - name: Read generated child identity and native source relationships
+      ansible.builtin.set_fact:
+        _resume_child_documents: >-
+          {{ _resume_child_documents + [{'kind': item.kind, 'inventory_key': item.inventory_key,
+              'object': ((query('ansible.controller.controller_api',
+                '/api/controller/v2/' ~ item.kind ~ '/' ~ item.id ~ '/',
+                host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+                request_timeout=30, max_retries=0, return_objects=false, return_all=false,
+                expect_one=true) | first) | usecase_lifecycle_resume_project('inventory_children')),
+              'sources': ((query('ansible.controller.controller_api',
+                '/api/controller/v2/' ~ item.kind ~ '/' ~ item.id ~ '/inventory_sources/',
+                query_params={'page_size': _resume_page_size},
+                host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+                request_timeout=30, max_retries=0, return_objects=false, return_all=false) | first)
+                | usecase_lifecycle_resume_project('inventory_sources'))}] }}
+      loop: "{{ usecase_present_resume_request.inventory_children }}"
+
+    - name: Require complete generated child source relationships
+      ansible.builtin.assert:
+        that:
+          - not item.sources.has_next
+          - item.sources.count <= _resume_page_size
+          - item.sources.results | length == item.sources.count
+      loop: "{{ _resume_child_documents }}"
+
+    - name: Read current active work under each exact selected parent
+      ansible.builtin.set_fact:
+        _resume_active_documents: >-
+          {{ _resume_active_documents + [{'key': item.key,
+              'response': ((query('ansible.controller.controller_api',
+                '/api/controller/v2/' ~ _resume_resource_paths[item.variable] ~ '/' ~ item.id ~ '/'
+                  ~ _resume_active_suffixes[item.variable] ~ '/',
+                query_params={'status__in': 'new,pending,waiting,running', 'page_size': _resume_page_size},
+                host=aap_hostname, aap_token=aap_token, verify_ssl=true,
+                request_timeout=30, max_retries=0, return_objects=false, return_all=false) | first)
+                | usecase_lifecycle_resume_project('active_jobs'))}] }}
+      loop: "{{ usecase_present_resume_request.resources }}"
+      when: item.variable in _resume_active_suffixes
+
+    - name: Require complete selected active-work metadata
+      ansible.builtin.assert:
+        that:
+          - not item.response.has_next
+          - item.response.count <= _resume_page_size
+          - item.response.results | length == item.response.count
+      loop: "{{ _resume_active_documents }}"
+
+    - name: Retain the complete native metadata envelope for pure validation
+      ansible.builtin.set_fact:
+        usecase_present_resume_evidence: >-
+          {{ usecase_present_resume_evidence | combine({
+              'apply_marker_events': _resume_marker.results,
+              'job_events': _resume_event_documents | map(attribute='results') | flatten,
+              'activity_stream': _resume_audit_documents | map(attribute='results') | flatten,
+              'project_updates': _resume_project_update_documents | map(attribute='results') | flatten,
+              'inventory_updates': _resume_inventory_update_documents | map(attribute='results') | flatten}) }}
+
+    - name: Retain generated child metadata without unrelated fields
+      ansible.builtin.set_fact:
+        usecase_present_resume_evidence: >-
+          {{ usecase_present_resume_evidence | combine({'inventory_children':
+              usecase_present_resume_evidence.inventory_children + [item.object | combine({
+                'kind': item.kind, 'inventory_key': item.inventory_key,
+                'source_ids': item.sources.results | map(attribute='id') | list})]}) }}
+      loop: "{{ _resume_child_documents }}"
+
+    - name: Retain independently observed active-work results
+      ansible.builtin.set_fact:
+        usecase_present_resume_evidence: >-
+          {{ usecase_present_resume_evidence | combine({'active_jobs':
+              usecase_present_resume_evidence.active_jobs + [item.response | combine({'key': item.key})]}) }}
+      loop: "{{ _resume_active_documents }}"

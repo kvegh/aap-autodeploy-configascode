@@ -1,5 +1,13 @@
 # AAP AutoDeploy, Configuration as Code
 
+**Paused, unfinished WIP — do not deploy this branch.**
+
+Saved at the user's request to commit/push and stop. Working version 0.36.0
+contains incomplete lifecycle resume functions, a metadata collector and local
+fixtures. No supported native continuation branch was wired into the runner;
+combined integration, complete review and deployed acceptance are unfinished.
+This branch is not a release and must not replace the published main branch.
+
 Release **0.35.7** fixes the use-case dispatcher survey: its multiselect
 preselects **AIOps self-healing** and retains only named catalog choices.
 The served AAP UI initializer and native CoP serialization are regression-tested;

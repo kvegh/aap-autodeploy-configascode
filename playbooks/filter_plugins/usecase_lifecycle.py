@@ -5,6 +5,7 @@ No filesystem, network, Vault, or template-evaluation operations belong here.
 """
 
 from copy import deepcopy
+from datetime import datetime
 import json
 
 import yaml
@@ -846,6 +847,483 @@ def usecase_lifecycle_plan(state, instance_key, project, desired_state, resource
     return plan
 
 
+def _resume_metadata_row(row, kind):
+    """Keep provenance metadata, never API inputs, result bodies or changes."""
+    _require(isinstance(row, dict), "Native continuation metadata must be a mapping")
+    fields = {
+        "job": "id status failed created started finished job_template playbook scm_revision",
+        "events": "id job event counter created",
+        "audits": "id operation timestamp",
+        "resources": "id name created modified organization inventory project source_project source source_path status scm_revision",
+        "project_updates": "id name created started finished status failed project scm_revision",
+        "inventory_updates": "id name created started finished status failed inventory_source source_project source_project_update",
+        "inventory_sources": "id name created modified inventory source_project source source_path status",
+        "inventory_children": "id name created modified inventory has_inventory_sources",
+        "active_jobs": "id status failed job_template workflow_job_template project inventory_source",
+    }
+    _require(kind in fields, "Unsupported continuation metadata kind")
+    result = {field: row[field] for field in fields[kind].split() if field in row}
+    if kind == "events":
+        data = row.get("event_data", {})
+        _require(isinstance(data, dict), "Native event metadata must include its data mapping")
+        result["event_data"] = {field: data[field] for field in
+            ("task", "task_uuid", "role", "task_path", "task_action", "resolved_action",
+             "play_uuid", "playbook_uuid", "start", "end", "duration") if field in data}
+    if kind == "audits":
+        summary = row.get("summary_fields", {})
+        _require(isinstance(summary, dict), "Native audit metadata must include its summary mapping")
+        result["summary_fields"] = {}
+        actor = summary.get("actor")
+        if isinstance(actor, dict):
+            result["summary_fields"]["actor"] = {"id": actor.get("id")}
+        # These singular native keys are verified in the supported Controller
+        # response. Unsupported component provenance remains an explicit hold.
+        for field in ("credential_type", "credential", "inventory", "inventory_source", "project", "job_template", "label"):
+            if field in summary:
+                _require(isinstance(summary[field], list), "Native audit subjects must be a list")
+                result["summary_fields"][field] = [
+                    {key: item[key] for key in ("id", "name") if key in item}
+                    for item in summary[field] if isinstance(item, dict)]
+    if kind == "job":
+        summary = row.get("summary_fields", {})
+        _require(isinstance(summary, dict), "Native source job must include its summary mapping")
+        result["summary_fields"] = {}
+        for field in ("created_by", "job_template"):
+            if isinstance(summary.get(field), dict):
+                result["summary_fields"][field] = {key: summary[field][key]
+                    for key in (("id", "name") if field == "job_template" else ("id",)) if key in summary[field]}
+        if isinstance(row.get("launched_by"), dict):
+            result["launched_by"] = {key: row["launched_by"][key] for key in ("id", "type") if key in row["launched_by"]}
+        artifacts = row.get("artifacts", {})
+        _require(isinstance(artifacts, dict), "Native source artifacts must be a mapping")
+        result["artifacts"] = {"usecase_operation_token": artifacts["usecase_operation_token"]} if "usecase_operation_token" in artifacts else {}
+        # API extra_vars is a JSON-encoded field, not a container round-trip.
+        # Only inert selected identity strings leave this decoder.
+        extra = row.get("extra_vars", {})
+        if isinstance(extra, str):
+            try:
+                extra = json.loads(extra)
+            except ValueError as error:
+                raise LifecycleError("Native source job selectors are not valid JSON") from error
+        _require(isinstance(extra, dict), "Native source job selectors must be a mapping")
+        result["extra_vars"] = {}
+        for field in ("usecase_name", "usecase_target_aap"):
+            if field in extra:
+                value = extra[field]
+                _require(isinstance(value, str) and len(value) <= 512
+                         and all(marker not in value for marker in ("{{", "{%", "{#")),
+                         "Native source selectors must be inert identity strings")
+                result["extra_vars"][field] = value
+    return result
+
+
+def usecase_lifecycle_resume_project(response, kind):
+    """Project fixed native read metadata before storing collector facts."""
+    _require(isinstance(response, dict), "Native metadata response must be a mapping")
+    if "results" not in response:
+        return _resume_metadata_row(response, kind)
+    rows = response["results"]
+    count = response.get("count")
+    _require(isinstance(rows, list) and type(count) is int and count >= len(rows),
+             "Native metadata pagination lacks a valid count and results list")
+    return {"count": count, "has_next": bool(response.get("next")),
+            "results": [_resume_metadata_row(row, kind) for row in rows]}
+
+
+def _resume_context(state, instance_key, project, phase, token, observed_sha, expected_sha, resources):
+    """Validate an explicit continuation without planning or changing intent."""
+    _require(phase == "content", "Present continuation supports the content phase only")
+    _require(isinstance(state, dict) and state.get("schema_version") == 1
+             and state.get("instance_key") == instance_key, "Continuation state belongs to another instance")
+    _require(isinstance(token, str) and token and isinstance(expected_sha, str)
+             and len(expected_sha) in (40, 64) and all(char in "0123456789abcdef" for char in expected_sha)
+             and observed_sha == expected_sha, "Continuation requires the original token and exact current Git blob")
+    state, resources = _copy_containers(state), _copy_containers(resources)
+    operation = state.get("operation", {})
+    _require(operation.get("token") == token and operation.get("project") == project
+             and operation.get("action") == "present" and operation.get("status") == "failed",
+             "Continuation requires the exact failed present claim")
+    plan = operation.get("plan")
+    _require(isinstance(plan, dict) and all(field in plan for field in
+             ("pending_state", "result_state", "apply", "verify", "operation", "preconditions", "removed_keys")),
+             "The original finite present plan is unavailable")
+    marker = plan["operation"]
+    _require(isinstance(marker, dict) and marker.get("project") == project
+             and marker.get("phase") == phase and marker.get("desired_state") == "present"
+             and marker.get("token") in (None, token)
+             and state.get("lifecycle_pending") == marker
+             and plan["pending_state"].get("lifecycle_pending") == marker,
+             "Continuation phase or saved-plan provenance does not match")
+    _require(plan["pending_state"].get("instance_key") == instance_key
+             and plan["result_state"].get("instance_key") == instance_key,
+             "The saved plan belongs to another instance")
+    selected = {item["key"]: item for item in resources}
+    saved = {item["key"]: item for item in plan["verify"]}
+    _require(len(selected) == len(resources) and len(saved) == len(plan["verify"])
+             and set(selected) == set(plan["preconditions"]) and set(saved) <= set(selected),
+             "Current source resources differ from the original plan")
+    for key, descriptor in selected.items():
+        if key not in saved:
+            _require(descriptor.get("optional_reference") and descriptor.get("reference_only")
+                     and not _observation(plan["preconditions"], key)["exists"],
+                     "Only originally absent optional references may remain unselected")
+            continue
+        previous = saved[key]
+        _require(descriptor.get("variable") in KINDS
+                 and descriptor.get("endpoint") == previous.get("endpoint") == KINDS[descriptor["variable"]]["endpoint"]
+                 and descriptor.get("identity") == previous.get("identity")
+                 and descriptor.get("declared_shared_by", []) == previous.get("declared_shared_by", [])
+                 and bool(descriptor.get("reference_only")) == bool(previous.get("reference_only")),
+                 "Current source identity or sharing policy differs from the saved plan")
+        contribution = deepcopy(descriptor["identity"] if descriptor.get("reference_only") else descriptor["definition"])
+        if descriptor.get("reference_only"):
+            contribution["_reference_only"] = True
+        contribution.setdefault("state", "present")
+        original = plan["result_state"]["objects"].get(key, {}).get("contributions", {}).get(project, {}).get(phase)
+        _require(contribution == original, "Current source intent differs from the original contribution")
+    return state, plan
+
+
+def usecase_lifecycle_resume_request(state, instance_key, project, phase, token, observed_sha,
+                                    expected_sha, resources, observations, source_job_id):
+    """Select only metadata needed to prove an explicitly requested continuation."""
+    state, plan = _resume_context(state, instance_key, project, phase, token,
+                                  observed_sha, expected_sha, resources)
+    _require(type(source_job_id) is int and source_job_id > 0, "Require the failed native source job identity")
+    observations = _copy_containers(observations)
+    _require(set(observations) == set(plan["preconditions"]),
+             "Continuation must observe exactly the original scoped resources")
+    omitted = set(plan["preconditions"]) - {item["key"] for item in plan["verify"]}
+    _require(all(not _observation(observations, key)["exists"] for key in omitted),
+             "An originally omitted optional reference appeared after planning")
+    selected, children, sources = [], [], []
+    for descriptor in plan["verify"]:
+        current = _observation(observations, descriptor["key"])
+        if not current["exists"]:
+            continue
+        variable = descriptor["variable"]
+        if descriptor["endpoint"].startswith(C) and not descriptor.get("singleton"):
+            _require(str(current["id"]).isdigit(), "Controller metadata requires an exact observed native identity")
+            selected.append({"key": descriptor["key"], "variable": variable, "id": int(current["id"]),
+                             "expected_version": current.get("version")})
+            if variable == "controller_inventory_sources":
+                sources.append({"key": descriptor["key"], "id": int(current["id"])})
+        if variable == "controller_inventories":
+            _require(current.get("children_complete") is True,
+                     "Continuation requires complete current inventory child coverage")
+            for child in current.get("children", []):
+                if child["kind"] in ("controller_hosts", "controller_groups"):
+                    _require(str(child["id"]).isdigit(), "Inventory lineage requires exact native child identities")
+                    children.append({"inventory_key": descriptor["key"], "inventory_id": int(current["id"]),
+                                     "kind": child["kind"].removeprefix("controller_"), "id": int(child["id"])})
+    return {"source_job_id": source_job_id, "resources": selected,
+            "inventory_children": children, "inventory_sources": sources}
+
+
+# Native Controller provenance supported by the pinned CoP task files and
+# verified audit-summary keys. Other partial object kinds remain a safe hold.
+_RESUME_CONTROLLER_PROOF = {
+    "controller_credential_types": ("credential_type", "Controller Credential Type", "credential type", "credential_type"),
+    "controller_credentials": ("credential", "Credential", "credential", "credential"),
+    "controller_inventories": ("inventory", "Controller inventory", "inventories", "inventory"),
+    "controller_projects": ("project", "Project", "project", "project"),
+    "controller_inventory_sources": ("inventory_source", "Inventory Source", "Inventory Source", "inventory_source"),
+    "controller_labels": ("label", "Label", "Label", "label"),
+    "controller_templates": ("job_template", "Job Template", "Job Template", "job_template"),
+}
+_RESUME_ACTIVE = {"controller_templates", "controller_workflows", "controller_projects", "controller_inventory_sources"}
+
+
+def _resume_time(value):
+    _require(isinstance(value, str), "Native provenance lacks an explicit timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise LifecycleError("Native provenance has an invalid timestamp") from error
+    _require(parsed.tzinfo is not None, "Native provenance timestamps require a timezone")
+    return parsed
+
+
+def _resume_source(evidence, instance_key, usecase_name, token, source_job_id):
+    job = evidence.get("source_job", {})
+    _require(job.get("id") == source_job_id and job.get("status") == "failed" and job.get("failed") is True,
+             "Continuation requires the exact completed failed source job")
+    template = job.get("summary_fields", {}).get("job_template", {})
+    _require(template.get("id") == job.get("job_template")
+             and template.get("name") == "Deploy UseCase AAP content"
+             and job.get("playbook") == "playbooks/usecase-aap-content.yml",
+             "The source job is not the selected native content phase")
+    selectors = job.get("extra_vars", {})
+    _require(isinstance(selectors, dict) and selectors.get("usecase_target_aap") == instance_key
+             and selectors.get("usecase_name") == usecase_name
+             and job.get("artifacts", {}).get("usecase_operation_token") == token,
+             "The native source job is not bound to this target, use case and original operation")
+    actor = job.get("summary_fields", {}).get("created_by", {}).get("id")
+    _require(type(actor) is int and actor > 0
+             and job.get("launched_by", {}).get("id", actor) == actor,
+             "The source job actor is unavailable or inconsistent")
+    start, end = _resume_time(job.get("started")), _resume_time(job.get("finished"))
+    _require(start <= end, "The source job has an invalid completion interval")
+    markers = evidence.get("apply_marker_events", [])
+    _require(isinstance(markers, list) and len(markers) == 1, "Require the unique original native apply marker")
+    marker = markers[0]
+    data = marker.get("event_data", {})
+    path = data.get("task_path", "").rsplit(":", 1)
+    _require(marker.get("job") == source_job_id and marker.get("event") == "playbook_on_task_start"
+             and data.get("task") == "Apply the use case's effective AAP content"
+             and len(path) == 2 and path[0].endswith("/playbooks/usecase-aap-content.yml") and path[1].isdigit()
+             and type(marker.get("counter")) is int
+             and start <= _resume_time(marker.get("created")) <= end,
+             "The native apply marker does not identify the original content runner")
+    events = evidence.get("job_events", [])
+    _require(isinstance(events, list) and all(event.get("job") == source_job_id
+             and type(event.get("counter")) is int and event["counter"] >= marker["counter"] for event in events),
+             "Native effect events do not belong to the selected source phase")
+    return {"id": source_job_id, "actor": actor, "start": start, "end": end}
+
+
+def _resume_wait(descriptor, evidence, source):
+    variable = descriptor["variable"]
+    _require(variable in _RESUME_CONTROLLER_PROOF, "This partial object kind lacks verified native provenance coverage")
+    _, label, noun, module = _RESUME_CONTROLLER_PROOF[variable]
+    name = descriptor["identity"]["name"]
+    task = "Create/Update {0} {1} | Wait for finish the {2} creation".format(label, name, noun)
+    events = evidence["job_events"]
+    waits = [event for event in events if event.get("event") == "runner_on_ok"
+             and event.get("event_data", {}).get("task") == task]
+    _require(len(waits) == 1, "Require one successful non-skipped resource-specific native wait")
+    complete = waits[0]
+    data = complete["event_data"]
+    uuid = data.get("task_uuid")
+    _require(isinstance(uuid, str) and uuid
+             and data.get("role") in ("collect_async_status", "infra.aap_configuration.collect_async_status")
+             and data.get("resolved_action", data.get("task_action")) == "ansible.builtin.async_status",
+             "The resource completion is not the pinned native async wait")
+    starts = [event for event in events if event.get("event") == "runner_on_start"
+              and event.get("event_data", {}).get("task_uuid") == uuid
+              and event.get("event_data", {}).get("task") == task]
+    _require(len(starts) == 1, "The native resource wait lacks its unique matching task start")
+    wait_start, wait_end = _resume_time(starts[0].get("created")), _resume_time(complete.get("created"))
+    role = descriptor["role"]
+    launches = [event for event in events if event.get("event") == "playbook_on_task_start"
+                and event.get("event_data", {}).get("role") in (role, "infra.aap_configuration." + role)
+                and event.get("event_data", {}).get("resolved_action", event.get("event_data", {}).get("task_action"))
+                == "ansible.controller." + module
+                and _resume_time(event.get("created")) <= wait_start]
+    _require(len(launches) == 1, "The native effect lacks its unique owning module launch")
+    launch = _resume_time(launches[0].get("created"))
+    _require(source["start"] <= launch <= wait_start <= wait_end <= source["end"],
+             "Native effect events have inconsistent operation timing")
+    # CoP deliberately reports changed=false on asynchronous dispatch. A paired
+    # successful until-finished async_status wait proves completion, not that flag.
+    return {"launch": launch, "end": wait_end, "wait_id": complete.get("id"), "task_uuid": uuid}
+
+
+def _resume_object_receipt(descriptor, before, current, evidence, source):
+    wait = _resume_wait(descriptor, evidence, source)
+    key = descriptor["key"]
+    rows = [row for row in evidence.get("resource_metadata", []) if row.get("key") == key]
+    _require(len(rows) == 1, "Require exact selected native object metadata")
+    metadata = rows[0]
+    _require(str(metadata.get("id")) == str(current["id"])
+             and metadata.get("name") == descriptor["identity"].get("name")
+             and metadata.get("modified") == current.get("version") and current.get("version"),
+             "The selected native identity or modification version changed during preflight")
+    created, modified = _resume_time(metadata.get("created")), _resume_time(metadata.get("modified"))
+    operation = "update" if before["exists"] else "create"
+    _require(not before["exists"] or current["id"] == before["id"], "A pre-existing identity was replaced")
+    subject = _RESUME_CONTROLLER_PROOF[descriptor["variable"]][0]
+    audits = []
+    for audit in evidence.get("activity_stream", []):
+        summary = audit.get("summary_fields", {})
+        matching = [item for item in summary.get(subject, []) if str(item.get("id")) == str(current["id"])
+                    and item.get("name") == descriptor["identity"]["name"]]
+        if audit.get("operation") == operation and matching:
+            _require(summary.get("actor", {}).get("id") == source["actor"], "A foreign actor changed the selected object")
+            when = _resume_time(audit.get("timestamp"))
+            _require(wait["launch"] <= when <= wait["end"], "A selected audit effect falls outside its native launch/completion window")
+            audits.append(audit)
+    _require(audits and (operation != "create" or len(audits) == 1), "Require unambiguous exact native audit provenance")
+    _require(created <= modified <= source["end"]
+             and (before["exists"] or wait["launch"] <= created <= wait["end"]),
+             "The selected object was changed after the original operation")
+    return {"id": current["id"], "version": current["version"], "source_job_id": source["id"],
+            "wait_id": wait["wait_id"], "task_uuid": wait["task_uuid"],
+            "audit_ids": sorted(audit["id"] for audit in audits)}
+
+
+def _resume_active_work(plan, observations, evidence):
+    expected = {item["key"] for item in plan["verify"]
+                if item["variable"] in _RESUME_ACTIVE and observations[item["key"]]["exists"]}
+    rows = evidence.get("active_jobs", [])
+    _require(isinstance(rows, list) and len(rows) == len(expected)
+             and {row.get("key") for row in rows} == expected,
+             "Require independent active-work reads for every selected native parent")
+    _require(all(type(row.get("count")) is int and row["count"] == 0
+                 and row.get("has_next") is False and row.get("results") == [] for row in rows),
+             "A selected native resource has active or incomplete work metadata")
+
+
+def _resume_sync(descriptor, current, evidence, source):
+    variable = descriptor["variable"]
+    if variable not in ("controller_projects", "controller_inventory_sources"):
+        return True
+    if variable == "controller_projects" and descriptor["definition"].get("scm_type", "") in ("", "manual"):
+        return True
+    if variable == "controller_inventory_sources" and descriptor["definition"].get("source") != "scm":
+        return True
+    field = "project" if variable == "controller_projects" else "inventory_source"
+    kind = "project_updates" if variable == "controller_projects" else "inventory_updates"
+    updates = [row for row in evidence.get(kind, []) if str(row.get(field)) == str(current["id"])
+               and row.get("status") == "successful" and row.get("failed") is False
+               and source["start"] <= _resume_time(row.get("started"))
+               <= _resume_time(row.get("finished")) <= source["end"]]
+    if not updates:
+        return False
+    if variable == "controller_projects":
+        metadata = [row for row in evidence.get("resource_metadata", []) if row.get("key") == descriptor["key"]]
+        _require(len(metadata) == 1 and metadata[0].get("scm_revision")
+                 and any(row.get("scm_revision") == metadata[0]["scm_revision"] for row in updates),
+                 "The selected project revision lacks original successful synchronization provenance")
+    return True
+
+
+def _resume_inventory_child(parent, before, current, child, plan, observations, evidence, source):
+    kind = child["kind"].removeprefix("controller_")
+    rows = [row for row in evidence.get("inventory_children", []) if row.get("inventory_key") == parent["key"]
+            and row.get("kind") == kind and str(row.get("id")) == str(child["id"])]
+    _require(len(rows) == 1 and kind in ("hosts", "groups") and not before["exists"],
+             "An untracked inventory child lacks original deployment ownership")
+    row = rows[0]
+    _require(str(row.get("inventory")) == str(current["id"])
+             and row.get("modified") == child.get("modified") and child.get("modified"),
+             "A generated inventory child changed or belongs to another inventory")
+    source_ids = row.get("source_ids", [])
+    _require(isinstance(source_ids, list) and source_ids
+             and len(set(source_ids)) == len(source_ids), "A generated child lacks exact native source relationships")
+    sources = {str(observations[item["key"]]["id"]): item for item in plan["verify"]
+               if item["variable"] == "controller_inventory_sources" and observations[item["key"]]["exists"]}
+    _require(set(map(str, source_ids)) <= set(sources), "A foreign inventory source shares the generated child")
+    created, modified = _resume_time(row.get("created")), _resume_time(row.get("modified"))
+    for identifier in source_ids:
+        descriptor = sources[str(identifier)]
+        metadata = [item for item in evidence.get("inventory_sources", []) if str(item.get("id")) == str(identifier)]
+        _require(len(metadata) == 1, "The generated child source metadata is ambiguous")
+        native = metadata[0]
+        definition = descriptor["definition"]
+        projects = [item for item in plan["verify"] if item["variable"] == "controller_projects"
+                    and item["identity"]["name"] == definition.get("source_project")
+                    and observations[item["key"]]["exists"]]
+        _require(len(projects) == 1 and definition.get("source") == native.get("source") == "scm"
+                 and definition.get("source_path") == native.get("source_path")
+                 and str(native.get("inventory")) == str(current["id"])
+                 and str(native.get("source_project")) == str(observations[projects[0]["key"]]["id"]),
+                 "Generated-child source path, project or inventory differs from the original definition")
+        updates = [item for item in evidence.get("inventory_updates", [])
+                   if str(item.get("inventory_source")) == str(identifier)
+                   and item.get("status") == "successful" and item.get("failed") is False
+                   and source["start"] <= _resume_time(item.get("started")) <= created <= modified
+                   <= _resume_time(item.get("finished")) <= source["end"]
+                   and str(item.get("source_project")) == str(native["source_project"])]
+        _require(len(updates) == 1, "The generated child lacks one successful original source update")
+        linked = [item for item in evidence.get("project_updates", []) if item.get("id") == updates[0].get("source_project_update")
+                  and str(item.get("project")) == str(native["source_project"])
+                  and item.get("status") == "successful" and item.get("failed") is False
+                  and source["start"] <= _resume_time(item.get("started"))
+                  <= _resume_time(item.get("finished")) <= _resume_time(updates[0]["finished"])]
+        _require(len(linked) == 1, "The generated child lacks its original linked project update")
+
+
+def _resume_children(plan, observations, evidence, source):
+    selected = {(item["variable"], str(observations[item["key"]]["id"])): item["key"]
+                for item in plan["verify"] if observations[item["key"]]["exists"]}
+    for descriptor in plan["verify"]:
+        key = descriptor["key"]
+        current = observations[key]
+        if descriptor["variable"] not in PARENTS or not current["exists"]:
+            continue
+        before = plan["preconditions"][key]
+        _require(current.get("children_complete") is True, "Continuation requires complete native parent child coverage")
+        previous = {(item["kind"], str(item["id"])): item.get("modified") for item in before.get("children", [])}
+        for child in current.get("children", []):
+            identity = (child["kind"], str(child["id"]))
+            if identity in previous:
+                _require(previous[identity] and child.get("modified") == previous[identity],
+                         "A pre-existing child changed after original planning")
+            elif identity in selected:
+                known = observations[selected[identity]]
+                _require(known.get("version") and known["version"] == child.get("modified"),
+                         "A selected child changed during native observation")
+            elif descriptor["variable"] == "controller_inventories":
+                _resume_inventory_child(descriptor, before, current, child, plan, observations, evidence, source)
+            else:
+                raise LifecycleError("An untracked child prevents present continuation")
+
+
+def usecase_lifecycle_resume(state, instance_key, project, phase, token, observed_sha, expected_sha,
+                             resources, observations, source_job_id, usecase_name, evidence):
+    """Continue only the finite original effects after native composite proof."""
+    request = usecase_lifecycle_resume_request(state, instance_key, project, phase, token, observed_sha,
+                                               expected_sha, resources, observations, source_job_id)
+    state, original = _resume_context(state, instance_key, project, phase, token,
+                                     observed_sha, expected_sha, resources)
+    observations, evidence = _copy_containers(observations), _copy_containers(evidence)
+    source = _resume_source(evidence, instance_key, usecase_name, token, source_job_id)
+    metadata = evidence.get("resource_metadata", [])
+    _require(len(metadata) == len(request["resources"])
+             and {row.get("key") for row in metadata} == {item["key"] for item in request["resources"]},
+             "Native current metadata does not cover the exact selected resources")
+    for selector in request["resources"]:
+        rows = [row for row in metadata if row.get("key") == selector["key"]]
+        _require(len(rows) == 1 and rows[0].get("id") == selector["id"]
+                 and (selector["expected_version"] is None or rows[0].get("modified") == selector["expected_version"]),
+                 "A selected native resource changed between independent preflight reads")
+    _resume_active_work(original, observations, evidence)
+    plan = deepcopy(original)
+    original_actions = {item["key"] for item in original["apply"]}
+    receipts = deepcopy(state["operation"].get("resume", {}).get("receipts", {}))
+    remaining = []
+    for descriptor in plan["verify"]:
+        key = descriptor["key"]
+        current, before = _observation(observations, key), _observation(original["preconditions"], key)
+        same = all(current.get(field) == before.get(field) for field in ("exists", "id", "definition", "version", "components"))
+        if key not in original_actions or descriptor.get("reference_only"):
+            _require(same, "A read-only original dependency changed after planning")
+            continue
+        if not same:
+            _require(current["exists"], "A disappeared partial effect requires separate reconciliation")
+            previous = receipts.get(key)
+            proof_before = before
+            if previous is not None:
+                _require(previous.get("instance_key") == instance_key and previous.get("project") == project
+                         and previous.get("phase") == phase and previous.get("token") == token
+                         and previous.get("key") == key and previous.get("id") == current["id"]
+                         and type(previous.get("source_job_id")) is int and previous.get("version")
+                         and type(previous.get("wait_id")) is int and previous.get("task_uuid")
+                         and previous.get("audit_ids"), "The saved continuation receipt does not bind this exact claim and identity")
+                proof_before = {"exists": True, "id": previous["id"]}
+            if previous is None or previous["version"] != current.get("version"):
+                receipt = _resume_object_receipt(descriptor, proof_before, current, evidence, source)
+                receipt.update({"instance_key": instance_key, "project": project, "phase": phase, "token": token, "key": key})
+                receipts[key] = receipt
+            descriptor["expected_id"] = current["id"]
+        reached = (not current["exists"] if descriptor["definition"].get("state") == "absent" else current["exists"])
+        if reached:
+            try:
+                reached = usecase_lifecycle_validate_result(descriptor, observations)
+            except LifecycleError:
+                reached = False
+        if reached and _resume_sync(descriptor, current, evidence, source):
+            continue
+        remaining.append(deepcopy(descriptor))
+    _resume_children(plan, observations, evidence, source)
+    plan["apply"] = remaining
+    state["operation"]["resume"] = {"source_job_id": source_job_id, "expected_blob": expected_sha,
+                                    "receipts": receipts}
+    plan["pending_state"] = state
+    return plan
+
+
 def _validate_children(plan, descriptor, current):
     if descriptor["variable"] not in PARENTS or descriptor["definition"].get("state") != "absent" or not current["exists"]:
         return
@@ -1012,4 +1490,4 @@ class FilterModule:
             "usecase_lifecycle_compile", "usecase_lifecycle_observe", "usecase_lifecycle_plan",
             "usecase_lifecycle_commit", "usecase_lifecycle_variables", "usecase_lifecycle_variable_names",
             "usecase_lifecycle_hub_requirements", "usecase_lifecycle_validate_step",
-            "usecase_lifecycle_validate_result")}
+            "usecase_lifecycle_validate_result", "usecase_lifecycle_resume_request", "usecase_lifecycle_resume_project", "usecase_lifecycle_resume")}

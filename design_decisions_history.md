@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Preserve paused work without deploying it — 2026-12-13 CET
+
+The user explicitly requested committing, pushing and stopping after rejecting
+the overbuilt lifecycle approach. Save the incomplete resume model, collector
+and fixtures on this separate WIP branch only. Working version 0.36.0 is not a
+release; published main remains 0.35.7. No native continuation branch is wired,
+no live continuation ran, and integration/full review are unfinished. Preserve
+all findings and current live operation state; no task closure or recovery is
+implied. Further implementation requires actual renewed user direction.
+Implementation snapshot reference follows after its commit is known.
+
 ## Hold lifecycle framework expansion for lean reassessment — 2026-12-13 CET
 
 The user challenged the implementation as overengineered and asked whether it
