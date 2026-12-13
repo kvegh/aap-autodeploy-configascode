@@ -4381,3 +4381,44 @@ is fixture-tested, and that deleted guest is not recreated solely to repeat
 unregistration. This scoped repair acceptance is not a full formal review or
 complete lifecycle portability/repeat acceptance. No code change occurs in this
 implementation-reference and outcome entry.
+
+## 2026-12-13 11:31:03 CET — Separate shared base execution objects from optional AutoDeploy
+
+The user explicitly directed moving AutoDeploy-specific content out of base,
+while retaining everything needed to deploy all supported use cases and their
+shared resources, including VM management. Exact user-message time is unknown;
+this is the recording time. The full eighteen-job/two-workflow capability was
+already selected through the ordinary catalog. The remaining defect was the
+shared Project/Inventory natural key AutoDeploy: optional import could overwrite
+the base object's metadata and attach runtime inventory data to its empty
+localhost inventory.
+
+The shared Project and Inventory now use AAP Base; their nine jobs are rebound.
+Optional AutoDeploy definitions and source repository ownership stay unchanged.
+This naming detail implements the approved separation without another repository,
+provisioner, credential source or lifecycle framework. Keeping the old shared
+name and renaming all optional deployment bindings was considered; naming base
+explicitly keeps AutoDeploy's existing full-installation identities intact and
+makes fresh-base ownership clear. Shared credentials, canonical labels and all
+base launchers remain available. Existing objects are not implicitly deleted;
+a live migration needs an explicitly selected target and reference checks.
+
+Version 0.34.0 records the paired CaC capability. Source checks and live evidence
+are recorded in the README; implementation commit is pending until commit creation.
+No live target, provisioning, removal or workload execution is authorized by
+this decision record. The separately owned removal workflow and deferred
+documentation generator remain outside this task.
+
+Verification: three paired-CaC boundary cases passed (0.199s) and the existing
+native actual-project first/repeat regression passed (2.966s, core2.16.19,
+Python3.12.14, certified controller4.8.11; fixture API only). Independent diff
+review found no blocking issue. Changed/new YAML parsing and whitespace checks
+passed. The first test-reader attempt rejected an existing !unsafe tag before
+running cases; inert YAML loading fixed that local test gap. No production code,
+secret value or dependency was changed to fix it. Live migration and end-to-end
+AAP acceptance remain unverified; no target has been selected. Active test time
+was seconds; exact wall time from first test failure was not captured. The delay
+was the test-reader correction, not an external operation.
+
+The actual pinned CoP filetree reader also loaded the renamed base objects:13 OK,
+zero changed/failed/unreachable. No API or dispatch task ran in this local check.

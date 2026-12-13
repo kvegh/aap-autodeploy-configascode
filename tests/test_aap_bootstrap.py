@@ -389,7 +389,7 @@ class AapBootstrapTests(unittest.TestCase):
         runner = shutil.which("ansible-playbook")
         if not private or not runner:
             self.skipTest("Existing native Ansible and AUTODEPLOY_TEST_PRIVATE_CHECKOUT are required")
-        definition = Path(private) / "aap-content/usecase-deployer/Default/controller_projects.d/AutoDeploy.yaml"
+        definition = Path(private) / "aap-content/usecase-deployer/Default/controller_projects.d/AAP Base.yaml"
         roots = os.environ.get("ANSIBLE_COLLECTIONS_PATH", "").split(os.pathsep)
         collection_root = next((Path(root) for root in roots if root and
                                 (Path(root) / "ansible_collections/ansible/controller/plugins/modules/project.py").is_file()), None)

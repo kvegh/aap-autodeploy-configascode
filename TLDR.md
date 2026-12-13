@@ -12,6 +12,14 @@ counter path and the CaC apply job's use case and ref included. Only
 third-party facts (software source URLs) stay in code. There only real
 secrets are vault encrypted.
 
+## Base versus AutoDeploy (0.34.0)
+
+Base uses Project/Inventory **AAP Base** for all shared use-case deployment and
+VM management jobs. Selecting **AutoDeploy** separately installs its own Project,
+runtime Inventory and full environment-deployment templates. Existing targets
+need an explicit migration; source changes do not remove legacy objects.
+See the [boundary and verification limits](README.md#separate-base-resources-from-the-optional-autodeploy-use-case-0340).
+
 ## What exists today
 
 Seven parts in two workflows; playbooks `PS-<subject>-<action>.yml`, job

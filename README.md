@@ -10,6 +10,45 @@ records the six user-selected names and the remaining proposals. This is a namin
 record; installed AAP labels are unchanged. The VM lifecycle verification fixture
 is internal test content, not a separate demo use case.
 
+## Separate base resources from the optional AutoDeploy use case (0.34.0)
+
+Base contains everything needed to deploy supported use cases into AAP, together
+with their shared resources and VM management. Its shared source Project and
+empty localhost Inventory are named **AAP Base**. All nine base job templates
+use those objects; the four generic VM jobs, development launcher, use-case
+survey and nine import workflows remain available. Existing credential names,
+canonical project labels, source repositories and collection/runtime choices
+are unchanged.
+
+Selecting **AutoDeploy** through **Deploy UseCases to AAP** separately installs
+Project and runtime Inventory **AutoDeploy**, its Git inventory source, eighteen
+deployment job templates and two provisioning workflows. These definitions no
+longer overwrite the base Project or Inventory. Shared API/repository credentials
+and the repository credential type remain deliberate dependencies. Registration
+alone does not provision infrastructure or execute the registered workflows.
+
+This is a source/CaC boundary change. Applying the new definitions to an existing
+AAP creates the new base objects and rebinds its base jobs; it does not rename or
+delete legacy objects named AutoDeploy. On a target with the full use case
+installed, its existing objects stay in place. A base-only target can retain the
+old empty inventory/project until an explicitly selected migration checks their
+references and removes them. Do not delete by name or label, and do not infer
+live migration from this release. Production and user-reserved test fixtures
+are not selected by this source change.
+
+
+Source verification for 0.34.0 passed on 2026-12-13 CET: three paired-CaC boundary
+checks and the existing actual-project first/repeat regression passed. The latter
+used native ansible-core 2.16.19/Python 3.12.14 and the existing pinned certified
+ansible.controller 4.8.11 collection, rendering normal and image-free definitions;
+AAP I/O was replaced by the existing local fixture. Eleven changed/new private
+YAML definitions parsed successfully. The pinned CoP filetree reader loaded the
+renamed project/inventory with 13 OK tasks, zero changes/failures. Independent
+diff review found no blocking findings. Optional AutoDeploy content, catalog, workflows, credentials
+and labels are unchanged. No deployed application, migration, full end-to-end
+AAP test or formal code-review acceptance is claimed. A live target has not been
+selected for this change; production and the user's reserved fixture are untouched.
+
 For a manually installed AAP, use the [native standalone base entrypoint](#standalone-aap-base-configuration): the same platform/base stages, without another AAP or an EE running the playbook.
 
 **Provisioning boundary:** AutoDeployer registers generic VM job templates
@@ -90,7 +129,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.33.1**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.34.0**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the
@@ -896,7 +935,7 @@ infra node (`usecase-aap-infra.yml`) sets to this checkout's
 
 ### Generic VM job templates
 
-The base content gives every AAP four job templates on the AutoDeploy
+The base content gives every AAP four job templates on the AAP Base
 project (user decisions 2026-12-08 and 2026-12-09), defined in the private
 repository's use case deployer tree next to "Deploy UseCases to AAP":
 
@@ -1960,3 +1999,31 @@ helper 0.33.1 passed same-state qualification with 229 OK, zero changed/failed
 and empty stderr. Production was excluded; exact target identity, timings and
 qualified coverage are recorded in the private companion.
 This change is not a full application redeployment or a formal code review.
+
+## Base boundary checks
+
+Use the existing Python/unittest/PyYAML tooling and the paired private checkout:
+
+```sh
+AUTODEPLOY_TEST_PRIVATE_CHECKOUT=/path/to/private-cac \
+  python3 -m unittest discover -s tests -p test_aap_base_boundary.py -v
+```
+
+These source-contract checks use actual CaC definitions. They require disjoint
+base/optional execution-object natural keys, preserve every shared launcher and
+selected-use-case workflow, and verify that full AutoDeploy retains its own
+runtime source/project/inventory bindings. Python is limited to cross-file YAML
+reference checks; existing CoP roles and certified controller modules still
+perform configuration. No new runtime helper, custom module, API implementation
+or dependency is introduced. Existing native bootstrap tests render the renamed
+base project in both normal and image-free modes and exercise the certified
+project module's first/repeat path.
+
+For authorized deployed verification, run the existing
+[GET-only base checker](#deployed-aap-base-checks) against the paired CaC. It
+checks the AAP Base project and all nine job bindings dynamically. An optional
+AutoDeploy import must then preserve those project/inventory IDs and metadata
+while installing its separate objects; repeat both applies to verify convergence.
+Do not launch provisioning or workloads for this registration check. Existing
+legacy objects need a separately selected migration and dependency inspection.
+Source checks do not establish that a deployed target has this boundary.
