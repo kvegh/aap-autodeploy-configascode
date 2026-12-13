@@ -44,8 +44,8 @@ The user approved replacing former project labels, retaining the two sniper OS
 variants and renaming the synthetic Dashboard marker to `sim_roi` only on its
 workload JTs and their schedules. Eligible objects are job templates, workflow
 job templates, inventories and schedules. The user required each project's own
-repository documentation, CaC-first delivery, and label-only application to the
-existing main AAP and v41. No missing use cases or runtime workloads are selected.
+repository documentation, CaC-first delivery, and label-only application to
+existing v41 only. No missing use cases or runtime workloads are selected.
 The Intelligent Assistant remains software-install integration with no dedicated
 labelable object; this does not create one or move AutoDeploy out of base.
 
@@ -55,8 +55,13 @@ pinned inventory module lacks labels, so native URI calls handle that relationsh
 only. The existing generic CaC callers reuse it. This keeps declared inventory
 metadata effective without a new dependency, service, custom module or alternate
 credential source. Existing unrelated settings and schedule state are preserved.
-Implementation checks, commit references and live rollout results remain pending;
-source edits alone do not prove main/v41 acceptance or formal review.
+Source checks passed before publication: the four integrated playbooks passed
+syntax checks and focused strict production lint passed. All forty existing CaC
+objects preserve non-label fields. The isolated public executable files are byte
+identical to that validated source; only additive documentation conflicts were
+reconciled against newer published requirements. Implementation references are
+recorded after publication. The v41-only rollout and formal review remain
+unverified; no production/main AAP mutation is authorized.
 
 
 ## 2026-12-13 — Combine use-case removal and infrastructure retirement

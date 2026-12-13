@@ -165,7 +165,11 @@
       vars:
         controller_configuration_projects_async_delay: 30
         aap_configuration_dispatcher_roles:
+          - {role: controller_labels, var: controller_labels, tags: labels}
           - {role: controller_inventories, var: controller_inventories, tags: inventories}
           - {role: controller_projects, var: controller_projects, tags: projects}
           - {role: controller_job_templates, var: controller_templates, tags: job_templates}
           - {role: controller_workflow_job_templates, var: controller_workflows, tags: workflow_job_templates}
+
+    - name: Apply declared inventory and existing schedule label associations
+      ansible.builtin.import_tasks: tasks/aap-content-labels.yml

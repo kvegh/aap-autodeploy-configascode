@@ -1,0 +1,26 @@
+---
+# Apply only label relationships from protected CaC; never create runnable objects.
+# --check and aap_labels_verify_only=true perform strict GET-only verification.
+- name: Align labels on existing AAP objects
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  no_log: true
+  tasks:
+    - name: Require an explicit label manifest
+      ansible.builtin.assert:
+        that:
+          - aap_label_objects is defined
+          - aap_label_objects is sequence
+          - aap_label_objects is not string
+          - aap_label_objects is not mapping
+        fail_msg: Supply aap_label_objects from the selected protected CaC.
+        quiet: true
+
+    - name: Align each declared existing object
+      ansible.builtin.include_tasks: tasks/aap-project-label-object.yml
+      loop: "{{ aap_label_objects }}"
+      loop_control:
+        loop_var: aap_label_object
+        label: "{{ aap_label_object.kind | default('invalid') }} {{ aap_label_object.name | default('invalid') }}"

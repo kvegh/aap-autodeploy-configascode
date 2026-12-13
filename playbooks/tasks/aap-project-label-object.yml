@@ -1,0 +1,226 @@
+---
+# Called with aap_label_object: {kind, name, labels, organization (optional)}.
+# Inventory-label API gap: ansible.controller 4.8.11 inventory has no labels
+# parameter. The pinned CoP inventory role ignores that extra CaC metadata.
+# All other writes below use the certified modules' existing label interfaces.
+- name: Align one existing object's label associations
+  no_log: true
+  vars:
+    aap_label_api: "{{ aap_hostname | regex_replace('/+$', '') }}/api/controller/v2"
+    aap_label_organization: "{{ aap_label_object.organization | default('Default') }}"
+    aap_label_read_only: "{{ (aap_labels_verify_only | default(false) | bool) or ansible_check_mode }}"
+    aap_label_volatile_fields:
+      - modified
+      - related
+      - summary_fields
+      - status
+      - last_job_run
+      - last_job_failed
+      - next_job_run
+      - last_updated
+      - last_update_failed
+      - last_queued
+      - next_run
+  module_defaults:
+    group/ansible.controller.controller:
+      controller_host: "{{ aap_hostname }}"
+      controller_username: "{{ aap_username | default(omit) }}"
+      controller_password: "{{ aap_password | default(omit) }}"
+      controller_oauthtoken: "{{ aap_token | default('') }}"
+      validate_certs: true
+      request_timeout: 45
+    ansible.builtin.uri:
+      headers: "{{ {'Authorization': 'Bearer ' ~ aap_token} if aap_token | default('') | length > 0 else {} }}"
+      url_username: "{{ aap_username if aap_token | default('') | length == 0 else omit }}"
+      url_password: "{{ aap_password if aap_token | default('') | length == 0 else omit }}"
+      force_basic_auth: "{{ aap_token | default('') | length == 0 }}"
+      validate_certs: true
+      ca_path: "{{ aap_ca_path | default(omit) }}"
+      follow_redirects: none
+      use_netrc: false
+      return_content: true
+      timeout: 45
+  block:
+    - name: Validate the declared object and protected API login
+      ansible.builtin.assert:
+        that:
+          - aap_hostname is match('^https://[^/@?#]+/?$')
+          - aap_label_object is mapping
+          - aap_label_object.keys() | difference(['kind', 'name', 'organization', 'labels']) | length == 0
+          - aap_label_object.kind in ['job_templates', 'workflow_job_templates', 'inventories', 'schedules']
+          - aap_label_object.name is string and aap_label_object.name | length > 0
+          - aap_label_organization is string and aap_label_organization | length > 0
+          - aap_label_object.labels is sequence and aap_label_object.labels is not string and aap_label_object.labels is not mapping
+          - aap_label_object.labels | length > 0
+          - aap_label_object.labels | unique | length == aap_label_object.labels | length
+          - aap_label_object.labels | select('match', '^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$') | list | length == aap_label_object.labels | length
+          - (aap_token | default('') | length > 0) or (aap_username is defined and aap_password is defined)
+        fail_msg: Require one supported existing object, unique lowercase labels and a verified HTTPS login.
+        quiet: true
+
+    - name: Read the declared organization
+      ansible.builtin.uri:
+        url: "{{ aap_label_api }}/organizations/?name={{ aap_label_organization | urlencode }}&page_size=2"
+        method: GET
+      register: aap_label_org_read
+      check_mode: false
+      changed_when: false
+
+    - name: Require one exact organization
+      ansible.builtin.assert:
+        that:
+          - aap_label_org_read.json.count == 1
+          - aap_label_org_read.json.results[0].name == aap_label_organization
+        fail_msg: The label organization is missing or ambiguous.
+        quiet: true
+
+    - name: Read the existing declared object
+      ansible.builtin.uri:
+        url: >-
+          {{ aap_label_api }}/{{ aap_label_object.kind }}/?name={{ aap_label_object.name | urlencode }}&page_size=2{{
+          '' if aap_label_object.kind == 'schedules' else '&organization=' ~ (aap_label_org_read.json.results[0].id | string) }}
+        method: GET
+      register: aap_label_object_read
+      check_mode: false
+      changed_when: false
+
+    - name: Refuse creation or ambiguous object selection
+      ansible.builtin.assert:
+        that:
+          - aap_label_object_read.json.count == 1
+          - aap_label_object_read.json.results[0].name == aap_label_object.name
+        fail_msg: The declared label target is missing or ambiguous; no runnable object will be created.
+        quiet: true
+
+    - name: Retain the selected object's original fields
+      ansible.builtin.set_fact:
+        aap_label_existing: "{{ aap_label_object_read.json.results[0] }}"
+
+    - name: Read the schedule's owning template
+      ansible.builtin.uri:
+        url: "{{ aap_label_api }}/unified_job_templates/{{ aap_label_existing.unified_job_template }}/"
+        method: GET
+      when: aap_label_object.kind == 'schedules'
+      register: aap_label_schedule_parent
+      check_mode: false
+      changed_when: false
+
+    - name: Require the schedule's declared organization
+      ansible.builtin.assert:
+        that:
+          - aap_label_schedule_parent.json.organization == aap_label_org_read.json.results[0].id
+        fail_msg: The schedule belongs to another organization.
+        quiet: true
+      when: aap_label_object.kind == 'schedules'
+
+    - name: Read all current label associations
+      ansible.builtin.uri:
+        url: "{{ aap_label_api }}/{{ aap_label_object.kind }}/{{ aap_label_existing.id }}/labels/?page_size=200"
+        method: GET
+      register: aap_label_before
+      check_mode: false
+      changed_when: false
+
+    - name: Require a complete current-label response
+      ansible.builtin.assert:
+        that:
+          - aap_label_before.json.next is none
+          - aap_label_before.json.count == aap_label_before.json.results | length
+        fail_msg: The label response is incomplete.
+        quiet: true
+
+    - name: Reconcile changed label sets
+      when:
+        - not aap_label_read_only | bool
+        - aap_label_before.json.results | map(attribute='name') | sort != aap_label_object.labels | sort
+      block:
+        - name: Ensure the declared labels exist in their organization
+          ansible.controller.label:
+            name: "{{ aap_label_name }}"
+            organization: "{{ aap_label_organization }}"
+            state: present
+          loop: "{{ aap_label_object.labels }}"
+          loop_control:
+            loop_var: aap_label_name
+          register: aap_label_definitions
+
+        - name: Retain the exact organization-scoped label identifiers
+          ansible.builtin.set_fact:
+            aap_label_ids: "{{ aap_label_definitions.results | map(attribute='id') | list }}"
+
+        - name: Replace the existing job template labels
+          ansible.controller.job_template:
+            name: "{{ aap_label_existing.id | string }}"
+            labels: "{{ aap_label_ids | map('string') | list }}"
+          when: aap_label_object.kind == 'job_templates'
+
+        - name: Replace the existing workflow template labels
+          ansible.controller.workflow_job_template:
+            name: "{{ aap_label_existing.id | string }}"
+            labels: "{{ aap_label_ids | map('string') | list }}"
+          when: aap_label_object.kind == 'workflow_job_templates'
+
+        - name: Replace the existing schedule label prompts
+          ansible.controller.schedule:
+            name: "{{ aap_label_existing.id | string }}"
+            labels: "{{ aap_label_ids | map('string') | list }}"
+          when: aap_label_object.kind == 'schedules'
+
+        # Reason: the certified inventory module cannot manage label relations.
+        # Justification: README.md#project-label-alignment (maintained by caller).
+        - name: Add missing inventory label associations
+          ansible.builtin.uri:
+            url: "{{ aap_label_api }}/inventories/{{ aap_label_existing.id }}/labels/"
+            method: POST
+            body_format: json
+            body:
+              id: "{{ aap_label_id }}"
+            status_code: 204
+          loop: "{{ aap_label_ids | difference(aap_label_before.json.results | map(attribute='id') | list) }}"
+          loop_control:
+            loop_var: aap_label_id
+          when: aap_label_object.kind == 'inventories'
+          changed_when: true
+
+        - name: Remove superseded inventory label associations
+          ansible.builtin.uri:
+            url: "{{ aap_label_api }}/inventories/{{ aap_label_existing.id }}/labels/"
+            method: POST
+            body_format: json
+            body:
+              id: "{{ aap_label_id }}"
+              disassociate: true
+            status_code: 204
+          loop: "{{ aap_label_before.json.results | map(attribute='id') | difference(aap_label_ids) | list }}"
+          loop_control:
+            loop_var: aap_label_id
+          when: aap_label_object.kind == 'inventories'
+          changed_when: true
+
+    - name: Read the resulting label associations
+      ansible.builtin.uri:
+        url: "{{ aap_label_api }}/{{ aap_label_object.kind }}/{{ aap_label_existing.id }}/labels/?page_size=200"
+        method: GET
+      register: aap_label_after
+      check_mode: false
+      changed_when: false
+
+    - name: Read the object's resulting configuration
+      ansible.builtin.uri:
+        url: "{{ aap_label_api }}/{{ aap_label_object.kind }}/{{ aap_label_existing.id }}/"
+        method: GET
+      register: aap_label_object_after
+      check_mode: false
+      changed_when: false
+
+    - name: Verify the exact label set and preserve all other configuration
+      ansible.builtin.assert:
+        that:
+          - aap_label_after.json.next is none
+          - aap_label_after.json.count == aap_label_object.labels | length
+          - aap_label_after.json.results | map(attribute='name') | sort == aap_label_object.labels | sort
+          - >-
+            aap_label_object_after.json | dict2items | rejectattr('key', 'in', aap_label_volatile_fields) | items2dict ==
+            aap_label_existing | dict2items | rejectattr('key', 'in', aap_label_volatile_fields) | items2dict
+        fail_msg: Labels differ from CaC or non-label object configuration changed.
+        quiet: true

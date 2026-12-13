@@ -1,0 +1,113 @@
+---
+# The CoP inventory module ignores labels metadata. Schedules keep their own
+# label prompts, so reconcile existing schedules from their declared template.
+- name: Align content inventory and existing schedule labels
+  no_log: true
+  vars:
+    aap_label_content_api: "{{ aap_hostname | regex_replace('/+$', '') }}/api/controller/v2"
+  module_defaults:
+    ansible.builtin.uri:
+      headers: "{{ {'Authorization': 'Bearer ' ~ aap_token} if aap_token | default('') | length > 0 else {} }}"
+      url_username: "{{ aap_username if aap_token | default('') | length == 0 else omit }}"
+      url_password: "{{ aap_password if aap_token | default('') | length == 0 else omit }}"
+      force_basic_auth: "{{ aap_token | default('') | length == 0 }}"
+      validate_certs: true
+      ca_path: "{{ aap_ca_path | default(omit) }}"
+      follow_redirects: none
+      use_netrc: false
+      return_content: true
+      timeout: 45
+  block:
+    - name: Apply declared label metadata to existing inventories
+      ansible.builtin.include_tasks: aap-project-label-object.yml
+      vars:
+        aap_label_object:
+          kind: inventories
+          name: "{{ aap_label_inventory_source.name }}"
+          organization: "{{ aap_label_inventory_source.organization.name | default(aap_label_inventory_source.organization) | default('Default') }}"
+          labels: "{{ aap_label_inventory_source.labels }}"
+      loop: "{{ controller_inventories | default([], true) }}"
+      loop_control:
+        loop_var: aap_label_inventory_source
+        label: "{{ aap_label_inventory_source.name }}"
+      when:
+        - aap_label_inventory_source.labels is defined
+        - aap_label_inventory_source.state | default('present') != 'absent'
+
+    - name: Look up declared active templates that own schedule labels
+      ansible.builtin.uri:
+        url: >-
+          {{ aap_label_content_api }}/{{ aap_label_template_source.kind }}/?name={{ aap_label_template_source.name | urlencode
+          }}&organization__name={{ (aap_label_template_source.organization.name | default(aap_label_template_source.organization)
+          | default('Default')) | urlencode }}&page_size=2
+        method: GET
+      loop: >-
+        {{ (controller_templates | default([], true) | map('combine', {'kind': 'job_templates'}) | list) +
+        (controller_workflows | default([], true) | map('combine', {'kind': 'workflow_job_templates'}) | list) }}
+      loop_control:
+        loop_var: aap_label_template_source
+        label: "{{ aap_label_template_source.name }}"
+      when:
+        - aap_label_template_source.labels is defined
+        - aap_label_template_source.state | default('present') != 'absent'
+      register: aap_label_template_reads
+      check_mode: false
+      changed_when: false
+
+    - name: Require each declared active template to exist exactly once
+      ansible.builtin.assert:
+        that:
+          - aap_label_template_match.json.count == 1
+          - aap_label_template_match.json.results[0].name == aap_label_template_match.aap_label_template_source.name
+        fail_msg: A declared labelled template is missing or ambiguous; schedules were not created.
+        quiet: true
+      loop: "{{ aap_label_template_reads.results | default([]) | selectattr('json', 'defined') | list }}"
+      loop_control:
+        loop_var: aap_label_template_match
+        label: "{{ aap_label_template_match.aap_label_template_source.name }}"
+
+    - name: Read existing schedules of the declared templates
+      ansible.builtin.uri:
+        url: "{{ aap_label_content_api }}/schedules/?unified_job_template={{ aap_label_template_match.json.results[0].id }}&page_size=200"
+        method: GET
+      loop: "{{ aap_label_template_reads.results | default([]) | selectattr('json', 'defined') | list }}"
+      loop_control:
+        loop_var: aap_label_template_match
+        label: "{{ aap_label_template_match.aap_label_template_source.name }}"
+      register: aap_label_schedule_reads
+      check_mode: false
+      changed_when: false
+
+    - name: Require complete existing-schedule responses
+      ansible.builtin.assert:
+        that:
+          - aap_label_schedule_read.json.next is none
+          - aap_label_schedule_read.json.count == aap_label_schedule_read.json.results | length
+        fail_msg: An existing-schedule response is incomplete.
+        quiet: true
+      loop: "{{ aap_label_schedule_reads.results | default([]) }}"
+      loop_control:
+        loop_var: aap_label_schedule_read
+
+    - name: Reset the desired existing-schedule label list
+      ansible.builtin.set_fact:
+        aap_label_schedule_objects: []
+
+    - name: Derive each existing schedule's labels from its owning template
+      ansible.builtin.set_fact:
+        aap_label_schedule_objects: >-
+          {{ aap_label_schedule_objects + [{'kind': 'schedules', 'name': aap_label_schedule_pair.1.name,
+          'organization': aap_label_schedule_pair.0.aap_label_template_match.aap_label_template_source.organization.name |
+          default(aap_label_schedule_pair.0.aap_label_template_match.aap_label_template_source.organization) | default('Default'),
+          'labels': aap_label_schedule_pair.0.aap_label_template_match.aap_label_template_source.labels}] }}
+      loop: "{{ aap_label_schedule_reads.results | default([]) | subelements('json.results') }}"
+      loop_control:
+        loop_var: aap_label_schedule_pair
+        label: "{{ aap_label_schedule_pair.1.name }}"
+
+    - name: Apply labels to the existing schedules without changing their timing
+      ansible.builtin.include_tasks: aap-project-label-object.yml
+      loop: "{{ aap_label_schedule_objects }}"
+      loop_control:
+        loop_var: aap_label_object
+        label: "{{ aap_label_object.name }}"

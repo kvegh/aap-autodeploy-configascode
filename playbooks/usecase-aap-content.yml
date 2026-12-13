@@ -69,6 +69,9 @@
       ansible.builtin.include_role:
         name: infra.aap_configuration.dispatch
 
+    - name: Apply declared inventory and existing schedule label associations
+      ansible.builtin.import_tasks: tasks/aap-content-labels.yml
+
     - name: Apply the use case's team role assignments
       ansible.builtin.include_role:
         name: infra.aap_configuration.gateway_role_team_assignments

@@ -1916,7 +1916,7 @@ References: [Ansible core 2.16 Vault password-file behavior](https://docs.ansibl
 and [AAP 2.7 job-template execution environments](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/get_started-con_gs_auto_dev_job_templates).
 
 
-## Project labels
+## Project label alignment
 
 Use the selected project labels on job templates, workflow job templates,
 inventories and existing schedules. The label-only entrypoint
@@ -1941,6 +1941,6 @@ templates and their schedules receive `sim_roi` alongside `automation_dashboard`
 `sim-roi` is superseded. Intelligent Assistant has no separate existing labelable
 Controller object; its installation remains part of the software stage.
 
-Source and rollout checks remain pending until recorded in the private companion.
+Source syntax and focused lint checks passed; the private companion records the
+separate pending v41-only rollout and preservation checks.
 This change is not a full application redeployment or a formal code review.
-

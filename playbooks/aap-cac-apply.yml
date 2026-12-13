@@ -39,6 +39,18 @@
     aap_configuration_secure_logging: true
     aap_configuration_async_dir: /tmp/.ansible_async  # empty default broke async_status ("could not find job") on ansible-core 2.20
     aap_hostname: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+    aap_token: >-
+      {{ lookup('ansible.builtin.env', 'AAP_TOKEN')
+          or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN')
+          or lookup('ansible.builtin.env', 'TOWER_OAUTH_TOKEN') }}
+    aap_username: >-
+      {{ lookup('ansible.builtin.env', 'AAP_USERNAME')
+          or lookup('ansible.builtin.env', 'CONTROLLER_USERNAME')
+          or lookup('ansible.builtin.env', 'TOWER_USERNAME') }}
+    aap_password: >-
+      {{ lookup('ansible.builtin.env', 'AAP_PASSWORD')
+          or lookup('ansible.builtin.env', 'CONTROLLER_PASSWORD')
+          or lookup('ansible.builtin.env', 'TOWER_PASSWORD') }}
     aap_validate_certs: >-
       {{ (lookup('ansible.builtin.env', 'AAP_VALIDATE_CERTS')
           or lookup('ansible.builtin.env', 'CONTROLLER_VERIFY_SSL') or 'true') | bool }}
@@ -65,6 +77,9 @@
         - name: Apply the use case to AAP
           ansible.builtin.include_role:
             name: infra.aap_configuration.dispatch
+
+        - name: Apply declared inventory and existing schedule label associations
+          ansible.builtin.import_tasks: tasks/aap-content-labels.yml
 
       always:
         - name: Remove the downloaded copy of the private repository
