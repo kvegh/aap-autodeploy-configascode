@@ -25,7 +25,8 @@ isolated recording modules; collection metadata dependency checks are excluded.
 Native branch proof 78152 remains the red evidence; an intermediate fixture
 check-mode mismatch was corrected without production changes. Independent focused
 assessment found no significant findings. This is offline integration evidence,
-not successful live import/removal. Publication references follow.
+not successful live import/removal. Public implementation `4040f890f0f75fc0d3bdcf1d9b2d1a98075ab0ec` was
+pushed and independently confirmed on remote main.
 Recovery of a partially applied live operation requires its own evidenced plan;
 this source correction authorizes no claim reset, adoption or automatic retry.
 Exact discovery/recording times were not retained in this entry.
