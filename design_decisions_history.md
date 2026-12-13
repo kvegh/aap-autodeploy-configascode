@@ -1,5 +1,35 @@
 # Design decisions history
 
+## Correct CoP workflow alias precedence — 2026-12-13 CET
+
+A live integration attempt exposed parent workflow creation being skipped before
+node processing. Pinned CoP 4.11.1 prefers a defined `workflow_job_templates`
+legacy alias for parent management, but reads `controller_workflows` for node
+schemas. The lifecycle handoff cleared all aliases, then restored only canonical
+planned variables. Native offline reproduction using actual production handoff
+tasks and pinned role expressions confirms parent count zero versus schema count
+one for present and absent. The referenced job template was not missing.
+
+Apply the smallest compatibility correction in the existing variables helper:
+when canonical workflows are selected, emit the legacy alias with the same
+planned definitions. Both callers already use this helper. Keep alias clearing,
+resource selection, provenance, state claims and all validation guards unchanged;
+do not reload original unfiltered definitions or modify installed CoP. This is a
+routine correction within the authorized use-case implementation, not a new
+architecture. The four-line helper correction and focused native regression file are qualified
+as 0.35.5. Target core 2.20 passed all 49 cases in 42.604s (four new actual-CoP-task
+cases, existing 43 pure guards, present and five-job removal fixtures); host core
+2.16 passed the four new cases in 6.502s and the 43 pure guards separately. No
+skips/errors. Actual pinned task/default control flow runs unchanged against
+isolated recording modules; collection metadata dependency checks are excluded.
+Native branch proof 78152 remains the red evidence; an intermediate fixture
+check-mode mismatch was corrected without production changes. Independent focused
+assessment found no significant findings. This is offline integration evidence,
+not successful live import/removal. Publication references follow.
+Recovery of a partially applied live operation requires its own evidenced plan;
+this source correction authorizes no claim reset, adoption or automatic retry.
+Exact discovery/recording times were not retained in this entry.
+
 ## Verify approved native planner-copy correction 0.35.4 — 2026-12-13 CET
 
 Implement one private container copier and three planner-boundary calls before

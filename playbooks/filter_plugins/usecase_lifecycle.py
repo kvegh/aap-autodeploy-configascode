@@ -979,6 +979,10 @@ def usecase_lifecycle_variables(descriptors):
             if variable == "controller_settings":
                 definition.pop("state", None)
             variables.setdefault(variable, []).append(definition)
+    # Pinned CoP prefers this defined legacy alias for workflow parents but
+    # uses the canonical input for nodes. Both must contain only this plan.
+    if "controller_workflows" in variables:
+        variables["workflow_job_templates"] = variables["controller_workflows"]
     return variables
 
 

@@ -1,5 +1,11 @@
 # AAP AutoDeploy, Configuration as Code
 
+Release **0.35.5** corrects CoP workflow-variable precedence. Both canonical
+and legacy workflow inputs now contain the same selected planned definitions;
+alias clearing and all lifecycle guards remain. Target native verification
+passed 49 cases, including actual pinned CoP task control flow for present,
+restoration and consecutive removal. Complete live import/removal is pending.
+
 Release **0.35.4** fixes native planner input copying. It materializes dictionaries
 and lists once while retaining scalar values and safety tags; existing lifecycle
 guards and input isolation remain unchanged. The native synthetic 44-resource
@@ -28,7 +34,7 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
-Source **0.35.4** includes **Remove UseCase from AAP**: Plan → Infrastructure →
+Source **0.35.5** includes **Remove UseCase from AAP**: Plan → Infrastructure →
 AAP content → AAP configuration reversal → Verification. It tracks per-AAP object
 consumers and cross-AAP VM consumers in private encrypted CaC. Read the
 [lifecycle procedure and verification limits](usecase_lifecycle.md); live removal
@@ -183,7 +189,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.35.4**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.35.5**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the
