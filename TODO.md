@@ -46,6 +46,12 @@ on an existing test AAP (0.27.0); fresh provisioning/self-reapply remain separat
 
 ## Additional continuation items
 
+- **Shared-object usage versioning (`bead-wd-19un`, deferred):** Later review
+  consumers requiring different shared-object versions, such as different EE
+  image versions on the same AAP. Extend per-instance shared_by usage and
+  compatibility rules then; do not implement a general resolver in this first
+  lifecycle draft. Keep existing collection pins explicit and report conflicts.
+
 - **New subscription manifest (`bead-wd-0gnz.52`, deferred):** Reconcile whether
   the requested manifest is still needed with the current service-account
   subscription path. Follow the [private companion prerequisites](https://github.com/kvegh/aap-autodeploy-configascode-secrets#readme)

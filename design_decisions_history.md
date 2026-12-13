@@ -1,5 +1,43 @@
 # Design decisions history
 
+## 2026-12-13 — Implement the first shared lifecycle and Remove UseCase workflow
+
+Recorded 2026-12-13 11:13:52 CET; exact user-message time is unavailable.
+
+The user approved implementation of the discussed first draft and explicitly
+requested Remove UseCase from AAP. Document decisions first, then implement the
+necessary code and CaC settings. Keep one protected state record per AAP instance
+in the existing private AutoDeploy CaC repository. Use shared_object/shared_by
+metadata with the selected project names, not a per-project object owner or AAP
+label discovery. Use CoP roles and certified/native capabilities wherever they
+support the required read/apply/removal behavior.
+
+The workflow must validate a complete removal plan before changing anything,
+combine deployment-created infrastructure cleanup with AAP-content removal,
+restore applicable prior configuration, preserve remaining consumers/base and
+pre-existing objects, and exclude resources created by later workload jobs.
+Record partial operations honestly. The current CaC VM list alone is not evidence
+of deployment creation: AIOps includes a VM created by a later runtime job.
+Existing installs without sufficient creation/reversal evidence must be explicitly
+reconciled before destructive removal; do not infer provenance or declare success.
+Owning infrastructure reversal hooks must cover deployment effects outside VMs.
+
+Shared Hub requirements are combined across retained consumers before CoP apply;
+conflicting inputs must stop rather than silently overwrite another consumer.
+The user explicitly defers general shared-object usage versioning, such as
+projects needing different EE versions. Retain the later-review TODO and existing
+collection version pins; do not add a version-resolution subsystem now.
+
+Implementation must reuse existing repositories, runtime/credential sources and
+Git state-write conventions. No new service, CMDB, dependency installation or
+live provisioning/deletion target is selected by this implementation decision.
+Preserve the user's separately reserved native-test fixture and existing pauses.
+Relevant live validation needs a concrete authorized target and disposable scope.
+
+Status at this record: approved implementation requirements documented before
+code authoring. No new lifecycle code or live setting was applied yet. Existing
+formal-review and broader test campaigns remain separate from this delivery.
+
 ## 2026-12-13 — Resolve only the Controller modules used for labels (0.33.1)
 
 The first selected-test label application, GET-only verification and unchanged

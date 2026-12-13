@@ -163,6 +163,13 @@ dependencies, so applying absent blindly to a whole tree is not a safe removal
 implementation. See the
 [scope and reversal decision](design_decisions_history.md#2026-12-13--scope-removal-to-deployment-effects-and-prefer-cop-reversal).
 
+The user has now authorized implementation of **Remove UseCase from AAP** and
+per-instance shared consumer tracking. The agreed requirements and scope are
+[recorded before code](design_decisions_history.md#2026-12-13--implement-the-first-shared-lifecycle-and-remove-usecase-workflow).
+Implementation and live acceptance are in progress; source-only work does not
+establish deployed cleanup behavior. General shared-object usage versioning is
+explicitly deferred in the existing TODO.
+
 ### Capture is not complete recovery evidence
 
 The current apply path pins `infra.aap_configuration` 4.11.1 and
