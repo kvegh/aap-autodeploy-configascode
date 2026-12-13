@@ -1,5 +1,11 @@
 # AAP AutoDeploy, Configuration as Code
 
+Release **0.35.4** fixes native planner input copying. It materializes dictionaries
+and lists once while retaining scalar values and safety tags; existing lifecycle
+guards and input isolation remain unchanged. The native synthetic 44-resource
+case completes in 0.115s, with matching input/result hashes. Target-runtime
+48 cases and host-runtime 48 cases pass. Live acceptance remains pending.
+
 Release **0.35.3** aligns two optional shared-credential descriptions with their
 base definitions in the private CaC. The unchanged read-only guard caught the
 mismatch before content application. The corrected full 44-resource pure plan
@@ -22,7 +28,7 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
-Source **0.35.3** includes **Remove UseCase from AAP**: Plan → Infrastructure →
+Source **0.35.4** includes **Remove UseCase from AAP**: Plan → Infrastructure →
 AAP content → AAP configuration reversal → Verification. It tracks per-AAP object
 consumers and cross-AAP VM consumers in private encrypted CaC. Read the
 [lifecycle procedure and verification limits](usecase_lifecycle.md); live removal
@@ -177,7 +183,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.35.3**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.35.4**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the
@@ -279,6 +285,29 @@ or successful deletion on an AAP. General shared-object usage versioning remains
 [deferred](TODO.md).
 
 ## Use-case lifecycle supporting code
+
+The planner first copies dictionary/list structure into ordinary containers,
+retaining the original scalar objects, values and safety/trust tags. Native core
+2.20 lazy-container `deepcopy` also copies templating context; repeated planner
+copies made a synthetic 44-resource case exceed 40 seconds. This focused
+normalization reduces that case to 0.115 seconds before the unchanged isolated
+planner logic. No data is serialized, evaluated, retrieved or written by it.
+Native JSON/YAML round trips are unsuitable because they discard scalar metadata;
+CoP/certified AAP modules do not normalize Python container objects inside this
+pure filter. This small existing-plugin correction adds no dependency or module.
+The [Ansible porting guide](https://docs.ansible.com/projects/ansible-core/2.19/porting_guides/porting_guide_core_2.19.html#lazy-templating)
+describes lazy templating and the related data/trust changes.
+
+Run the focused native and guard regressions using an existing Ansible runtime:
+
+```sh
+python -m unittest discover -s tests -p test_usecase_native_containers.py -v
+python -m unittest discover -s tests -p test_usecase_lifecycle.py -v
+```
+
+The new tests exercise real native 44-resource planning, scalar trust/literal
+preservation and nested input isolation; existing opaque/version/identity guards
+remain covered. No live credentials or AAP writes are used by these fixtures.
 
 CoP remains the apply engine. The focused
 [`usecase_lifecycle.py`](playbooks/filter_plugins/usecase_lifecycle.py) filter only

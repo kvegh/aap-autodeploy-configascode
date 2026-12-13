@@ -95,6 +95,15 @@ def _plain(value):
     return value
 
 
+def _copy_containers(value):
+    """Materialize lazy mappings/lists without changing scalar safety tags."""
+    if isinstance(value, dict):
+        return {key: _copy_containers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_copy_containers(item) for item in value]
+    return value
+
+
 def _identity_value(value):
     if isinstance(value, dict):
         value = value.get("name", value.get("username"))
@@ -703,6 +712,12 @@ def usecase_lifecycle_plan(state, instance_key, project, desired_state, resource
     _require(isinstance(state, dict) and state.get("schema_version") == 1, "A native initialized lifecycle state is required")
     _require(state.get("instance_key") == instance_key, "Lifecycle state belongs to another instance")
     _require(not state.get("lifecycle_pending"), "An unfinished lifecycle plan requires explicit reconciliation")
+    # Native lazy-container deepcopy also copies its templating context. Resolve
+    # containers once, retaining scalar objects/tags, before isolated plan copies.
+    # Rationale: ../../README.md#use-case-lifecycle-supporting-code.
+    state = _copy_containers(state)
+    resources = _copy_containers(resources)
+    observations = _copy_containers(observations)
     result_state = deepcopy(state)
     _require(isinstance(result_state.get("projects"), dict) and isinstance(result_state.get("objects"), dict), "Invalid lifecycle state maps")
     selected = {item["key"]: deepcopy(item) for item in resources}

@@ -1,5 +1,26 @@
 # Design decisions history
 
+## Verify approved native planner-copy correction 0.35.4 — 2026-12-13 CET
+
+Implement one private container copier and three planner-boundary calls before
+existing deep copies. Mapping/list structure becomes ordinary containers; keys
+and scalar objects retain their values and safety tags. Initial selection and
+pending-state checks plus all later ownership/identity/version/cascade guards
+are unchanged. No I/O, templating, private Ansible imports or dependency added.
+
+A red proxy test fails before the fix at deep copying lazy state. Target core
+2.20 verification passed 48 cases in 69.310s; host core 2.16 passed 46 cases in
+3.562s plus two actual encrypted-state/fresh-job cases in 47.961s. The final
+44-resource target plan took 0.114755s with input/result hashes identical to the
+ordinary plan, 44 apply/44 verify and literal content intact. These are synthetic
+and scoped regression results, not a successful live use-case import/removal.
+Independent focused development assessment found no significant issue; formal
+review remains separate. An adjacent native 44-resource plan-to-commit probe
+passed in 9.569s overall (plan 0.117s; commit 6.432s), without reproducing a
+multi-minute commit stall. No broader optimization was added. That probe emitted
+no deprecation warning; prior nested fixture output was not separately scanned.
+Implementation and publication references follow.
+
 ## Link the deferred CaC documentation idea — 2026-12-13 CET
 
 The user asked whether automatic structured documentation from CaC is listed in
