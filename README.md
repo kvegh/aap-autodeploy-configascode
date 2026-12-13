@@ -153,10 +153,14 @@ Selected future work and holds are retained in the existing [backlog](TODO.md):
 Use-case removal covers effects of the Deploy UseCase jobs only, including their
 infrastructure. Resources later created by workload jobs remain outside its scope.
 Reversal must restore the applicable prior AAP configuration and preserve remaining
-use cases. Use CoP implementations wherever supported; shared-object ownership and
-guarded field-restoration handling remain design proposals. Source checks already
-show shared base and cross-use-case dependencies, so applying absent blindly to a
-whole use-case tree is not a safe removal implementation. See the
+use cases. Use CoP implementations wherever supported. The user selected the
+existing private AutoDeploy CaC repository for one state record per AAP instance,
+using shared_by consumer lists rather than assigning shared objects to a project
+owner. The metadata is independent of native AAP labels and object references.
+Its detailed schema, shared-requirements aggregation and guarded field restoration
+remain unimplemented. Source checks already show shared base and cross-use-case
+dependencies, so applying absent blindly to a whole tree is not a safe removal
+implementation. See the
 [scope and reversal decision](design_decisions_history.md#2026-12-13--scope-removal-to-deployment-effects-and-prefer-cop-reversal).
 
 ### Capture is not complete recovery evidence

@@ -1,5 +1,44 @@
 # Design decisions history
 
+## 2026-12-13 — Keep per-instance shared state in private CaC and use shared_by
+
+Recorded 2026-12-13 11:06:20 CET; exact user-message time is unavailable.
+
+The user agreed to keep shared-object/deployment state in the existing private
+AutoDeploy CaC repository, with one state record per AAP instance. Reusable
+use-case declarations remain in their owning repositories. The user prefers
+shared_by lists using the selected project-label names and rejects assigning a
+shared object to one project owner as the proposed lifecycle model. This
+supersedes the earlier one-project-owner recommendation; shared-object consumers
+must be represented per target installation, independently of physical AAP label
+attachments. No CMDB, service, separate database or new repository was selected.
+
+A native object reference (for example a job template's execution_environment)
+tells AAP which existing object a job uses. The additional shared_by metadata
+tells the lifecycle workflow which deployed projects still require it. These are
+different relationships; the metadata is not a native CoP module parameter.
+
+The Hub collision resolution discussed is to combine the collection requirements
+of all relevant consumers into one effective shared remote definition per source
+and instance, then apply it through existing CoP roles. Track collection versions
+as distinct content identities with their consumer memberships and repository/
+source context. The exact schema, version-range resolution, handling of base and
+pre-existing content, and aggregation/removal implementation remain proposals.
+Different retained collection versions do not by themselves require choosing one
+project owner. Conflicting non-combinable remote or runtime settings still need
+a clear decision rather than last-writer replacement.
+
+Pinned CoP 4.11.1 source inspection confirms the Hub remote role accepts
+requirements/requirements_file and uses item.state then hub_state/ah_state; the
+Hub collection role accepts namespace/name/version/repository and explicit item
+state. This is not a universal platform_state override. Generated apply inputs
+must use the actual supported role semantics. No role behavior was changed.
+
+Status: chosen storage location and shared_by direction recorded; detailed design
+and implementation remain pending. No new state records, inferred deployment
+membership, Hub synchronization/deletion, AAP change or CMDB integration occurred.
+Documentation-only work does not advance executable versions.
+
 ## 2026-12-13 — Scope removal to deployment effects and prefer CoP reversal
 
 Follow-up user instruction on 2026-12-13 CET (exact message time unavailable):
