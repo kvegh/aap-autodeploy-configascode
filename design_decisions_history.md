@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Publish concise TODOs — 2026-12-13 14:42:06 CET
+
+Documentation `458f23a188060dc35f8740c73564ae71eab2abee` reduced TODO from
+1,423 words/174 lines to 768 words/109 lines, preserving 19 migration references
+and both fragment aliases. Fresh SSH remote main matched that commit at the
+heading time. Runtime/source capability stays 0.35.2; no work was resumed.
+
 ## Keep TODOs concise — 2026-12-13 CET
 
 The user requested high-level TODO summaries. Condense the consolidated entries
