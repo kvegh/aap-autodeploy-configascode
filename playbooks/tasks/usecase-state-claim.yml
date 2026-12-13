@@ -1,0 +1,53 @@
+---
+# Caller loads latest state first and supplies this operation's workflow token.
+# An operation remains claimed on failure. Only explicit completion clears it.
+- name: Do not assume an instance operation claim has succeeded
+  ansible.builtin.set_fact:
+    usecase_state_claim_confirmed: false
+  no_log: true
+
+- name: Require one explicit operation identity for the selected instance
+  ansible.builtin.assert:
+    that:
+      - usecase_operation_token is string
+      - usecase_operation_token is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$')
+      - usecase_operation_action is string and usecase_operation_action | length > 0
+      - usecase_operation_project is string and usecase_operation_project | length > 0
+      - usecase_instance_state is mapping
+      - usecase_instance_state.instance_key == usecase_target_aap
+      - usecase_instance_state.operation is mapping
+    fail_msg: Supply the selected instance's validated state and an explicit workflow operation identity.
+    quiet: true
+  no_log: true
+
+- name: Refuse another operation or a mismatched continuation
+  ansible.builtin.assert:
+    that:
+      - >-
+        usecase_instance_state.operation | length == 0
+        or (usecase_instance_state.operation.token | default('') == usecase_operation_token
+            and usecase_instance_state.operation.action | default('') == usecase_operation_action
+            and usecase_instance_state.operation.project | default('') == usecase_operation_project
+            and usecase_instance_state.operation.status | default('') in ['in_progress', 'failed'])
+    fail_msg: Another operation owns this instance record; inspect its actual outcome before continuing with its exact identity.
+    quiet: true
+  no_log: true
+
+- name: Claim this instance before any deployment or removal mutation
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_instance_state | combine({'operation': usecase_instance_state.operation | combine({
+           'token': usecase_operation_token,
+           'action': usecase_operation_action,
+           'project': usecase_operation_project,
+           'status': 'in_progress'})}) }}
+  no_log: true
+
+- name: Persist the operation claim with the current compare-and-swap identity
+  ansible.builtin.include_tasks: usecase-state-write.yml
+  no_log: true
+
+- name: Confirm the persisted instance operation claim
+  ansible.builtin.set_fact:
+    usecase_state_claim_confirmed: true
+  no_log: true

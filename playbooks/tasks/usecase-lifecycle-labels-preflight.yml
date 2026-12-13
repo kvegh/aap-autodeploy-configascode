@@ -1,0 +1,36 @@
+---
+# The existing label reconciler also changes schedules attached to selected
+# templates. Those schedule-label associations are not lifecycle resources yet.
+# Stop before planning/claiming rather than mutate an unrecorded association.
+- name: Keep existing schedule label changes inside recorded lifecycle scope
+  ansible.builtin.assert:
+    that:
+      - item.key in usecase_observations
+      - _usecase_label_observation.exists is defined
+      - _usecase_label_observation.exists is boolean
+      - >-
+        not _usecase_label_observation.exists or
+        (_usecase_label_observation.children_complete | default(false)) == true
+      - >-
+        not _usecase_label_observation.exists or
+        (_usecase_label_observation.children is defined and
+         _usecase_label_observation.children is sequence and
+         _usecase_label_observation.children is not string and
+         _usecase_label_observation.children is not mapping)
+      - >-
+        not _usecase_label_observation.exists or
+        (_usecase_label_observation.children | default([]) |
+         selectattr('kind', 'equalto', 'controller_schedules') | list | length == 0)
+    fail_msg: >-
+      Labelled existing templates require complete native evidence of no
+      schedules. Schedule label associations need tracked cleanup before this
+      deployment can continue.
+    quiet: true
+  vars:
+    _usecase_label_observation: "{{ usecase_observations.get(item.key, {}) }}"
+  loop: "{{ usecase_lifecycle_resources }}"
+  when:
+    - item.variable in ['controller_templates', 'controller_workflows', 'controller_job_templates', 'controller_workflow_job_templates']
+    - item.definition.labels is defined
+    - item.definition.state | default('present') != 'absent'
+  no_log: true

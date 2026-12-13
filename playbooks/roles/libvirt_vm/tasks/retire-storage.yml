@@ -1,0 +1,224 @@
+---
+# The Windows workflow creates these exact external stages. Discovery is not
+# ownership: native snapshot UUIDs and actual qcow2 ancestry must agree too.
+- name: Require the supported single-disk snapshot contract
+  ansible.builtin.assert:
+    that:
+      - libvirt_vm_storage_receipt.disks | length == 1
+      - libvirt_vm_storage_receipt.disks[0] | basename == libvirt_vm_storage_receipt.name ~ '.qcow2'
+      - libvirt_vm_storage_receipt.name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+    fail_msg: Changed storage needs a supported same-VM external snapshot contract; arbitrary attachments cannot be retired.
+    quiet: true
+
+- name: Select this verified domain's native snapshot metadata
+  ansible.builtin.set_fact:
+    _libvirt_vm_storage_metadata: "{{ libvirt_vm_storage_metadata | selectattr('owner', 'equalto', libvirt_vm_storage_receipt.name) | list }}"
+    _libvirt_vm_storage_overlays: []
+    _libvirt_vm_storage_firmware: []
+    _libvirt_vm_storage_current: >-
+      {{ libvirt_vm_receipt_all_xml | selectattr('item.name', 'equalto', libvirt_vm_storage_receipt.name)
+         | map(attribute='get_xml') | map('regex_findall', libvirt_vm_receipt_disk_pattern) | flatten | unique | list }}
+
+- name: Require complete snapshot metadata and one unchanged disk attachment
+  ansible.builtin.assert:
+    that:
+      - _libvirt_vm_storage_metadata | length > 0
+      - _libvirt_vm_storage_current | length == 1
+      - >-
+        libvirt_vm_receipt_all_xml | selectattr('item.name', 'equalto', libvirt_vm_storage_receipt.name)
+        | map(attribute='get_xml') | map('regex_findall', libvirt_vm_receipt_disk_tag_pattern)
+        | map('length') | unique | list == [1]
+    fail_msg: Snapshot metadata is missing or the VM gained an unrecorded disk attachment.
+    quiet: true
+
+- name: Parse exact snapshot and domain identities with the native XML module
+  community.general.xml:
+    xmlstring: "{{ item.xml }}"
+    xpath: /domainsnapshot/name | /domainsnapshot/domain/name | /domainsnapshot/domain/uuid
+    content: text
+  loop: "{{ _libvirt_vm_storage_metadata }}"
+  register: _libvirt_vm_storage_identities
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+- name: Require every snapshot to identify this exact deployment-created domain
+  ansible.builtin.assert:
+    that:
+      - item.matches | length == 3
+      - item.matches[0].name == item.item.name
+      - item.matches[1].name == libvirt_vm_storage_receipt.name
+      - item.matches[2].uuid | lower == libvirt_vm_storage_receipt.uuid | lower
+      - item.item.xml is not search('<snapshotDeleteInProgress\\b')
+    fail_msg: A snapshot belongs to another VM or its deletion is incomplete; no storage may be adopted.
+    quiet: true
+  loop: "{{ _libvirt_vm_storage_identities.results }}"
+
+- name: Parse only direct snapshot disk, domain disk and memory attributes
+  community.general.xml:
+    xmlstring: "{{ item.xml }}"
+    xpath: >-
+      /domainsnapshot/memory | /domainsnapshot/disks/disk[not(@snapshot='no')] |
+      /domainsnapshot/disks/disk[not(@snapshot='no')]/source |
+      /domainsnapshot/domain/devices/disk[@device='disk'] |
+      /domainsnapshot/domain/devices/disk[@device='disk']/source |
+      /domainsnapshot/domain/devices/disk[@device='disk']/target
+    content: attribute
+  loop: "{{ _libvirt_vm_storage_metadata }}"
+  register: _libvirt_vm_storage_atoms
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+- name: Require one native file disk and supported snapshot storage attributes
+  ansible.builtin.assert:
+    that:
+      - _disk_attributes | selectattr('device', 'defined') | list | length == 1
+      - (_disk_attributes | selectattr('device', 'defined') | first).type == 'file'
+      - _snapshot_attributes | length <= 1
+      - _snapshot_attributes | map(attribute='snapshot') | difference(['internal', 'external']) | length == 0
+      - _memory_attributes | selectattr('snapshot', 'defined') | map(attribute='snapshot') | difference(['no', 'internal']) | length == 0
+      - _memory_attributes | selectattr('file', 'defined') | list | length == 0
+      - _sources | selectattr('file', 'defined') | list | length == _sources | length
+      - _sources | length == (2 if _external else 1)
+      - _targets | length == 1
+      - not _external or _snapshot_attributes[0].type | default('file') == 'file'
+      - not _external or _snapshot_attributes[0].name == _targets[0].dev
+      - not _external or libvirt_vm_storage_receipt.os == 'windows'
+      - not _external or item.item.name is match('^stage-[1-8]-[A-Za-z0-9-]+$')
+      - >-
+        not _external or _sources[0].file ==
+        (libvirt_vm_storage_receipt.disks[0] | dirname) ~ '/' ~ libvirt_vm_storage_receipt.name ~ '-' ~ item.item.name ~ '.qcow2'
+    fail_msg: Snapshot storage is outside the verified Windows stage contract; unrecorded storage is preserved.
+    quiet: true
+  loop: "{{ _libvirt_vm_storage_atoms.results }}"
+  vars:
+    _disk_attributes: "{{ item.matches | selectattr('disk', 'defined') | map(attribute='disk') | list }}"
+    _snapshot_attributes: "{{ _disk_attributes | rejectattr('device', 'defined') | list }}"
+    _memory_attributes: "{{ item.matches | selectattr('memory', 'defined') | map(attribute='memory') | list }}"
+    _sources: "{{ item.matches | selectattr('source', 'defined') | map(attribute='source') | list }}"
+    _targets: "{{ item.matches | selectattr('target', 'defined') | map(attribute='target') | list }}"
+    _external: "{{ _snapshot_attributes | selectattr('snapshot', 'equalto', 'external') | list | length == 1 }}"
+
+- name: Prove each snapshot retained the originally recorded firmware source
+  community.general.xml:
+    xmlstring: "{{ item.xml }}"
+    xpath: >-
+      {{ "/domainsnapshot/domain/os/nvram[(not(@type) or @type='file') and (normalize-space(text())='"
+         ~ libvirt_vm_storage_receipt.nvram ~ "' or source/@file='" ~ libvirt_vm_storage_receipt.nvram ~ "')]"
+         if libvirt_vm_storage_receipt.nvram | default('') | length > 0 else '/domainsnapshot/domain/os/nvram' }}
+    count: true
+  loop: "{{ _libvirt_vm_storage_metadata }}"
+  register: _libvirt_vm_storage_nvram
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+- name: Refuse changed or unrecorded snapshot firmware
+  ansible.builtin.assert:
+    that: item.count == (1 if libvirt_vm_storage_receipt.nvram | default('') | length > 0 else 0)
+    fail_msg: Snapshot firmware differs from the original VM receipt.
+    quiet: true
+  loop: "{{ _libvirt_vm_storage_nvram.results }}"
+
+- name: Derive external files only from exact same-UUID snapshot declarations
+  ansible.builtin.set_fact:
+    _libvirt_vm_storage_overlays: "{{ _libvirt_vm_storage_overlays + [_sources[0].file] }}"
+    _libvirt_vm_storage_firmware: >-
+      {{ _libvirt_vm_storage_firmware + [
+           (libvirt_vm_storage_receipt.disks[0] | dirname) ~ '/' ~ libvirt_vm_storage_receipt.name ~ '-' ~ item.item.name ~ '.nvram']
+         if libvirt_vm_storage_receipt.nvram | default('') | length > 0 else _libvirt_vm_storage_firmware }}
+  loop: "{{ _libvirt_vm_storage_atoms.results }}"
+  vars:
+    _snapshot_attributes: "{{ item.matches | selectattr('disk', 'defined') | map(attribute='disk') | rejectattr('device', 'defined') | list }}"
+    _sources: "{{ item.matches | selectattr('source', 'defined') | map(attribute='source') | list }}"
+  when: _snapshot_attributes | selectattr('snapshot', 'equalto', 'external') | list | length == 1
+
+- name: Require every current disk and discovered stage artifact to have independent provenance
+  ansible.builtin.assert:
+    that:
+      - _libvirt_vm_storage_current | difference(libvirt_vm_storage_receipt.disks + _libvirt_vm_storage_overlays) | length == 0
+      - >-
+        libvirt_vm_storage_stage_files.results | selectattr('item.name', 'equalto', libvirt_vm_storage_receipt.name)
+        | map(attribute='files') | flatten | map(attribute='path')
+        | difference(_libvirt_vm_storage_overlays + _libvirt_vm_storage_firmware) | length == 0
+    fail_msg: A stage artifact lacks exact snapshot provenance; no filename prefix grants cleanup ownership.
+    quiet: true
+
+- name: Require historical snapshot disks to remain within the same proven VM lineage
+  ansible.builtin.assert:
+    that: _sources[-1].file in (libvirt_vm_storage_receipt.disks + _libvirt_vm_storage_overlays)
+    fail_msg: A historical snapshot references arbitrary storage outside this VM's proven disk lineage.
+    quiet: true
+  loop: "{{ _libvirt_vm_storage_atoms.results }}"
+  vars:
+    _sources: "{{ item.matches | selectattr('source', 'defined') | map(attribute='source') | list }}"
+
+- name: Inspect every proven snapshot disk and firmware copy without following links
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  loop: "{{ (libvirt_vm_storage_receipt.disks + _libvirt_vm_storage_overlays + _libvirt_vm_storage_firmware) | unique | list }}"
+  register: _libvirt_vm_storage_stats
+
+- name: Refuse replaced, linked or non-regular snapshot artifacts
+  ansible.builtin.assert:
+    that:
+      - not item.stat.exists or item.stat.isreg | default(false)
+      - not (item.stat.islnk | default(false))
+      - not item.stat.exists or item.stat.nlink | default(1) == 1
+    fail_msg: A snapshot artifact was replaced or shared through a filesystem link; it cannot be retired.
+    quiet: true
+  loop: "{{ _libvirt_vm_storage_stats.results }}"
+
+# No libvirt/Ansible module returns qcow2 ancestry. info is read-only; -U is
+# QEMU's documented shared-read flag for a disk that may still be running.
+- name: Read actual qcow2 backing chains without modifying running images
+  ansible.builtin.command:
+    argv: [qemu-img, info, --output=json, --backing-chain, --force-share, "{{ item.item }}"]
+  loop: >-
+    {{ _libvirt_vm_storage_stats.results | selectattr('stat.exists')
+    | selectattr('item', 'in', libvirt_vm_storage_receipt.disks + _libvirt_vm_storage_overlays) | list }}
+  register: _libvirt_vm_storage_chains
+  changed_when: false
+  check_mode: false
+
+- name: Require each real overlay chain to reach the original owned disk before any shared base
+  ansible.builtin.assert:
+    that:
+      - _chain is sequence and _chain is not string and _chain is not mapping
+      - _files | length > 0 and _files | length <= 64
+      - _files | unique | length == _files | length
+      - _files[0] == item.item.item
+      - libvirt_vm_storage_receipt.disks[0] in _files
+      - _files[:_root_index + 1] | difference(libvirt_vm_storage_receipt.disks + _libvirt_vm_storage_overlays) | length == 0
+      - _chain[:_root_index + 1] | map(attribute='format') | difference(['qcow2']) | length == 0
+    fail_msg: An external disk has unproven ancestry or arbitrary/shared attachments; backing images are preserved.
+    quiet: true
+  loop: "{{ _libvirt_vm_storage_chains.results }}"
+  vars:
+    _chain: "{{ item.stdout | from_json }}"
+    _files: "{{ _chain | map(attribute='filename') | list }}"
+    _root_index: "{{ _files.index(libvirt_vm_storage_receipt.disks[0]) if libvirt_vm_storage_receipt.disks[0] in _files else -1 }}"
+
+- name: Keep only proven external artifacts and their current filesystem identities
+  ansible.builtin.set_fact:
+    libvirt_vm_storage_extra_files: >-
+      {{ libvirt_vm_storage_extra_files + [{'owner': libvirt_vm_storage_receipt.name,
+           'path': item.item, 'exists': item.stat.exists,
+           'dev': item.stat.dev | default(none), 'inode': item.stat.inode | default(none)}] }}
+  loop: "{{ _libvirt_vm_storage_stats.results }}"
+  when: item.item not in libvirt_vm_storage_receipt.disks
+
+- name: Publish only this exact domain's verified current disk paths
+  ansible.builtin.set_fact:
+    libvirt_vm_storage_verified: >-
+      {{ libvirt_vm_storage_verified | combine({libvirt_vm_storage_receipt.name: {'current_disks': _libvirt_vm_storage_current}}) }}

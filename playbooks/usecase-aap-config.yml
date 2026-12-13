@@ -36,6 +36,16 @@
     usecase_tree: "{{ usecase_scratch.path }}/{{ usecase_tree_path }}"
     dir_orgs_vars: "{{ usecase_tree }}"
     controller_configuration_filetree_read_layout: create
+    usecase_lifecycle_phase: config
+    usecase_lifecycle_dispatch_exclude_roles: []
+    aap_configuration_dispatcher_exclude_roles: >-
+      {{ usecase_lifecycle_dispatch_exclude_roles +
+          (((gateway_configuration_dispatcher_roles | default([]))
+            + (hub_configuration_dispatcher_roles | default([]))
+            + (controller_configuration_dispatcher_roles | default([]))
+            + (eda_configuration_dispatcher_roles | default([])))
+           | rejectattr('var', 'in', usecase_lifecycle_effective_variables | default({}) | list)
+           | map(attribute='role') | list) }}
     aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
     aap_token: "{{ vaulted_aap_instance_tokens[usecase_target_aap].mcp }}"
     hub_token: "{{ aap_token }}"
@@ -49,7 +59,7 @@
     # A null config_dir explicitly declares no AAP platform configuration.
     # The repository and target are still validated by the normal loader.
     - name: Apply the selected configuration tree when declared
-      when: usecase_tree_path is not none
+      when: usecase.config_dir is not defined or usecase.config_dir is not none
       block:
         - name: Validate the selected configuration tree
           ansible.builtin.import_tasks: tasks/usecase-tree-validate.yml
@@ -57,7 +67,27 @@
         - name: Read the use case's config tree
           ansible.builtin.include_role:
             name: infra.aap_configuration_extended.filetree_read
+            public: true
 
-        - name: Apply the use case's AAP configuration
-          ansible.builtin.include_role:
-            name: infra.aap_configuration.dispatch
+        - name: Apply and verify the tracked configuration phase
+          block:
+            - name: Plan and persist this phase before CoP changes
+              ansible.builtin.include_tasks: tasks/usecase-lifecycle-present-begin.yml
+
+            - name: Apply the use case's effective AAP configuration
+              ansible.builtin.include_role:
+                name: infra.aap_configuration.dispatch
+
+            - name: Apply supported certified association gaps after native CoP dispatch
+              ansible.builtin.include_tasks: tasks/usecase-lifecycle-native-association.yml
+              loop: "{{ usecase_lifecycle_present_plan.apply | selectattr('native_module', 'defined') | list }}"
+              loop_control:
+                loop_var: usecase_native_association
+                label: "{{ usecase_native_association.key }}"
+              no_log: true
+
+            - name: Verify and persist the configuration phase outcome
+              ansible.builtin.include_tasks: tasks/usecase-lifecycle-present-finish.yml
+          rescue:
+            - name: Retain the incomplete configuration phase
+              ansible.builtin.include_tasks: tasks/usecase-lifecycle-present-fail.yml

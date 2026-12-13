@@ -1,0 +1,609 @@
+---
+# Read-only guard, called before guest unregistration and again by retire.yml.
+# Creation receipts, not current catalog membership, authorize this bounded path.
+- name: Validate deployment-only retirement before changing any guest
+  when: libvirt_vm_deployment_only | default(false) | bool
+  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
+  vars:
+    libvirt_vm_receipt_disk_pattern: >-
+      (?s)<disk\b(?=[^>]*\bdevice=["']disk["'])(?=[^>]*\btype=["']file["'])[^>]*>(?:(?!<backingStore\b|</disk>).)*?<source\b[^>]*\bfile=["']([^"']+)["']
+    libvirt_vm_receipt_interface_pattern: '(?s)<interface\b[^>]*>.*?</interface>'
+    libvirt_vm_receipt_uuid_pattern: '<uuid>\s*([^<]+?)\s*</uuid>'
+    libvirt_vm_receipt_disk_tag_pattern: >-
+      (?s)<disk\b(?=[^>]*\bdevice=["']disk["'])[^>]*>
+    libvirt_vm_receipt_nvram_tag_pattern: '(?s)<nvram\b[^>]*(?:/>|>.*?</nvram>)'
+    libvirt_vm_receipt_nvram_text_pattern: >-
+      (?s)<nvram\b(?![^>]*\btype=["'](?!file["']))[^>]*>\s*([^<\s][^<]*?)\s*</nvram>
+    libvirt_vm_receipt_nvram_source_pattern: >-
+      (?s)<nvram\b(?=[^>]*\btype=["']file["'])[^>]*>\s*<source\b[^>]*\bfile=["']([^"']+)["'][^>]*/>\s*</nvram>
+    libvirt_vm_receipt_network_source_pattern: '<source\b[^>]*\bnetwork='
+  block:
+    - name: Verify the physical provider before any VM or absence check
+      ansible.builtin.include_tasks: retire-provider.yml
+
+    - name: Require exact deployment creation receipts for every selected VM
+      ansible.builtin.assert:
+        that:
+          - libvirt_vm_retire_receipt is defined
+          - libvirt_vm_retire_receipt is sequence and libvirt_vm_retire_receipt is not string and libvirt_vm_retire_receipt is not mapping
+          - libvirt_vm_retire_receipt | map(attribute='name') | unique | length == libvirt_vm_retire_receipt | length
+          - libvirt_vm_list | map(attribute='name') | sort == libvirt_vm_retire_receipt | map(attribute='name') | sort
+        fail_msg: Deployment-only retirement requires one creation receipt for every selected VM.
+        quiet: true
+
+    - name: Require deployment provenance and bounded VM identity fields
+      ansible.builtin.assert:
+        that:
+          - item.created_by_deploy_usecase is defined and item.created_by_deploy_usecase is sameas true
+          - item.name is string and item.name | length > 0
+          - item.os in ['rhel', 'linux', 'windows']
+          - item.ip is string and item.ip | length > 0
+          - item.uuid is string and item.uuid is match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+          - item.uuid | lower != '00000000-0000-0000-0000-000000000000'
+          - item.disks is sequence and item.disks is not string and item.disks is not mapping
+          - item.disks | unique | length == item.disks | length
+          - item.nics is sequence and item.nics is not string and item.nics is not mapping
+          - item.nvram | default('') is string
+        fail_msg: A VM receipt must prove creation and record its UUID, exact disk paths and network NICs.
+        quiet: true
+      loop: "{{ libvirt_vm_retire_receipt }}"
+      loop_control:
+        label: "{{ item.name | default('invalid receipt') }}"
+
+    - name: Validate recorded disk paths
+      ansible.builtin.assert:
+        that:
+          - item.1 is string and item.1.startswith('/')
+          - "'..' not in item.1.split('/')"
+          - item.1 is match('^/[A-Za-z0-9_./-]+$')
+        fail_msg: A recorded VM disk must be an absolute path without traversal.
+        quiet: true
+      loop: "{{ libvirt_vm_retire_receipt | subelements('disks') }}"
+      loop_control:
+        label: "{{ item.0.name }}"
+
+    - name: Validate optional recorded NVRAM paths without guessing a firmware file
+      ansible.builtin.assert:
+        that:
+          - item.nvram is match('^/[^/].*[^/]$')
+          - "'..' not in item.nvram.split('/') and '.' not in item.nvram.split('/')"
+          - item.nvram is not search('[\x00-\x1f\x7f]')
+          - item.nvram is match('^/[A-Za-z0-9_./-]+$')
+          - item.nvram not in (libvirt_vm_retire_receipt | map(attribute='disks') | flatten)
+        fail_msg: A recorded NVRAM file must be a safe absolute path distinct from recorded disks.
+        quiet: true
+      loop: "{{ libvirt_vm_retire_receipt | selectattr('nvram', 'defined') | rejectattr('nvram', 'equalto', '') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Refuse shared recorded NVRAM files across selected guests
+      ansible.builtin.assert:
+        that:
+          - >-
+            libvirt_vm_retire_receipt | selectattr('nvram', 'defined') | map(attribute='nvram') |
+              reject('equalto', '') | unique | length ==
+            libvirt_vm_retire_receipt | selectattr('nvram', 'defined') | map(attribute='nvram') |
+              reject('equalto', '') | list | length
+        fail_msg: Each deployment-created NVRAM file must belong to one selected VM receipt.
+        quiet: true
+
+    - name: Validate recorded network NICs
+      ansible.builtin.assert:
+        that:
+          - item.1.network is string and item.1.network | length > 0
+          - item.1.ip is string and item.1.ip | length > 0
+          - item.1.mac is string and item.1.mac is match('^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$')
+        fail_msg: A VM NIC receipt must identify its exact libvirt network and MAC address.
+        quiet: true
+      loop: "{{ libvirt_vm_retire_receipt | subelements('nics') }}"
+      loop_control:
+        label: "{{ item.0.name }}"
+
+    - name: List current domains for deployment receipt validation
+      community.libvirt.virt:
+        command: list_vms
+      register: libvirt_vm_receipt_defined
+
+    - name: Bound provider-wide storage-consumer observation before cleanup
+      ansible.builtin.assert:
+        that: libvirt_vm_receipt_defined.list_vms | length <= 128
+        fail_msg: This provider exceeds the bounded demo storage-proof contract; no retirement was started.
+        quiet: true
+
+    - name: Require recorded domains absent during final verification
+      ansible.builtin.assert:
+        that:
+          - libvirt_vm_receipt_defined.list_vms | intersect(libvirt_vm_retire_receipt | map(attribute='name') | list) | length == 0
+        fail_msg: A deployment-created VM is still defined; retirement is not complete.
+        quiet: true
+      when: libvirt_vm_verify_absent | default(false) | bool
+
+    - name: Read every selected existing domain before retirement
+      community.libvirt.virt:
+        name: "{{ item.name }}"
+        command: get_xml
+      loop: "{{ libvirt_vm_retire_receipt | selectattr('name', 'in', libvirt_vm_receipt_defined.list_vms) | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: libvirt_vm_receipt_xml
+
+    # community.libvirt 2.4.0 get_xml uses XMLDesc(0), with no inactive
+    # option. Undefine acts on persistent XML after shutdown, so verify that
+    # separately through the existing read-only virsh interface as well.
+    - name: Read persistent XML for each exact selected existing domain
+      ansible.builtin.command:
+        argv: [virsh, --connect, 'qemu:///system', dumpxml, --inactive, "{{ item.name }}"]
+      changed_when: false
+      check_mode: false
+      loop: "{{ libvirt_vm_retire_receipt | selectattr('name', 'in', libvirt_vm_receipt_defined.list_vms) | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: libvirt_vm_receipt_persistent_xml
+
+    - name: Start the live and persistent domain identity evidence
+      ansible.builtin.set_fact:
+        libvirt_vm_receipt_all_xml: "{{ libvirt_vm_receipt_xml.results }}"
+
+    - name: Include each persistent definition in the same exact receipt validation
+      ansible.builtin.set_fact:
+        libvirt_vm_receipt_all_xml: >-
+          {{ libvirt_vm_receipt_all_xml + [{'item': item.item, 'get_xml': item.stdout}] }}
+      loop: "{{ libvirt_vm_receipt_persistent_xml.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    - name: Verify selected UUIDs before observing snapshot storage
+      ansible.builtin.assert:
+        that:
+          - (item.get_xml | regex_findall(libvirt_vm_receipt_uuid_pattern) | first | default('') | lower) == (item.item.uuid | lower)
+        fail_msg: A VM UUID differs from its deployment receipt; no snapshot storage may be adopted.
+        quiet: true
+      loop: "{{ libvirt_vm_receipt_all_xml }}"
+
+    # Discovery alone never authorizes deletion. Metadata and actual backing
+    # chains below must independently prove every discovered stage artifact.
+    - name: Discover bounded Windows stage artifacts without following links
+      ansible.builtin.find:
+        paths: "{{ item.disks[0] | dirname }}"
+        patterns: "^{{ item.name | regex_escape }}-stage-[0-9]+-[A-Za-z0-9-]+[.](qcow2|nvram)$"
+        use_regex: true
+        file_type: any
+        recurse: false
+        follow: false
+      loop: "{{ libvirt_vm_retire_receipt | selectattr('os', 'equalto', 'windows') | list }}"
+      register: libvirt_vm_storage_stage_files
+
+    - name: Refuse orphan stage artifacts after their recorded domain disappeared
+      ansible.builtin.assert:
+        that: item.item.name in libvirt_vm_receipt_defined.list_vms or item.matched == 0
+        fail_msg: Stage artifacts remain without their recorded VM; explicit reconciliation is required.
+        quiet: true
+      loop: "{{ libvirt_vm_storage_stage_files.results }}"
+
+    - name: Start exact snapshot storage evidence for this preflight
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_requests: {}
+        libvirt_vm_storage_verified: {}
+        libvirt_vm_storage_extra_files: []
+        libvirt_vm_storage_metadata: []
+
+    - name: Select domains whose storage needs snapshot provenance
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_requests: "{{ libvirt_vm_storage_requests | combine({item.item.name: item.item}) }}"
+      loop: "{{ libvirt_vm_receipt_all_xml }}"
+      when: >-
+        (item.get_xml | regex_findall(libvirt_vm_receipt_disk_pattern) | sort != item.item.disks | sort)
+        or (libvirt_vm_storage_stage_files.results | selectattr('item.name', 'equalto', item.item.name)
+            | map(attribute='matched') | select('gt', 0) | list | length > 0)
+
+    # community.libvirt has no snapshot API. Read all native snapshot metadata
+    # so detached branches and other-domain references cannot disappear unseen.
+    - name: List snapshots for storage proof and other-domain reference checks
+      ansible.builtin.command:
+        argv: [virsh, --connect, 'qemu:///system', snapshot-list, --name, "{{ item }}"]
+      changed_when: false
+      check_mode: false
+      loop: "{{ libvirt_vm_receipt_defined.list_vms }}"
+      register: libvirt_vm_storage_snapshot_names
+
+    - name: Bound the native snapshot metadata reads
+      ansible.builtin.assert:
+        that:
+          - item.stdout_lines | length <= 64
+          - item.stdout_lines | select('search', '[\x00-\x1f\x7f]') | list | length == 0
+        fail_msg: Snapshot metadata is outside the bounded native storage-proof contract.
+        quiet: true
+      loop: "{{ libvirt_vm_storage_snapshot_names.results | rejectattr('skipped', 'defined') | list }}"
+
+    - name: Read exact snapshot metadata through native libvirt
+      ansible.builtin.command:
+        argv: [virsh, --connect, 'qemu:///system', snapshot-dumpxml, "{{ item.0.item }}", "{{ item.1 }}"]
+      changed_when: false
+      check_mode: false
+      loop: "{{ libvirt_vm_storage_snapshot_names.results | rejectattr('skipped', 'defined') | list | subelements('stdout_lines') }}"
+      register: libvirt_vm_storage_snapshot_xml
+
+    - name: Keep bounded snapshot XML with its actual domain and snapshot names
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_metadata: >-
+          {{ libvirt_vm_storage_metadata + [{'owner': item.item.0.item, 'name': item.item.1, 'xml': item.stdout}] }}
+      loop: "{{ libvirt_vm_storage_snapshot_xml.results }}"
+      failed_when: item.stdout | length > 1048576
+
+    - name: Include all selected domains that retain snapshot metadata
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_requests: "{{ libvirt_vm_storage_requests | combine({item.name: item}) }}"
+      loop: "{{ libvirt_vm_retire_receipt | selectattr('name', 'in', libvirt_vm_receipt_defined.list_vms) | list }}"
+      when: libvirt_vm_storage_metadata | selectattr('owner', 'equalto', item.name) | list | length > 0
+
+    - name: Prove each changed disk and Windows stage artifact belongs to its exact VM
+      ansible.builtin.include_tasks: retire-storage.yml
+      vars:
+        libvirt_vm_storage_receipt: "{{ libvirt_vm_storage_request.value }}"
+      loop: "{{ libvirt_vm_storage_requests | dict2items }}"
+      loop_control:
+        loop_var: libvirt_vm_storage_request
+
+    - name: Verify all current domain UUIDs and exact disk sets
+      ansible.builtin.assert:
+        that:
+          - (item.get_xml | regex_findall(libvirt_vm_receipt_uuid_pattern) | first | default('') | lower) == (item.item.uuid | lower)
+          - >-
+            (item.get_xml | regex_findall(libvirt_vm_receipt_disk_pattern) | sort == item.item.disks | sort)
+            or (item.item.name in libvirt_vm_storage_verified | default({}) and
+                item.get_xml | regex_findall(libvirt_vm_receipt_disk_pattern) | sort ==
+                libvirt_vm_storage_verified[item.item.name].current_disks | sort)
+          - item.get_xml | regex_findall(libvirt_vm_receipt_disk_tag_pattern) | length == item.item.disks | length
+          - >-
+            (item.get_xml | regex_findall(libvirt_vm_receipt_nvram_text_pattern) +
+             item.get_xml | regex_findall(libvirt_vm_receipt_nvram_source_pattern)) ==
+            ([item.item.nvram] if item.item.nvram | default('') | length > 0 else [])
+          - >-
+            item.get_xml | regex_findall(libvirt_vm_receipt_nvram_tag_pattern) | length ==
+            (1 if item.item.nvram | default('') | length > 0 else 0)
+          - >-
+            item.get_xml | regex_findall(libvirt_vm_receipt_interface_pattern) |
+            select('search', libvirt_vm_receipt_network_source_pattern) | list | length == item.item.nics | length
+        fail_msg: A VM UUID, disk set or NVRAM path differs from its deployment receipt; no guest may be unregistered or retired.
+        quiet: true
+      loop: "{{ libvirt_vm_receipt_all_xml }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    - name: Index verified domain XML by receipt name
+      ansible.builtin.set_fact:
+        libvirt_vm_receipt_domains: >-
+          {{ dict(libvirt_vm_receipt_xml.results | map(attribute='item.name') |
+          zip(libvirt_vm_receipt_xml.results | map(attribute='get_xml'))) }}
+
+    - name: Verify every recorded NIC belongs to its current domain
+      ansible.builtin.assert:
+        that:
+          - >-
+            item.0.get_xml | regex_findall(libvirt_vm_receipt_interface_pattern)
+            | select('search', libvirt_vm_receipt_mac_pattern)
+            | select('search', libvirt_vm_receipt_nic_network_pattern) | list | length == 1
+        fail_msg: A recorded network/MAC pair no longer belongs to the selected VM.
+        quiet: true
+      loop: "{{ libvirt_vm_receipt_all_xml | subelements('item.nics') }}"
+      loop_control:
+        label: "{{ item.0.item.name }} {{ item.1.network }}"
+      vars:
+        libvirt_vm_receipt_mac_pattern: >-
+          (?i)<mac\b[^>]*\baddress=["']{{ item.1.mac | regex_escape }}["']
+        libvirt_vm_receipt_nic_network_pattern: >-
+          <source\b[^>]*\bnetwork=["']{{ item.1.network | regex_escape }}["']
+
+    - name: Inspect every recorded disk before destructive work
+      ansible.builtin.stat:
+        path: "{{ item.1 }}"
+        follow: false
+      loop: "{{ libvirt_vm_retire_receipt | subelements('disks') }}"
+      loop_control:
+        label: "{{ item.0.name }}"
+      register: libvirt_vm_receipt_disk_stats
+
+    - name: Refuse orphan disks and replaced disk links
+      ansible.builtin.assert:
+        that:
+          - not (item.stat.islnk | default(false))
+          - item.item.0.name in libvirt_vm_receipt_defined.list_vms or not item.stat.exists
+          - not item.stat.exists or item.stat.isreg | default(false)
+          - not item.stat.exists or item.stat.nlink | default(1) == 1
+        fail_msg: A recorded disk is a symlink or remains without its recorded VM; explicit reconciliation is required.
+        quiet: true
+      loop: "{{ libvirt_vm_receipt_disk_stats.results }}"
+      loop_control:
+        label: "{{ item.item.0.name }}"
+
+    - name: Inspect every recorded NVRAM path without following links
+      ansible.builtin.stat:
+        path: "{{ item.nvram }}"
+        follow: false
+      loop: "{{ libvirt_vm_retire_receipt | selectattr('nvram', 'defined') | rejectattr('nvram', 'equalto', '') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: libvirt_vm_receipt_nvram_stats
+
+    - name: Refuse replaced NVRAM files and orphan firmware state
+      ansible.builtin.assert:
+        that:
+          - not (item.stat.islnk | default(false))
+          - not item.stat.exists or item.stat.isreg | default(false)
+          - item.item.name in libvirt_vm_receipt_defined.list_vms or not item.stat.exists
+          - item.item.name not in libvirt_vm_receipt_defined.list_vms or item.stat.exists
+          - not item.stat.exists or item.stat.nlink | default(1) == 1
+        fail_msg: A recorded NVRAM file is replaced, missing or orphaned; explicit reconciliation is required.
+        quiet: true
+      loop: "{{ libvirt_vm_receipt_nvram_stats.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    - name: List networks for orphan reservation checks
+      community.libvirt.virt_net:
+        command: list_nets
+      register: libvirt_vm_receipt_networks
+
+    - name: Read only the networks of recorded NICs
+      community.libvirt.virt_net:
+        name: "{{ item }}"
+        command: get_xml
+      loop: >-
+        {{ libvirt_vm_retire_receipt | map(attribute='nics') | flatten | map(attribute='network') |
+        unique | select('in', libvirt_vm_receipt_networks.list_nets) | list }}
+      register: libvirt_vm_receipt_network_xml
+
+    - name: Verify the recorded NIC still has its exact DHCP address
+      ansible.builtin.assert:
+        that:
+          - item.1.network in libvirt_vm_receipt_networks.list_nets
+          - >-
+            ((libvirt_vm_receipt_network_xml.results | selectattr('item', 'equalto', item.1.network) | first).get_xml
+             | regex_findall(libvirt_vm_receipt_dhcp_address_pattern)) | length == 1
+        fail_msg: A recorded VM DHCP network, MAC or IP changed; no guest may be contacted or retired.
+        quiet: true
+      loop: "{{ libvirt_vm_receipt_all_xml | subelements('item.nics') }}"
+      loop_control:
+        label: "{{ item.0.item.name }} {{ item.1.network }}"
+      vars:
+        libvirt_vm_receipt_dhcp_address_pattern: >-
+          (?i)<host\b(?=[^>]*\bmac=["']{{ item.1.mac | regex_escape }}["'])(?=[^>]*\bip=["']{{ item.1.ip | regex_escape }}["'])[^>]*>
+
+    - name: Refuse orphan DHCP reservations without the recorded VM
+      ansible.builtin.assert:
+        that:
+          - >-
+            ((libvirt_vm_receipt_network_xml.results | selectattr('item', 'equalto', item.1.network) | first).get_xml
+             | regex_findall(libvirt_vm_receipt_dhcp_pattern)) | length == 0
+        fail_msg: A recorded DHCP reservation remains without its VM; explicit reconciliation is required.
+        quiet: true
+      loop: "{{ libvirt_vm_retire_receipt | subelements('nics') }}"
+      loop_control:
+        label: "{{ item.0.name }} {{ item.1.network }}"
+      when:
+        - item.0.name not in libvirt_vm_receipt_defined.list_vms
+        - item.1.network in libvirt_vm_receipt_networks.list_nets
+      vars:
+        libvirt_vm_receipt_dhcp_pattern: >-
+          (?i)<host\b[^>]*\bmac=["']{{ item.1.mac | regex_escape }}["']
+
+    - name: Preserve the verified bounded cleanup selections
+      ansible.builtin.set_fact:
+        libvirt_vm_receipt_files: "{{ libvirt_vm_storage_extra_files }}"
+        libvirt_vm_receipt_nics: "{{ libvirt_vm_retire_receipt | map(attribute='nics') | flatten }}"
+
+    - name: Keep only exact recorded disk paths for deletion
+      ansible.builtin.set_fact:
+        libvirt_vm_receipt_files: >-
+          {{ libvirt_vm_receipt_files + [{'path': item, 'exists': _receipt_disk_stat.exists,
+               'dev': _receipt_disk_stat.dev | default(none), 'inode': _receipt_disk_stat.inode | default(none)}] }}
+      loop: "{{ libvirt_vm_retire_receipt | map(attribute='disks') | flatten }}"
+      vars:
+        _receipt_disk_stat: "{{ (libvirt_vm_receipt_disk_stats.results | selectattr('item.1', 'equalto', item) | first).stat }}"
+
+    - name: Read live XML of other defined domains before deleting any shared file
+      community.libvirt.virt:
+        name: "{{ item }}"
+        command: get_xml
+      loop: "{{ libvirt_vm_receipt_defined.list_vms | difference(libvirt_vm_retire_receipt | map(attribute='name') | list) }}"
+      register: libvirt_vm_storage_other_live
+
+    - name: Read persistent XML of other defined domains before deleting any shared file
+      ansible.builtin.command:
+        argv: [virsh, --connect, 'qemu:///system', dumpxml, --inactive, "{{ item }}"]
+      changed_when: false
+      check_mode: false
+      loop: "{{ libvirt_vm_receipt_defined.list_vms | difference(libvirt_vm_retire_receipt | map(attribute='name') | list) }}"
+      register: libvirt_vm_storage_other_persistent
+
+    - name: Start all observed domain storage references
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_reference_xml: "{{ libvirt_vm_storage_metadata }}"
+        libvirt_vm_storage_owner_paths: []
+
+    - name: Include selected live and persistent domain references
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_reference_xml: "{{ libvirt_vm_storage_reference_xml + [{'owner': item.item.name, 'xml': item.get_xml, 'required': true}] }}"
+      loop: "{{ libvirt_vm_receipt_all_xml }}"
+
+    - name: Include other live domain references
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_reference_xml: "{{ libvirt_vm_storage_reference_xml + [{'owner': item.item, 'xml': item.get_xml, 'required': true}] }}"
+      loop: "{{ libvirt_vm_storage_other_live.results }}"
+
+    - name: Include other persistent domain references
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_reference_xml: "{{ libvirt_vm_storage_reference_xml + [{'owner': item.item, 'xml': item.stdout, 'required': true}] }}"
+      loop: "{{ libvirt_vm_storage_other_persistent.results }}"
+
+    - name: Bind original disk paths to their proven deployment owner
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_owner_paths: "{{ libvirt_vm_storage_owner_paths + [{'owner': item.0.name, 'path': item.1}] }}"
+      loop: "{{ libvirt_vm_retire_receipt | subelements('disks') }}"
+
+    - name: Bind recorded firmware paths to their proven deployment owner
+      ansible.builtin.set_fact:
+        libvirt_vm_storage_owner_paths: "{{ libvirt_vm_storage_owner_paths + [{'owner': item.name, 'path': item.nvram}] }}"
+      loop: "{{ libvirt_vm_retire_receipt | selectattr('nvram', 'defined') | rejectattr('nvram', 'equalto', '') | list }}"
+
+    - name: Refuse cleanup of any file referenced by another defined domain or snapshot
+      ansible.builtin.assert:
+        that: item.1.xml | regex_findall(libvirt_vm_storage_reference_pattern) | length == 0
+        fail_msg: Another domain or snapshot references a selected VM file; shared storage must be reconciled first.
+        quiet: true
+      loop: "{{ (libvirt_vm_storage_owner_paths + libvirt_vm_storage_extra_files) | product(libvirt_vm_storage_reference_xml) | list }}"
+      when: item.0.owner != item.1.owner
+      vars:
+        libvirt_vm_storage_reference_pattern: >-
+          (?:\bfile=["']{{ item.0.path | regex_escape }}["']|>\s*{{ item.0.path | regex_escape }}\s*<)
+
+    # Inactive libvirt XML can omit a backingStore tree. Inspect actual image
+    # ancestry too; inode/device comparison catches aliases of candidate files.
+    - name: Exclude other domains' real backing-file and firmware consumers
+      when: libvirt_vm_receipt_defined.list_vms | length > 1
+      block:
+        - name: Start bounded read-only storage references
+          ansible.builtin.set_fact:
+            _libvirt_vm_reference_documents: []
+            _libvirt_vm_reference_paths: {}
+            _libvirt_vm_reference_chains: []
+            _libvirt_vm_reference_identities: []
+            _libvirt_vm_candidate_identities: "{{ libvirt_vm_storage_extra_files }}"
+
+        - name: Require readable file-backed storage on every observed domain
+          ansible.builtin.assert:
+            that:
+              - item.xml | regex_findall(libvirt_vm_receipt_disk_pattern) | length == item.xml | regex_findall(libvirt_vm_receipt_disk_tag_pattern) | length
+            fail_msg: Another domain has unsupported storage; absence of shared backing-file use cannot be proved.
+            quiet: true
+          loop: "{{ libvirt_vm_storage_reference_xml }}"
+
+        - name: Select direct disk and firmware paths from observed domain definitions
+          ansible.builtin.set_fact:
+            _libvirt_vm_reference_documents: >-
+              {{ _libvirt_vm_reference_documents + [{'owner': item.owner, 'required': item.required | default(false),
+                   'disk_paths': item.xml | regex_findall(libvirt_vm_receipt_disk_pattern),
+                   'firmware_paths': (item.xml | regex_findall(libvirt_vm_receipt_nvram_text_pattern))
+                     + (item.xml | regex_findall(libvirt_vm_receipt_nvram_source_pattern))}] }}
+          loop: "{{ libvirt_vm_storage_reference_xml }}"
+
+        - name: Deduplicate actual disk reads while preserving current-domain existence requirements
+          ansible.builtin.set_fact:
+            _libvirt_vm_reference_paths: >-
+              {{ _libvirt_vm_reference_paths | combine({_key: {'owner': item.0.owner, 'path': item.1, 'kind': 'disk',
+                   'required': item.0.required or _libvirt_vm_reference_paths.get(_key, {}).get('required', false)}}) }}
+          loop: "{{ _libvirt_vm_reference_documents | subelements('disk_paths') }}"
+          vars:
+            _key: "{{ item.0.owner ~ ':disk:' ~ item.1 }}"
+
+        - name: Deduplicate observed firmware reads without treating firmware as an image
+          ansible.builtin.set_fact:
+            _libvirt_vm_reference_paths: >-
+              {{ _libvirt_vm_reference_paths | combine({_key: {'owner': item.0.owner, 'path': item.1, 'kind': 'firmware',
+                   'required': item.0.required or _libvirt_vm_reference_paths.get(_key, {}).get('required', false)}}) }}
+          loop: "{{ _libvirt_vm_reference_documents | subelements('firmware_paths') }}"
+          vars:
+            _key: "{{ item.0.owner ~ ':firmware:' ~ item.1 }}"
+
+        - name: Require bounded absolute paths before native image reads
+          ansible.builtin.assert:
+            that: item.path is match('^/[A-Za-z0-9_./-]+$')
+            fail_msg: An observed domain path cannot be resolved within the bounded storage-proof contract.
+            quiet: true
+          loop: "{{ _libvirt_vm_reference_paths.values() | list }}"
+
+        - name: Observe referenced file identities while following aliases read-only
+          ansible.builtin.stat:
+            path: "{{ item.path }}"
+            follow: true
+            get_checksum: false
+            get_mime: false
+          loop: "{{ _libvirt_vm_reference_paths.values() | list }}"
+          register: _libvirt_vm_reference_stats
+
+        - name: Require current domain storage present before excluding shared use
+          ansible.builtin.assert:
+            that: not item.item.required or item.stat.exists
+            fail_msg: A current domain storage path is missing; exclusive cleanup ownership cannot be proved.
+            quiet: true
+          loop: "{{ _libvirt_vm_reference_stats.results }}"
+
+        - name: Read backing chains of observed existing file disks without modification
+          ansible.builtin.command:
+            argv: [qemu-img, info, --output=json, --backing-chain, --force-share, "{{ item.item.path }}"]
+          loop: "{{ _libvirt_vm_reference_stats.results | selectattr('stat.exists') | selectattr('item.kind', 'equalto', 'disk') | list }}"
+          register: _libvirt_vm_reference_image_info
+          changed_when: false
+          check_mode: false
+
+        - name: Require bounded readable native backing-chain responses
+          ansible.builtin.assert:
+            that:
+              - _chain is sequence and _chain is not string and _chain is not mapping
+              - _chain | length > 0 and _chain | length <= 64
+              - _chain | select('mapping') | list | length == _chain | length
+              - _chain | selectattr('filename', 'defined') | list | length == _chain | length
+              - _chain | map(attribute='filename') | select('match', '^/[A-Za-z0-9_./-]+$') | list | length == _chain | length
+            fail_msg: Another domain's image ancestry is unprovable; preserve all selected VM files.
+            quiet: true
+          loop: "{{ _libvirt_vm_reference_image_info.results }}"
+          vars:
+            _chain: "{{ item.stdout | from_json }}"
+
+        - name: Retain every real backing-file path with its consuming domain
+          ansible.builtin.set_fact:
+            _libvirt_vm_reference_chains: >-
+              {{ _libvirt_vm_reference_chains + [{'owner': item.item.item.owner,
+                   'paths': item.stdout | from_json | map(attribute='filename') | list}] }}
+          loop: "{{ _libvirt_vm_reference_image_info.results }}"
+
+        - name: Resolve actual backing-file identities read-only
+          ansible.builtin.stat:
+            path: "{{ item.1 }}"
+            follow: true
+            get_checksum: false
+            get_mime: false
+          loop: "{{ _libvirt_vm_reference_chains | subelements('paths') }}"
+          register: _libvirt_vm_reference_backing_stats
+
+        - name: Require each observed backing-file identity to remain readable
+          ansible.builtin.assert:
+            that: item.stat.exists
+            fail_msg: A backing-file identity disappeared during proof; shared use cannot be excluded safely.
+            quiet: true
+          loop: "{{ _libvirt_vm_reference_backing_stats.results }}"
+
+        - name: Keep direct storage and firmware inode references
+          ansible.builtin.set_fact:
+            _libvirt_vm_reference_identities: "{{ _libvirt_vm_reference_identities + [{'owner': item.item.owner, 'stat': item.stat}] }}"
+          loop: "{{ _libvirt_vm_reference_stats.results }}"
+
+        - name: Keep actual image-ancestry inode references
+          ansible.builtin.set_fact:
+            _libvirt_vm_reference_identities: "{{ _libvirt_vm_reference_identities + [{'owner': item.item.0.owner, 'stat': item.stat}] }}"
+          loop: "{{ _libvirt_vm_reference_backing_stats.results }}"
+
+        - name: Bind original candidate disk identities to their creation owner
+          ansible.builtin.set_fact:
+            _libvirt_vm_candidate_identities: >-
+              {{ _libvirt_vm_candidate_identities + [{'owner': item.item.0.name, 'exists': item.stat.exists,
+                   'dev': item.stat.dev | default(none), 'inode': item.stat.inode | default(none)}] }}
+          loop: "{{ libvirt_vm_receipt_disk_stats.results }}"
+
+        - name: Bind original candidate firmware identities to their creation owner
+          ansible.builtin.set_fact:
+            _libvirt_vm_candidate_identities: >-
+              {{ _libvirt_vm_candidate_identities + [{'owner': item.item.name, 'exists': item.stat.exists,
+                   'dev': item.stat.dev | default(none), 'inode': item.stat.inode | default(none)}] }}
+          loop: "{{ libvirt_vm_receipt_nvram_stats.results }}"
+
+        - name: Refuse candidate files consumed through another domain's actual storage graph
+          ansible.builtin.assert:
+            that: item.0.dev != item.1.stat.dev or item.0.inode != item.1.stat.inode
+            fail_msg: Another domain uses a candidate inode through storage ancestry or an alias; shared files must remain.
+            quiet: true
+          loop: "{{ _libvirt_vm_candidate_identities | product(_libvirt_vm_reference_identities) | list }}"
+          when:
+            - item.0.owner != item.1.owner
+            - item.0.exists
+            - item.1.stat.exists

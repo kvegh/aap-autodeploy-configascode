@@ -1,0 +1,23 @@
+---
+- name: Require successful deployment infrastructure cleanup first
+  ansible.builtin.assert:
+    that: "'infra' in usecase_instance_state.operation.completed_stages"
+    quiet: true
+
+- name: Apply each planned CoP deletion or restoration in dependency order
+  ansible.builtin.include_tasks: usecase-remove-object.yml
+  loop: "{{ usecase_instance_state.operation.plan.apply }}"
+  when: usecase_removal_object.key not in usecase_instance_state.operation.config_keys
+  loop_control:
+    loop_var: usecase_removal_object
+    label: "{{ usecase_removal_object.key }}"
+
+- name: Record completion of the AAP content stage
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_instance_state | combine({'operation':
+         usecase_instance_state.operation | combine({'completed_stages':
+           usecase_instance_state.operation.completed_stages | union(['content'])})}) }}
+
+- name: Persist content progress while retaining project membership
+  ansible.builtin.include_tasks: usecase-state-write.yml

@@ -34,7 +34,7 @@ class UseCaseTreeTests(unittest.TestCase):
                                 (f"usecases/example/aap-{stage}", "selected")):
                 tree = repository / path
                 tree.mkdir(parents=True)
-                (tree / "probe.yml").write_text(yaml.safe_dump({"fixture_tree_value": probe}))
+                (tree / "probe.yml").write_text(yaml.safe_dump({"fixture_tree_value": probe, "controller_projects": [{"name": "fixture_project"}]}))
             outside = directory / "outside"
             outside.mkdir()
             (repository / "outside-link").symlink_to(outside, target_is_directory=True)
@@ -47,16 +47,35 @@ class UseCaseTreeTests(unittest.TestCase):
                                  "usecase_target_aap": "example",
                                  "vaulted_aap_instance_tokens": {"example": {"mcp": "fixture-only"}},
                                  "expected_value": "ordinary" if selected == "default" else "selected"})
-            # Replace only the repository/network fixture boundary. The actual
-            # production selection, guard, conditional block and role calls run.
+            # Replace repository access and the separately tested lifecycle/label
+            # effects. Actual selection, path guards and CoP role calls still run.
             play["tasks"][0] = {"name": "Use the owned local repository",
                                   "ansible.builtin.set_fact": {"usecase_scratch": {"path": str(repository)}}}
 
+            lifecycle_boundary = directory / "lifecycle-boundary.yml"
+            lifecycle_boundary.write_text(yaml.safe_dump([
+                {"name": "Keep isolated lifecycle outputs explicit",
+                 "ansible.builtin.set_fact": {"usecase_lifecycle_effective_variables": {},
+                                               "usecase_lifecycle_present_plan": {"apply": []}}},
+                {"name": "Leave lifecycle and labels to their own functional fixtures",
+                 "ansible.builtin.debug": {"msg": "SELECTED_TREE_LIFECYCLE_BOUNDARY"}}]))
+
             def local_imports(tasks):
                 for task in tasks:
-                    if task.get("ansible.builtin.import_tasks") == "tasks/usecase-tree-validate.yml":
-                        task["ansible.builtin.import_tasks"] = str(ROOT / "playbooks/tasks/usecase-tree-validate.yml")
-                    local_imports(task.get("block", []))
+                    for action in ("ansible.builtin.import_tasks", "ansible.builtin.include_tasks"):
+                        selected_path = task.get(action)
+                        if selected_path == "tasks/usecase-tree-validate.yml":
+                            task[action] = str(ROOT / "playbooks/tasks/usecase-tree-validate.yml")
+                        elif selected_path in {
+                            "tasks/usecase-lifecycle-present-begin.yml",
+                            "tasks/usecase-lifecycle-present-finish.yml",
+                            "tasks/usecase-lifecycle-present-fail.yml",
+                            "tasks/usecase-lifecycle-native-association.yml",
+                            "tasks/aap-content-labels.yml",
+                        }:
+                            task[action] = str(lifecycle_boundary)
+                    for section in ("block", "rescue", "always"):
+                        local_imports(task.get(section, []))
 
             local_imports(play["tasks"])
             collection = directory / "collections/ansible_collections/infra"

@@ -1,0 +1,232 @@
+---
+# The contents API supplies one atomic file SHA; certified AAP modules do not
+# expose this Git operation. Justification: ../../README.md#use-case-removal-state.
+# Output: usecase_instance_state, usecase_state_sha, usecase_state_exists.
+# The fixed scope selects independent facts; callers cannot supply a Git path.
+- name: Load one fixed encrypted state context
+  vars:
+    _usecase_state_shared: "{{ usecase_state_scope | default('instance') == 'shared_vm_registry' }}"
+    _usecase_state_names: "{{ _usecase_state_contexts[usecase_state_scope | default('instance')] }}"
+    _usecase_state_contexts:
+      instance:
+        state: usecase_instance_state
+        sha: usecase_state_sha
+        exists: usecase_state_exists
+        uncertain: usecase_state_write_uncertain
+        confirmed: usecase_state_claim_confirmed
+      shared_vm_registry:
+        state: usecase_shared_vm_state
+        sha: usecase_shared_vm_sha
+        exists: usecase_shared_vm_exists
+        uncertain: usecase_shared_vm_write_uncertain
+        confirmed: usecase_shared_vm_claim_confirmed
+  no_log: true
+  block:
+    - name: Validate the instance state target before reading Git
+      ansible.builtin.assert:
+        that:
+          - usecase_state_scope | default('instance') in ['instance', 'shared_vm_registry']
+          - usecase_target_aap is string
+          - usecase_target_aap is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - cac_repository is string
+          - cac_repository is match('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+          - cac_repository_ref is string and cac_repository_ref | length > 0
+          - vaulted_cac_vault_password is string and vaulted_cac_vault_password | length > 0
+        fail_msg: Require one safe instance key, the selected private repository/ref and its existing Vault credential.
+        quiet: true
+      no_log: true
+
+    - name: Read the encrypted instance record and its current blob SHA
+      ansible.builtin.uri:
+        url: >-
+          https://api.github.com/repos/{{ cac_repository }}/contents/{{
+          'state/infrastructure/vms.yml' if _usecase_state_shared
+          else 'state/instances/' ~ usecase_target_aap ~ '.yml'
+          }}?ref={{ cac_repository_ref | urlencode }}
+        method: GET
+        url_username: "{{ counter_git_username }}"
+        url_password: "{{ counter_git_token }}"
+        force_basic_auth: true
+        use_netrc: false
+        follow_redirects: none
+        unredirected_headers: [Authorization]
+        validate_certs: true
+        headers:
+          Accept: application/vnd.github.object+json
+          X-GitHub-Api-Version: "2022-11-28"
+        return_content: true
+        status_code: [200, 404]
+        timeout: 30
+      register: usecase_state_read
+      changed_when: false
+      no_log: true
+
+    - name: Initialize only an empty record when Git has no instance state
+      ansible.builtin.set_fact:
+        "{{ _usecase_state_names.state }}":
+          schema_version: 1
+          instance_key: "{{ 'shared-vm-registry' if _usecase_state_shared else usecase_target_aap }}"
+          projects: {}
+          objects: {}
+          operation: {}
+        "{{ _usecase_state_names.sha }}": ""
+        "{{ _usecase_state_names.exists }}": false
+        "{{ _usecase_state_names.uncertain }}": false
+        "{{ _usecase_state_names.confirmed }}": false
+      when: usecase_state_read.status == 404
+      no_log: true
+
+    - name: Read an existing whole-file encrypted instance record
+      when: usecase_state_read.status == 200
+      no_log: true
+      block:
+        - name: Require one regular Git file and a supported Contents representation
+          ansible.builtin.assert:
+            that:
+              - usecase_state_read.json.type == 'file'
+              - usecase_state_read.json.encoding in ['base64', 'none']
+              - usecase_state_read.json.content is string
+              - usecase_state_read.json.sha is match('^([0-9a-f]{40}|[0-9a-f]{64})$')
+            fail_msg: The state record must identify one regular Git file with a supported encoding and blob SHA.
+            quiet: true
+
+        # GitHub omits inline base64 for larger files. The immutable blob is
+        # fetched only from this selected repository and validated metadata SHA;
+        # response-supplied git/download URLs never select an authenticated read.
+        - name: Require bounded metadata before requesting a non-inline Git blob
+          ansible.builtin.assert:
+            that:
+              - usecase_state_read.json.content == ''
+              - usecase_state_read.json.size is integer
+              - usecase_state_read.json.size > 0
+              - usecase_state_read.json.size <= 100000000
+            fail_msg: Non-inline encrypted state requires its bounded native Git file size.
+            quiet: true
+          when: usecase_state_read.json.encoding == 'none'
+
+        - name: Read the exact encrypted blob from the same selected repository
+          ansible.builtin.uri:
+            url: https://api.github.com/repos/{{ cac_repository }}/git/blobs/{{ usecase_state_read.json.sha }}
+            method: GET
+            url_username: "{{ counter_git_username }}"
+            url_password: "{{ counter_git_token }}"
+            force_basic_auth: true
+            use_netrc: false
+            follow_redirects: none
+            unredirected_headers: [Authorization]
+            validate_certs: true
+            headers:
+              Accept: application/vnd.github+json
+              X-GitHub-Api-Version: "2022-11-28"
+            return_content: true
+            status_code: [200]
+            timeout: 30
+          register: usecase_state_blob_read
+          changed_when: false
+          when: usecase_state_read.json.encoding == 'none'
+          no_log: true
+
+        - name: Require matching immutable blob identity encoding and actual size
+          ansible.builtin.assert:
+            that:
+              - usecase_state_blob_read.json.sha == usecase_state_read.json.sha
+              - usecase_state_blob_read.json.encoding == 'base64'
+              - usecase_state_blob_read.json.content is string
+              - usecase_state_blob_read.json.content is match('^[A-Za-z0-9+/=\r\n]+$')
+              - usecase_state_blob_read.json.size is integer
+              - usecase_state_blob_read.json.size == usecase_state_read.json.size
+              - usecase_state_blob_read.json.content | b64decode | length == usecase_state_read.json.size
+            fail_msg: The encrypted Git blob differs from its selected Contents SHA, encoding or size.
+            quiet: true
+          when: usecase_state_read.json.encoding == 'none'
+
+        - name: Select validated inline bytes or the exact non-inline blob
+          ansible.builtin.set_fact:
+            usecase_state_encoded: >-
+              {{ usecase_state_read.json.content if usecase_state_read.json.encoding == 'base64'
+                 else usecase_state_blob_read.json.content }}
+
+        - name: Require whole-file Vault bytes before parsing state
+          ansible.builtin.assert:
+            that: (usecase_state_encoded | b64decode).startswith('$ANSIBLE_VAULT;')
+            fail_msg: The instance record must remain a whole-file Vault document.
+            quiet: true
+
+        - name: Create the private instance-state scratch directory
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: .usecase-state-load
+          register: usecase_state_load_scratch
+
+        - name: Keep instance-state scratch owner private
+          ansible.builtin.file:
+            path: "{{ usecase_state_load_scratch.path }}"
+            state: directory
+            mode: "0700"
+
+        - name: Stage the existing credential and encrypted state privately
+          ansible.builtin.copy:
+            content: "{{ item.content }}"
+            dest: "{{ usecase_state_load_scratch.path }}/{{ item.filename }}"
+            mode: "0600"
+            decrypt: false
+          loop:
+            - filename: vault-password
+              content: "{{ vaulted_cac_vault_password }}"
+            - filename: state.vault.yml
+              content: "{{ usecase_state_encoded | b64decode }}"
+            - filename: state.yml
+              content: ""
+          diff: false
+
+        # The running loader does not gain a newly written Vault credential file.
+        # Native vault decryption keeps plaintext in this private scratch only.
+        - name: Decrypt the selected instance record with the existing credential
+          ansible.builtin.command:
+            argv:
+              - ansible-vault
+              - decrypt
+              - --vault-id
+              - "cac@{{ usecase_state_load_scratch.path }}/vault-password"
+              - --output
+              - "{{ usecase_state_load_scratch.path }}/state.yml"
+              - "{{ usecase_state_load_scratch.path }}/state.vault.yml"
+          changed_when: false
+
+        # State contains observed AAP values, including literal Jinja. Loading it
+        # as vars would trust and evaluate those strings. Native module data keeps
+        # them unsafe/untrusted while from_yaml parses only the stored mapping.
+        - name: Read decrypted state as native untrusted data
+          ansible.builtin.slurp:
+            src: "{{ usecase_state_load_scratch.path }}/state.yml"
+          register: usecase_state_plaintext
+
+        - name: Parse the stored state without trusting strings as templates
+          ansible.builtin.set_fact:
+            usecase_loaded_state: "{{ usecase_state_plaintext.content | b64decode | from_yaml }}"
+
+        - name: Require the expected instance identity and state schema
+          ansible.builtin.assert:
+            that:
+              - usecase_loaded_state is mapping
+              - usecase_loaded_state.schema_version == 1
+              - usecase_loaded_state.instance_key == ('shared-vm-registry' if _usecase_state_shared else usecase_target_aap)
+              - usecase_loaded_state.projects is mapping
+              - usecase_loaded_state.objects is mapping
+              - usecase_loaded_state.operation is mapping
+            fail_msg: The encrypted record does not match the selected instance or supported state schema.
+            quiet: true
+
+        - name: Publish the validated record and compare-and-swap identity
+          ansible.builtin.set_fact:
+            "{{ _usecase_state_names.state }}": "{{ usecase_loaded_state }}"
+            "{{ _usecase_state_names.sha }}": "{{ usecase_state_read.json.sha }}"
+            "{{ _usecase_state_names.exists }}": true
+            "{{ _usecase_state_names.uncertain }}": false
+            "{{ _usecase_state_names.confirmed }}": false
+      always:
+        - name: Remove only this read operation's credential and plaintext scratch
+          ansible.builtin.file:
+            path: "{{ usecase_state_load_scratch.path }}"
+            state: absent
+          when: usecase_state_load_scratch.path is defined

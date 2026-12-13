@@ -9,6 +9,7 @@ import base64
 import copy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -48,6 +49,18 @@ class InfraSourceTests(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 observations.append((self.path, self.headers.get("Authorization")))
+                if self.path == "/commit":
+                    if self.headers.get("Authorization") != BASIC:
+                        self.send_response(401)
+                        self.end_headers()
+                        return
+                    body = json.dumps({"sha": "a" * 40}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
                 if self.path == "/repository":
                     if self.headers.get("Authorization") != BASIC:
                         self.send_response(401)
@@ -80,6 +93,10 @@ class InfraSourceTests(unittest.TestCase):
                 # Redirect only the actual task's destination to this owned fixture.
                 download["url"] = f"http://127.0.0.1:{server.server_port}/repository"
                 download["use_proxy"] = False
+                resolve = next(task["ansible.builtin.uri"] for task in private_task["block"]
+                               if "ansible.builtin.uri" in task)
+                resolve["url"] = f"http://127.0.0.1:{server.server_port}/commit"
+                resolve["use_proxy"] = False
                 usecase = {"infra_repository": "example/source", "infra_ref": "main"}
                 variables = {"usecase": usecase, "counter_git_username": "fixture",
                              "usecase_public_dir": str(directory / "repository"),
@@ -90,6 +107,7 @@ class InfraSourceTests(unittest.TestCase):
                         variables["fixture_source_token"] = supplied_token
                 environment = dict(os.environ, ANSIBLE_NOCOLOR="1",
                                    ANSIBLE_LOCAL_TEMP=str(directory / "local"),
+                                   ANSIBLE_REMOTE_TEMP=str(directory / "remote"),
                                    GIT_CONFIG_GLOBAL=str(directory / "gitconfig"), GIT_CONFIG_NOSYSTEM="1")
                 if not private:
                     repository = directory / "public-source"
@@ -127,7 +145,7 @@ class InfraSourceTests(unittest.TestCase):
     def test_private_source_downloads_and_strips_authentication_on_redirect(self):
         code, output, requests, payload = self.run_source()
         self.assertEqual(code, 0, output)
-        self.assertEqual(requests, [("/repository", BASIC), ("/archive", None)])
+        self.assertEqual(requests, [("/commit", BASIC), ("/repository", BASIC), ("/archive", None)])
         self.assertEqual(payload, PAYLOAD)
         self.assertIn("SOURCE_READY", output)
 
@@ -143,7 +161,7 @@ class InfraSourceTests(unittest.TestCase):
     def test_rejected_authentication_does_not_fall_back_to_public_clone(self):
         code, output, requests, payload = self.run_source(supplied_token="synthetic-rejected-token")
         self.assertNotEqual(code, 0)
-        self.assertEqual([path for path, _auth in requests], ["/repository"])
+        self.assertEqual([path for path, _auth in requests], ["/commit"])
         self.assertIsNone(payload)
         self.assertNotIn("SOURCE_READY", output)
 
@@ -176,12 +194,16 @@ class InfraSourceTests(unittest.TestCase):
                 nested.write_text(yaml.safe_dump([{
                     "hosts": "localhost", "connection": "local", "gather_facts": False,
                     "vars": {"expected_input": relative, "expected_password_file": str(password),
-                             "expected_source_dir": str(directory / "..")},
+                             "expected_source_dir": str(directory / ".."),
+                             "expected_receipt_file": str(directory / "infra-receipt.json"),
+                             "expected_previous_receipt_file": str(directory / "infra-previous-receipt.json")},
                     "tasks": [{"ansible.builtin.assert": {"that": [
                         "fixture_metadata_value is not defined",
                         "usecase_input_file == expected_input",
                         "usecase_vault_password_file == expected_password_file",
                         "autodeploy_source_dir == expected_source_dir",
+                        "usecase_infra_receipt_file == expected_receipt_file",
+                        "usecase_infra_previous_receipt_file == expected_previous_receipt_file",
                     ]}}, {"ansible.builtin.include_vars": {
                         "file": "{{ usecase_secrets_dir }}/{{ usecase_input_file }}"}, "no_log": True},
                         {"ansible.builtin.assert": {"that": ["fixture_metadata_value == expected_value"]},
@@ -202,7 +224,8 @@ class InfraSourceTests(unittest.TestCase):
                     "tasks": [command],
                 }]))
                 environment = dict(os.environ, ANSIBLE_NOCOLOR="1",
-                                   ANSIBLE_LOCAL_TEMP=str(directory / "local"))
+                                   ANSIBLE_LOCAL_TEMP=str(directory / "local"),
+                                   ANSIBLE_REMOTE_TEMP=str(directory / "remote"))
                 result = subprocess.run([runner, "-i", "localhost,", str(playbook), "-v"],
                                         env=environment, capture_output=True, text=True, timeout=45)
                 output = result.stdout + result.stderr
@@ -243,7 +266,8 @@ class InfraSourceTests(unittest.TestCase):
                             {"ansible.builtin.debug": {"msg": "CONTENT_ROOT_READY"}}],
                     }]))
                     environment = dict(os.environ, ANSIBLE_NOCOLOR="1",
-                                       ANSIBLE_LOCAL_TEMP=str(directory / "local"))
+                                       ANSIBLE_LOCAL_TEMP=str(directory / "local"),
+                                   ANSIBLE_REMOTE_TEMP=str(directory / "remote"))
                     result = subprocess.run([runner, "-i", "localhost,", str(playbook)], env=environment,
                                             capture_output=True, text=True, timeout=30)
                     output = result.stdout + result.stderr

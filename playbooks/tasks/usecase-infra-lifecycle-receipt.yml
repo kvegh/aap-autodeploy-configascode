@@ -1,0 +1,55 @@
+---
+# Both successful and failed owning runs retain their cumulative receipt. The
+# whole per-instance record is encrypted by the shared state writer afterward.
+- name: Read this run's protected owning receipt output
+  ansible.builtin.slurp:
+    src: "{{ usecase_public_scratch.path }}/infra-receipt.json"
+  register: usecase_infra_receipt_output
+  no_log: true
+
+- name: Parse only this run's owning deployment receipt
+  ansible.builtin.set_fact:
+    usecase_infra_emitted_receipt: "{{ usecase_infra_receipt_output.content | b64decode | from_json }}"
+  no_log: true
+
+- name: Require an owning receipt mapping rather than inferred creation data
+  ansible.builtin.assert:
+    that: usecase_infra_emitted_receipt is mapping
+    fail_msg: The owning infra deployment must emit a JSON mapping receipt.
+    quiet: true
+  no_log: true
+
+- name: Require any emitted VM receipt list to preserve typed identity data
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_emitted_receipt.created_vms | default([]) is sequence
+      - usecase_infra_emitted_receipt.created_vms | default([]) is not string
+      - usecase_infra_emitted_receipt.created_vms | default([]) is not mapping
+      - >-
+        usecase_infra_emitted_receipt.created_vms | default([]) | map(attribute='uuid') | unique | length ==
+        usecase_infra_emitted_receipt.created_vms | default([]) | length
+    fail_msg: Owning VM receipts must be a list with unique recorded UUIDs.
+    quiet: true
+  no_log: true
+
+- name: Keep known deployment-created VM identities across owning reruns
+  ansible.builtin.set_fact:
+    usecase_infra_cumulative_vms: >-
+      {{ (usecase_infra_emitted_receipt.created_vms | default([]))
+         + (usecase_infra_deployment_receipt.created_vms | default([])
+            | rejectattr('uuid', 'in', usecase_infra_emitted_receipt.created_vms | default([]) | map(attribute='uuid') | list) | list) }}
+  no_log: true
+
+- name: Retain owning evidence with forced instance and actual source identity
+  ansible.builtin.set_fact:
+    usecase_infra_deployment_receipt: >-
+      {{ usecase_infra_deployment_receipt
+         | combine(usecase_infra_emitted_receipt)
+         | combine({'instance_key': usecase_target_aap,
+                    'project_label': usecase.project_label,
+                    'source': usecase_infra_source,
+                    'required': true,
+                    'created_vms': usecase_infra_cumulative_vms})
+         | combine({'complete': false, 'effects_complete': false}
+                   if usecase_infra_receipt_failed | default(false) | bool else {}) }}
+  no_log: true

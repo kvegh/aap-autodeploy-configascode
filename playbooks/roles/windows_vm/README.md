@@ -40,6 +40,7 @@ password) before the role runs. Both projects do this today.
 |---|---|---|---|
 | `windows_vm_list` | list of dict | required | VMs, entries below |
 | `windows_vm_dir` | path | `/opt/vms` | directory of the VM disks (vms pool) |
+| `windows_vm_wait_for_login` | bool | `true` | wait inside the role; receipt-aware callers may set false, persist proven creation identity immediately, and perform their own existing login checks before completion |
 | `windows_vm_wait_timeout` | int | `1800` | seconds until the WinRM login must succeed |
 
 `windows_vm_list` entry:
@@ -111,3 +112,22 @@ existing VMs. Snapshots and activation stay in the projects; removal
 entries) is the generic job template "AutoDeploy - Retire VMs" (role
 `libvirt_vm`). The former NIC check of
 existing VMs (Active Directory) is dropped (user decision 2026-12-08).
+
+
+Receipt-aware callers can set `windows_vm_wait_for_login: false` to capture
+successful creation facts immediately before their own existing login checks.
+`windows_vm_created` and the group are published before this optional wait.
+The ordinary default remains true; this does not remove any caller's required
+functional/login acceptance or change NVRAM binding, VM selection or credentials.
+The tracked Windows owner keeps its next WinRM/OS-check play and saves incomplete
+identity evidence in an always path if a later role step fails. This compatible
+input avoids a callback/helper framework. Focused native fixtures verify default
+waiting and explicit skip; publication/live acceptance remain separate.
+
+
+The native default/explicit-skip and failure-after-creation fixtures live with
+[the Windows owning lifecycle tests](https://github.com/kvegh/disconnected-windows-patching/blob/main/tests/test_windows_lifecycle.py).
+Run them in the existing Ansible runtime with
+`AUTODEPLOY_SOURCE_DIR=/path/to/aap-autodeploy-configascode` and the owning
+project's documented unittest command. They use local/private fixtures and no
+live guest, while the required deployed workflow acceptance remains separate.

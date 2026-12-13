@@ -1,0 +1,173 @@
+---
+# Justification: ../../README.md#use-case-removal-state.
+# Owning reversal code is pinned by the protected deployment receipt. Public Git
+# and explicitly selected private-token archives use the existing runner model.
+- name: Validate the selected owning reversal hook descriptor
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_hook is mapping
+      - usecase_infra_hook.playbook is string
+      - usecase_infra_hook.playbook is match('^[A-Za-z0-9][A-Za-z0-9_./-]*\.ya?ml$')
+      - "'..' not in usecase_infra_hook.playbook.split('/')"
+      - usecase_infra_hook.sha256 is match('^[0-9a-f]{64}$')
+      - usecase_infra_plan.source.repository == usecase.infra_repository
+      - usecase_infra_plan.source.revision is match('^[0-9a-f]{40}$')
+      - usecase_infra_hook_name in ['preflight', 'before_retire', 'after_retire', 'verify']
+    fail_msg: Require one relative owning hook, its recorded SHA-256 and immutable source revision.
+    quiet: true
+  no_log: true
+
+- name: Validate or execute the recorded owning hook in private scratch
+  no_log: true
+  block:
+    - name: Create the private owning-hook scratch directory
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .usecase-infra-hook
+      register: usecase_infra_hook_scratch
+
+    - name: Protect the owning-hook scratch directory
+      ansible.builtin.file:
+        path: "{{ usecase_infra_hook_scratch.path }}"
+        state: directory
+        mode: "0700"
+
+    - name: Clone the recorded public owning source revision
+      ansible.builtin.git:
+        repo: "https://github.com/{{ usecase_infra_plan.source.repository }}.git"
+        dest: "{{ usecase_infra_hook_scratch.path }}/source"
+        version: "{{ usecase_infra_plan.source.revision }}"
+      when: usecase.infra_token_variable is not defined
+
+    - name: Download the recorded private owning source without a credential URL
+      when: usecase.infra_token_variable is defined
+      block:
+        - name: Require the selected owning private-source credential
+          ansible.builtin.assert:
+            that:
+              - lookup('ansible.builtin.vars', usecase.infra_token_variable, default='') | length > 0
+            fail_msg: The recorded owning source needs its existing selected private read token.
+            quiet: true
+
+        - name: Create the private owning source directory
+          ansible.builtin.file:
+            path: "{{ usecase_infra_hook_scratch.path }}/source"
+            state: directory
+            mode: "0700"
+
+        - name: Fetch the exact recorded private source archive
+          ansible.builtin.get_url:
+            url: "https://api.github.com/repos/{{ usecase_infra_plan.source.repository }}/tarball/{{ usecase_infra_plan.source.revision }}"
+            dest: "{{ usecase_infra_hook_scratch.path }}/source.tar.gz"
+            url_username: "{{ counter_git_username }}"
+            url_password: "{{ lookup('ansible.builtin.vars', usecase.infra_token_variable) }}"
+            force_basic_auth: true
+            use_netrc: false
+            unredirected_headers: [Authorization]
+            validate_certs: true
+            headers:
+              Accept: application/vnd.github+json
+              X-GitHub-Api-Version: "2022-11-28"
+            mode: "0600"
+            timeout: 60
+
+        - name: Unpack only this recorded source archive
+          ansible.builtin.unarchive:
+            src: "{{ usecase_infra_hook_scratch.path }}/source.tar.gz"
+            dest: "{{ usecase_infra_hook_scratch.path }}/source"
+            remote_src: true
+            extra_opts: [--strip-components=1]
+
+    - name: Keep the hook inside the selected owning source
+      ansible.builtin.assert:
+        that:
+          - >-
+            (usecase_infra_hook_scratch.path ~ '/source/' ~ usecase_infra_hook.playbook) | ansible.builtin.realpath
+            is match('^' ~ ((usecase_infra_hook_scratch.path ~ '/source') | ansible.builtin.realpath | regex_escape) ~ '/')
+        fail_msg: The recorded reversal hook escaped its owning source directory.
+        quiet: true
+
+    - name: Read the recorded hook identity without executing it
+      ansible.builtin.stat:
+        path: "{{ usecase_infra_hook_scratch.path }}/source/{{ usecase_infra_hook.playbook }}"
+        follow: false
+        get_checksum: true
+        checksum_algorithm: sha256
+      register: usecase_infra_hook_file
+
+    - name: Require the exact regular hook file recorded by deployment
+      ansible.builtin.assert:
+        that:
+          - usecase_infra_hook_file.stat.isreg | default(false)
+          - not (usecase_infra_hook_file.stat.islnk | default(false))
+          - usecase_infra_hook_file.stat.checksum | default('') == usecase_infra_hook.sha256
+        fail_msg: The owning hook is missing or differs from its deployment receipt.
+        quiet: true
+
+    - name: Stage selected protected inputs for the owning hook
+      ansible.builtin.copy:
+        content: "{{ item.content }}"
+        dest: "{{ usecase_infra_hook_scratch.path }}/{{ item.filename }}"
+        mode: "0600"
+      loop:
+        - filename: inventory
+          content: "localhost ansible_connection=local\n"
+        - filename: vault-password
+          content: "{{ vaulted_cac_vault_password }}"
+        - filename: inputs.yml
+          content: >-
+            {{ {'usecase_target_aap': usecase_target_aap,
+                'usecase_operation_project': usecase_operation_project,
+                'usecase_secrets_dir': usecase_scratch.path,
+                'usecase_input_file': usecase.secrets_file | default('env_variables.yml'),
+                'usecase_vault_password_file': usecase_infra_hook_scratch.path ~ '/vault-password',
+                'autodeploy_secrets_dir': cac_scratch.path,
+                'autodeploy_source_dir': playbook_dir ~ '/..',
+                'usecase_infra_receipt': usecase_infra_record,
+                'usecase_infra_plan': usecase_infra_plan,
+                'usecase_infra_hook_phase': usecase_infra_hook_name} | to_nice_yaml }}
+      diff: false
+
+    - name: Check owning reversal syntax before any hook execution
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - --inventory
+          - "{{ usecase_infra_hook_scratch.path }}/inventory"
+          - --vault-id
+          - "cac@{{ usecase_infra_hook_scratch.path }}/vault-password"
+          - --extra-vars
+          - "@{{ usecase_infra_hook_scratch.path }}/inputs.yml"
+          - --syntax-check
+          - "{{ usecase_infra_hook_scratch.path }}/source/{{ usecase_infra_hook.playbook }}"
+        chdir: "{{ usecase_infra_hook_scratch.path }}/source"
+      environment:
+        TMPDIR: "{{ usecase_infra_hook_scratch.path }}"
+        ANSIBLE_ROLES_PATH: >-
+          {{ [playbook_dir ~ '/roles', lookup('ansible.builtin.env', 'ANSIBLE_ROLES_PATH')] | select | join(':') }}
+      changed_when: false
+
+    - name: Run only the explicitly selected recorded reversal or verification hook
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - --inventory
+          - "{{ usecase_infra_hook_scratch.path }}/inventory"
+          - --vault-id
+          - "cac@{{ usecase_infra_hook_scratch.path }}/vault-password"
+          - --extra-vars
+          - "@{{ usecase_infra_hook_scratch.path }}/inputs.yml"
+          - "{{ usecase_infra_hook_scratch.path }}/source/{{ usecase_infra_hook.playbook }}"
+        chdir: "{{ usecase_infra_hook_scratch.path }}/source"
+      environment:
+        TMPDIR: "{{ usecase_infra_hook_scratch.path }}"
+        ANSIBLE_ROLES_PATH: >-
+          {{ [playbook_dir ~ '/roles', lookup('ansible.builtin.env', 'ANSIBLE_ROLES_PATH')] | select | join(':') }}
+      changed_when: usecase_infra_hook_name not in ['preflight', 'verify']
+      when: not (usecase_infra_hook_validate_only | default(true) | bool)
+  always:
+    - name: Remove this hook operation's protected source and input scratch
+      ansible.builtin.file:
+        path: "{{ usecase_infra_hook_scratch.path }}"
+        state: absent
+      when: usecase_infra_hook_scratch.path is defined

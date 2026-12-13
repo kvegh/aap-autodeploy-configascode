@@ -1,0 +1,62 @@
+---
+# CoP owns API effects; the pure data plan selects the captured scoped object.
+# Justification: ../../README.md#use-case-lifecycle-supporting-code.
+- name: Re-observe the selected object immediately before its mutation
+  ansible.builtin.include_tasks: usecase-resource-observe.yml
+  vars:
+    usecase_observation_resources: "{{ [usecase_removal_object] }}"
+
+- name: Preserve any change made after the complete removal plan
+  ansible.builtin.assert:
+    that: >-
+      usecase_instance_state.operation.plan | usecase_lifecycle_validate_step(
+        usecase_removal_object, usecase_observations)
+    fail_msg: The selected object changed after planning; reconcile it before continuing.
+    quiet: true
+
+- name: Build the selected role's native CoP variable shape
+  ansible.builtin.set_fact:
+    usecase_removal_role_variables: "{{ [usecase_removal_object] | usecase_lifecycle_variables }}"
+
+- name: Set only the selected native CoP role input
+  ansible.builtin.set_fact:
+    "{{ item.key }}": "{{ item.value }}"
+  loop: "{{ usecase_removal_role_variables | dict2items }}"
+  no_log: true
+
+- name: Apply the selected native CoP object role
+  ansible.builtin.include_role:
+    name: "infra.aap_configuration.{{ usecase_removal_object.role }}"
+  when: usecase_removal_object.native_module is not defined
+
+- name: Apply a verified certified-module association gap
+  ansible.builtin.include_tasks: usecase-lifecycle-native-association.yml
+  vars:
+    usecase_native_association: "{{ usecase_removal_object }}"
+  when: usecase_removal_object.native_module is defined
+
+- name: Observe the selected object after its native CoP mutation
+  ansible.builtin.include_tasks: usecase-resource-observe.yml
+  vars:
+    usecase_observation_resources: "{{ [usecase_removal_object] }}"
+
+- name: Require the selected mutation to reach its exact planned result
+  ansible.builtin.assert:
+    that: "usecase_removal_object | usecase_lifecycle_validate_result(usecase_observations)"
+    fail_msg: The native CoP operation did not reach its selected result.
+    quiet: true
+
+# A successful create/restore may have a new ID. Persist its verified identity
+# before another step or retry may treat that object as this workflow's result.
+- name: Preserve this step's observed identity in the encrypted operation
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_instance_state | combine({'operation':
+         usecase_instance_state.operation | combine({'plan':
+           usecase_instance_state.operation.plan | combine({'step_receipts':
+             usecase_instance_state.operation.plan.step_receipts | default({}) |
+             combine({usecase_removal_object.key: usecase_observations[usecase_removal_object.key]})})})}) }}
+  no_log: true
+
+- name: Persist the confirmed step receipt without releasing shared consumers
+  ansible.builtin.include_tasks: usecase-state-write.yml

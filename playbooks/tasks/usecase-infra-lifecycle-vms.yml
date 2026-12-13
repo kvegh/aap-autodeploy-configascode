@@ -1,0 +1,100 @@
+---
+# Justification: ../../README.md#use-case-removal-state.
+# Run the existing native retirement entrypoint with an explicit bounded receipt.
+# --tags selects its read-only preflight plays for planning and final verification.
+- name: Select either bounded retirement receipts or separate read-only references
+  ansible.builtin.set_fact:
+    usecase_infra_vms_selected: >-
+      {{ usecase_infra_vms_reference_records if usecase_infra_vms_reference_only | default(false) | bool
+         else usecase_infra_plan.created_vms }}
+  no_log: true
+
+- name: Require the validated bounded VM selection
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_plan.complete | default(false) is sameas true
+      - usecase_infra_vms_selected | length > 0
+    fail_msg: VM lifecycle execution requires the validated deployment-created selection.
+    quiet: true
+  no_log: true
+
+- name: Check or retire only recorded deployment VMs through the existing entrypoint
+  no_log: true
+  block:
+    - name: Create private inputs for the bounded native VM operation
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .usecase-infra-vms
+      register: usecase_infra_vms_scratch
+
+    - name: Protect the bounded VM input directory
+      ansible.builtin.file:
+        path: "{{ usecase_infra_vms_scratch.path }}"
+        state: directory
+        mode: "0700"
+
+    - name: Stage the existing credential and exact retirement receipt privately
+      ansible.builtin.copy:
+        content: "{{ item.content }}"
+        dest: "{{ usecase_infra_vms_scratch.path }}/{{ item.filename }}"
+        mode: "0600"
+      loop:
+        - filename: inventory
+          content: "localhost ansible_connection=local\n"
+        - filename: vault-password
+          content: "{{ vaulted_cac_vault_password }}"
+        - filename: inputs.yml
+          content: >-
+            {{ {'cac_repository': cac_repository,
+                'cac_repository_ref': cac_repository_ref,
+                'cac_usecase': cac_usecase,
+                'counter_git_username': counter_git_username,
+                'counter_git_token': counter_git_token,
+                'usecase_catalog_file': usecase_catalog_file,
+                'usecase_name': usecase_name,
+                'usecase_target_aap': usecase_target_aap,
+                'usecase_vm_names': usecase_infra_vms_selected | default(usecase_infra_plan.created_vms) | map(attribute='name') | join(' '),
+                'usecase_retire_deployment_only': not (usecase_infra_vms_reference_only | default(false) | bool),
+                'usecase_vm_reference_only': usecase_infra_vms_reference_only | default(false) | bool,
+                'usecase_vm_reference_outcomes_file': (usecase_infra_vms_scratch.path ~ '/reference-outcomes.json'
+                   if usecase_infra_vms_reference_only | default(false) | bool else ''),
+                'usecase_retire_verify_absent': usecase_infra_vms_verify_absent | default(false) | bool,
+                'usecase_retire_routing': usecase_infra_record.vm_routing | default({}),
+                'usecase_retire_receipt': usecase_infra_vms_selected | default(usecase_infra_plan.created_vms)} | to_nice_yaml }}
+      diff: false
+
+    - name: Run the recorded selection through the existing VM lifecycle code
+      ansible.builtin.command:
+        argv: >-
+          {{ ['ansible-playbook', '--inventory', usecase_infra_vms_scratch.path ~ '/inventory',
+              '--vault-id', 'cac@' ~ usecase_infra_vms_scratch.path ~ '/vault-password',
+              '--extra-vars', '@' ~ usecase_infra_vms_scratch.path ~ '/inputs.yml']
+             + (['--tags', 'usecase_retire_preflight']
+                if usecase_infra_vms_preflight_only | default(true) | bool
+                   and not (usecase_infra_vms_reference_only | default(false) | bool) else [])
+             + [playbook_dir ~ ('/vm-verify-references.yml'
+                if usecase_infra_vms_reference_only | default(false) | bool else '/vm-retire.yml')] }}
+      environment:
+        TMPDIR: "{{ usecase_infra_vms_scratch.path }}"
+        ANSIBLE_ROLES_PATH: >-
+          {{ [playbook_dir ~ '/roles', lookup('ansible.builtin.env', 'ANSIBLE_ROLES_PATH')] | select | join(':') }}
+      changed_when: >-
+        not (usecase_infra_vms_preflight_only | default(true) | bool)
+        and not (usecase_infra_vms_reference_only | default(false) | bool)
+
+    - name: Read exact retained-reference outcomes from the separate read-only child
+      ansible.builtin.slurp:
+        src: "{{ usecase_infra_vms_scratch.path }}/reference-outcomes.json"
+      register: usecase_infra_vms_reference_output
+      when: usecase_infra_vms_reference_only | default(false) | bool
+
+    - name: Retain the actual bounded reference verification outcomes
+      ansible.builtin.set_fact:
+        usecase_infra_vms_reference_outcomes: "{{ usecase_infra_vms_reference_output.content | b64decode | from_json }}"
+      when: usecase_infra_vms_reference_only | default(false) | bool
+  always:
+    - name: Remove only this VM operation's protected inputs
+      ansible.builtin.file:
+        path: "{{ usecase_infra_vms_scratch.path }}"
+        state: absent
+      when: usecase_infra_vms_scratch.path is defined

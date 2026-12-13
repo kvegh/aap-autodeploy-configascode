@@ -1,0 +1,94 @@
+---
+# Shared current-profile/routing reads; no target is added here.
+- name: Load the same selected protected use-case inputs as the existing catalog path
+  ansible.builtin.import_tasks: usecase-repository-download.yml
+
+- name: Require the current allowlisted explicit deployment profile
+  ansible.builtin.assert:
+    that:
+      - usecase.vm_parameters_profile | default('') == 'agentic_vm'
+      - agentic_vm is mapping
+      - agentic_hypervisor_connection is mapping
+      - agentic_guest_connection is mapping
+      - agentic_ssh_private_key is string and agentic_ssh_private_key | length > 0
+      - agentic_guest_connection.ansible_host == agentic_vm.ip
+      - agentic_guest_connection.ansible_user == rhel_vm_user
+      - agentic_ssh_known_hosts is not defined or (agentic_ssh_known_hosts is string and agentic_ssh_known_hosts | trim | length > 0)
+    fail_msg: Resolve the selected current protected development profile; no hosting-AAP or receipt credential fallback is allowed.
+    quiet: true
+
+- name: Read current raw profile data solely for stable SSH argument digests
+  ansible.builtin.set_fact:
+    usecase_retire_raw_profile: >-
+      {{ lookup('ansible.builtin.unvault', usecase_scratch.path ~ '/' ~ usecase.secrets_file)
+         | from_yaml }}
+  no_log: true
+
+- name: Read the same generic role defaults used during explicit deployment
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/roles/rhel_vm/defaults/main.yml"
+    name: usecase_retire_rhel_defaults
+
+# Lazy profile expressions can reference this existing caller context. Give them
+# this invocation's owned directory, never a path stored in an old receipt.
+- name: Create this explicit operation's private runtime directory
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: .explicit-vm-retire
+  register: usecase_vm_explicit_scratch
+
+- name: Bind the existing development caller's temporary-path context
+  ansible.builtin.set_fact:
+    agentic_deployment_scratch: "{{ usecase_vm_explicit_scratch }}"
+
+- name: Resolve only stable noncredential deployment routing identity
+  ansible.builtin.set_fact:
+    usecase_vm_current_route:
+      kind: explicit_rhel
+      profile: agentic_vm
+      hypervisor_connection: >-
+        {{ agentic_hypervisor_connection | dict2items
+           | selectattr('key', 'in', usecase_vm_route_fields) | items2dict }}
+      guest_connection: >-
+        {{ agentic_guest_connection | dict2items
+           | selectattr('key', 'in', usecase_vm_route_fields | difference(['ansible_host'])) | items2dict }}
+      ssh_arguments_sha256:
+        hypervisor: >-
+          {{ {'common_args': usecase_retire_raw_profile.agentic_hypervisor_connection.ansible_ssh_common_args | default(''),
+              'extra_args': usecase_retire_raw_profile.agentic_hypervisor_connection.ansible_ssh_extra_args | default('')}
+             | to_json(sort_keys=true) | hash('sha256') }}
+        guest: >-
+          {{ {'common_args': usecase_retire_raw_profile.agentic_guest_connection.ansible_ssh_common_args | default(''),
+              'extra_args': usecase_retire_raw_profile.agentic_guest_connection.ansible_ssh_extra_args | default('')}
+             | to_json(sort_keys=true) | hash('sha256') }}
+      ssh_resolved_arguments_sha256:
+        hypervisor: >-
+          {{ {'common_args': agentic_hypervisor_connection.ansible_ssh_common_args | default('')
+                 | replace(usecase_vm_explicit_scratch.path, '__agentic_runtime__'),
+              'extra_args': agentic_hypervisor_connection.ansible_ssh_extra_args | default('')
+                 | replace(usecase_vm_explicit_scratch.path, '__agentic_runtime__')}
+             | to_json(sort_keys=true) | hash('sha256') }}
+        guest: >-
+          {{ {'common_args': agentic_guest_connection.ansible_ssh_common_args | default('')
+                 | replace(usecase_vm_explicit_scratch.path, '__agentic_runtime__'),
+              'extra_args': agentic_guest_connection.ansible_ssh_extra_args | default('')
+                 | replace(usecase_vm_explicit_scratch.path, '__agentic_runtime__')}
+             | to_json(sort_keys=true) | hash('sha256') }}
+      dir: "{{ rhel_vm_dir | default(usecase_retire_rhel_defaults.rhel_vm_dir) }}"
+      network: "{{ rhel_vm_network | default(usecase_retire_rhel_defaults.rhel_vm_network) }}"
+      domain: "{{ rhel_vm_domain }}"
+  vars:
+    usecase_vm_route_fields:
+      - ansible_host
+      - ansible_port
+      - ansible_user
+      - ansible_connection
+      - ansible_host_key_checking
+      - ansible_ssh_host_key_checking
+      - ansible_python_interpreter
+
+- name: Refuse changed routing before adding any hypervisor or guest target
+  ansible.builtin.assert:
+    that: usecase_vm_current_route == usecase_retire_routing
+    fail_msg: The selected deployment routing changed; absence on another provider cannot establish retirement. Reconcile before continuing.
+    quiet: true

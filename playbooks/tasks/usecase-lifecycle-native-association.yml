@@ -1,0 +1,46 @@
+---
+# Pinned CoP gateway_organizations omits an empty galaxy_credentials list.
+# Use the certified Controller module only for this association; never use it to
+# create/delete a Gateway organization or reset its unrelated fields.
+# Justification: ../../README.md#use-case-lifecycle-supporting-code.
+- name: Require the one supported certified association operation
+  ansible.builtin.assert:
+    that:
+      - usecase_native_association.composite == 'organization_galaxy_credentials'
+      - usecase_native_association.native_module == 'ansible.controller.organization'
+      - usecase_native_association.definition.state | default('present') == 'present'
+      - usecase_native_association.definition.name == usecase_native_association.identity.name
+      - usecase_native_association.definition.galaxy_credentials is sequence
+      - usecase_native_association.definition.galaxy_credentials is not string
+      - usecase_native_association.definition.galaxy_credentials is not mapping
+    fail_msg: Require a scoped organization Galaxy-credential association, never a generic module operation.
+    quiet: true
+  no_log: true
+
+- name: Observe the actual Controller organization before association apply
+  ansible.builtin.include_tasks: usecase-resource-observe.yml
+  vars:
+    usecase_observation_resources: "{{ [usecase_native_association] }}"
+  no_log: true
+
+- name: Require an existing Controller organization for nonempty associations
+  ansible.builtin.assert:
+    that:
+      - >-
+        usecase_observations[usecase_native_association.key].exists
+        or (usecase_native_association.allow_missing_container | default(false) | bool
+            and usecase_native_association.definition.galaxy_credentials | length == 0)
+    fail_msg: A credential association cannot create its missing organization.
+    quiet: true
+  no_log: true
+
+- name: Set only the selected organization Galaxy-credential association
+  ansible.controller.organization:
+    name: "{{ usecase_native_association.definition.name }}"
+    galaxy_credentials: "{{ usecase_native_association.definition.galaxy_credentials }}"
+    state: present
+    controller_host: "{{ aap_hostname }}"
+    controller_oauthtoken: "{{ aap_token }}"
+    validate_certs: true
+  when: usecase_observations[usecase_native_association.key].exists | bool
+  no_log: true

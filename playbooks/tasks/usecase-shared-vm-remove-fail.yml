@@ -1,0 +1,25 @@
+---
+# Gate the dynamic include once; the native writer changes its uncertainty flag
+# during submission and must still execute the PUT and private scratch cleanup.
+- name: Keep failed shared removal protection without retrying an uncertain write
+  no_log: true
+  block:
+    - name: Preserve the original plan and the exact failed removal stage
+      ansible.builtin.set_fact:
+        usecase_shared_vm_state: >-
+          {{ usecase_shared_vm_state | combine({'operation': usecase_shared_vm_state.operation
+             | combine({'status': 'failed', 'failed_stage': usecase_remove_phase,
+                        'infrastructure_receipt': usecase_infra_record | default({})})}) }}
+      when:
+        - usecase_shared_vm_claim_confirmed | default(false) | bool
+        - not (usecase_shared_vm_write_uncertain | default(false) | bool)
+
+    - name: Persist failed global evidence without releasing consumers or claim
+      ansible.builtin.include_tasks: usecase-shared-vm-state-write.yml
+      when:
+        - usecase_shared_vm_claim_confirmed | default(false) | bool
+        - not (usecase_shared_vm_write_uncertain | default(false) | bool)
+  rescue:
+    - name: Keep additional global failure publication failure explicit
+      ansible.builtin.set_fact:
+        usecase_shared_vm_failure_persisted: false

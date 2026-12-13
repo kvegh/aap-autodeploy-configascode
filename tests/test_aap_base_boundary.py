@@ -4,6 +4,7 @@ Python/PyYAML inspects cross-tree natural keys, which syntax checks cannot
 validate. No deployment helper is added. See ../README.md#base-boundary-checks.
 """
 
+import importlib.util
 import os
 from pathlib import Path
 import unittest
@@ -64,6 +65,19 @@ class AapBaseBoundaryTests(unittest.TestCase):
         for choice in choices:
             self.assertIn("Deploy UseCase " + choice, workflow_names)
         self.assertIn("AutoDeploy", choices)
+
+    def test_actual_lifecycle_policy_compiles_and_keeps_base_execution_identities(self):
+        policy = yaml.safe_load((self.root / "aap-content/usecase-deployer/usecase_lifecycle.yml").read_text())
+        source = Path(__file__).resolve().parents[1] / "playbooks/filter_plugins/usecase_lifecycle.py"
+        spec = importlib.util.spec_from_file_location("paired_lifecycle", source)
+        model = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(model)
+        self.assertEqual(model.usecase_lifecycle_compile(policy), [])
+        for kind in ("controller_projects", "controller_inventories"):
+            declared = {entry["identity"]["name"] for entry in policy["usecase_shared_resources"]
+                        if entry["variable"] == kind and "base" in entry["shared_by"]}
+            self.assertEqual(declared, {entry["name"] for entry in self.base[kind]})
+            self.assertFalse(declared & {entry["name"] for entry in self.optional[kind]})
 
     def test_full_autodeploy_keeps_its_own_runtime_bindings(self):
         self.assertEqual({item["name"] for item in self.optional["controller_projects"]},

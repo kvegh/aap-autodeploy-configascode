@@ -1,0 +1,236 @@
+---
+# Native reads and encrypted Git CAS surround CoP apply. The pure-data filters
+# only build the selected plan; see ../../README.md#use-case-lifecycle-supporting-code.
+- name: Require the selected use case and a present operation
+  ansible.builtin.assert:
+    that:
+      - desired_state | default('present') == 'present'
+      - usecase_lifecycle_phase in ['infra', 'config', 'content']
+      - usecase_catalog[usecase_name].project_label is defined
+      - usecase_catalog[usecase_name].project_label is match('^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$')
+      - usecase_operation_token is defined or awx_job_id is defined
+    fail_msg: Supply a catalog project key and operation token; use Remove UseCase from AAP for absent state.
+    quiet: true
+  no_log: true
+
+- name: Set one canonical consumer and workflow operation identity
+  ansible.builtin.set_fact:
+    usecase_lifecycle_project: "{{ usecase_catalog[usecase_name].project_label }}"
+    # Rebuilt AAP databases can reuse job numbers; one fresh suffix prevents an
+    # unrelated new job from accidentally resuming an old registry operation.
+    usecase_operation_token: >-
+      {{ usecase_operation_token if usecase_operation_token is defined else
+         'job-' ~ (awx_job_id | string) ~ '-' ~
+         lookup('ansible.builtin.password', '/dev/null', length=32,
+                chars=['ascii_lowercase', 'digits']) }}
+    usecase_operation_action: present
+    usecase_operation_project: "{{ usecase_catalog[usecase_name].project_label }}"
+  no_log: true
+
+- name: Keep lifecycle metadata inside the selected private repository
+  ansible.builtin.assert:
+    that:
+      - usecase_lifecycle_file is string and usecase_lifecycle_file | length > 0
+      - not usecase_lifecycle_file.startswith('/')
+      - >-
+        (cac_scratch.path ~ '/' ~ usecase_lifecycle_file) | ansible.builtin.realpath
+        is match('^' ~ (cac_scratch.path | ansible.builtin.realpath | regex_escape) ~ '/')
+    fail_msg: Require a relative lifecycle metadata file inside the selected private repository.
+    quiet: true
+  no_log: true
+
+- name: Load only the lifecycle policy metadata
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/{{ usecase_lifecycle_file }}"
+    name: usecase_lifecycle_metadata
+  no_log: true
+
+- name: Require declared shared-resource policy
+  ansible.builtin.assert:
+    that:
+      - usecase_lifecycle_metadata.usecase_shared_resources is sequence
+      - usecase_lifecycle_metadata.usecase_shared_resources is not string
+      - usecase_lifecycle_metadata.usecase_shared_resources is not mapping
+    fail_msg: The lifecycle policy must declare the shared-resource identity list.
+    quiet: true
+  no_log: true
+
+- name: Load the selected instance's latest protected record
+  ansible.builtin.include_tasks: usecase-state-load.yml
+  no_log: true
+
+# CoP exposes its resource-variable metadata with public:true. Use that list
+# rather than every play/runtime variable; unsupported actual kinds still reach
+# the compiler and are refused before any mutation.
+- name: Start this phase's selected CoP input mapping
+  ansible.builtin.set_fact:
+    usecase_lifecycle_input_variables: "{{ usecase_lifecycle_cop_variables | default({}) }}"
+  no_log: true
+
+- name: Require native filetree metadata when no explicit subset was supplied
+  ansible.builtin.assert:
+    that:
+      - controller_configuration_filetree_read_tasks is defined
+      - controller_configuration_filetree_read_tasks is sequence
+    fail_msg: Expose the native filetree role metadata or supply an explicit CoP resource subset.
+    quiet: true
+  when: usecase_lifecycle_cop_variables is not defined
+  no_log: true
+
+- name: Copy only the loaded native CoP resource variables
+  ansible.builtin.set_fact:
+    usecase_lifecycle_input_variables: "{{ usecase_lifecycle_input_variables | combine({item: vars[item]}) }}"
+  loop: "{{ controller_configuration_filetree_read_tasks | default([]) | map(attribute='var') | unique | list }}"
+  when:
+    - usecase_lifecycle_cop_variables is not defined
+    - item in vars
+    - vars[item] | length > 0
+  no_log: true
+
+- name: Require loaded resources for a declared configuration or content phase
+  ansible.builtin.assert:
+    that:
+      - usecase_lifecycle_input_variables | length > 0
+    fail_msg: The declared CaC tree loaded no CoP resources; declare an intentional no-op explicitly.
+    quiet: true
+  when: usecase_lifecycle_phase in ['config', 'content']
+  no_log: true
+
+# Persist requirements content rather than scratch paths. The pinned Hub module
+# accepts requirements strings as YAML list entries; JSON flow maps retain the
+# name/version fields without a custom parser or API client.
+- name: Select this phase's declared Hub remotes
+  ansible.builtin.set_fact:
+    usecase_lifecycle_hub_remotes: "{{ usecase_lifecycle_input_variables.hub_collection_remotes | default([]) }}"
+    usecase_lifecycle_materialized_remotes: []
+  no_log: true
+
+- name: Keep Hub requirements inside the selected use-case tree
+  ansible.builtin.assert:
+    that:
+      - item.requirements_file is string and item.requirements_file | length > 0
+      - item.requirements is not defined
+      - >-
+        item.requirements_file | ansible.builtin.realpath
+        is match('^' ~ (usecase_tree | ansible.builtin.realpath | regex_escape) ~ '/')
+    fail_msg: A remote requirements file must stay inside the selected use-case tree and exclude inline requirements.
+    quiet: true
+  loop: "{{ usecase_lifecycle_hub_remotes }}"
+  when: item.requirements_file is defined
+  no_log: true
+
+- name: Read each selected Hub requirements document natively
+  ansible.builtin.include_vars:
+    file: "{{ item.requirements_file }}"
+    name: usecase_lifecycle_hub_requirements_document
+  loop: "{{ usecase_lifecycle_hub_remotes }}"
+  when: item.requirements_file is defined
+  register: usecase_lifecycle_hub_requirement_reads
+  no_log: true
+
+- name: Retain already inline Hub requirements
+  ansible.builtin.set_fact:
+    usecase_lifecycle_materialized_remotes: "{{ usecase_lifecycle_materialized_remotes + [item] }}"
+  loop: "{{ usecase_lifecycle_hub_remotes }}"
+  when: item.requirements_file is not defined
+  no_log: true
+
+- name: Require collection lists in the selected requirements documents
+  ansible.builtin.assert:
+    that:
+      - item.ansible_facts.usecase_lifecycle_hub_requirements_document.collections is sequence
+      - item.ansible_facts.usecase_lifecycle_hub_requirements_document.collections is not string
+      - item.ansible_facts.usecase_lifecycle_hub_requirements_document.collections is not mapping
+    fail_msg: A Hub requirements document must provide a collections list.
+    quiet: true
+  loop: "{{ usecase_lifecycle_hub_requirement_reads.results | default([]) }}"
+  when: not item.skipped | default(false)
+  no_log: true
+
+- name: Materialize selected requirements as stable native Hub inputs
+  ansible.builtin.set_fact:
+    usecase_lifecycle_materialized_remotes: >-
+      {{ usecase_lifecycle_materialized_remotes + [
+          (item.item | dict2items | rejectattr('key', 'equalto', 'requirements_file') | items2dict)
+          | combine({'requirements': item.ansible_facts.usecase_lifecycle_hub_requirements_document.collections
+              | map('to_json') | list})] }}
+  loop: "{{ usecase_lifecycle_hub_requirement_reads.results | default([]) }}"
+  when: not item.skipped | default(false)
+  no_log: true
+
+- name: Compile the desired phase resources before any exporter can change facts
+  ansible.builtin.set_fact:
+    usecase_lifecycle_resources: >-
+      {{ (usecase_lifecycle_input_variables | combine({
+          'hub_collection_remotes': usecase_lifecycle_materialized_remotes,
+          'usecase_shared_resources': usecase_lifecycle_metadata.usecase_shared_resources}))
+          | usecase_lifecycle_compile(usecase_instance_state, project=usecase_lifecycle_project) }}
+  no_log: true
+
+- name: Observe only this phase's selected current objects
+  ansible.builtin.include_tasks: usecase-resource-observe.yml
+  vars:
+    usecase_observation_resources: "{{ usecase_lifecycle_resources }}"
+  no_log: true
+
+- name: Preflight existing schedule label side effects
+  ansible.builtin.include_tasks: usecase-lifecycle-labels-preflight.yml
+  no_log: true
+
+- name: Plan this consumer's effective present definitions
+  ansible.builtin.set_fact:
+    usecase_lifecycle_present_plan: >-
+      {{ usecase_instance_state | usecase_lifecycle_plan(
+          usecase_target_aap, usecase_lifecycle_project, 'present',
+          usecase_lifecycle_resources, usecase_observations, phase=usecase_lifecycle_phase) }}
+  no_log: true
+
+- name: Claim the selected instance before any CoP mutation
+  ansible.builtin.include_tasks: usecase-state-claim.yml
+  no_log: true
+
+# Keep the original finite plan inside the encrypted pending operation. Its
+# pre-claim states contain no plan snapshot; later in-memory pending updates
+# must not replace this before-state evidence with a self-embedded plan.
+- name: Keep the confirmed claim and before-state plan on the pending phase state
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_lifecycle_present_plan.pending_state | combine({
+          'operation': usecase_instance_state.operation | combine({
+              'plan': usecase_lifecycle_present_plan})}) }}
+  no_log: true
+
+- name: Persist the pending phase before applying AAP changes
+  ansible.builtin.include_tasks: usecase-state-write.yml
+  no_log: true
+
+- name: Keep the persisted phase plan and its effective CoP variables
+  ansible.builtin.set_fact:
+    usecase_lifecycle_present_plan: "{{ usecase_lifecycle_present_plan | combine({'pending_state': usecase_instance_state}) }}"
+    usecase_lifecycle_effective_variables: "{{ usecase_lifecycle_present_plan.apply | usecase_lifecycle_variables }}"
+    usecase_lifecycle_effective_roles: "{{ usecase_lifecycle_present_plan.apply | map(attribute='role') | unique | list }}"
+  no_log: true
+
+# Export roles can publish facts for the same object kinds. Clear the aliases
+# before restoring the plan. The caller excludes unplanned native dispatcher
+# roles, so empty settings do not reach required module parameters.
+- name: Clear unplanned CoP resource aliases
+  ansible.builtin.set_fact:
+    "{{ item }}": "{{ {} if item == 'gateway_settings' else [] }}"
+  loop: >-
+    {{ ((controller_configuration_filetree_read_tasks | default([]) | map(attribute='var') | list) +
+    ([] | usecase_lifecycle_variable_names)) | unique | list }}
+  no_log: true
+
+- name: Apply only the effective planned CoP variable values
+  ansible.builtin.set_fact:
+    "{{ item.key }}": "{{ item.value }}"
+  loop: "{{ usecase_lifecycle_effective_variables | dict2items }}"
+  no_log: true
+
+- name: Forward the selected workflow operation token
+  ansible.builtin.set_stats:
+    data:
+      usecase_operation_token: "{{ usecase_operation_token }}"
+    per_host: false
+  no_log: true

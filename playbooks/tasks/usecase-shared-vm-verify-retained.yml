@@ -1,0 +1,26 @@
+---
+- name: Verify the exact global claim before reading retained shared VM identities
+  ansible.builtin.include_tasks: usecase-shared-vm-state-validate-claim.yml
+  when: usecase_infra_plan.shared_vm_required | default(false) | bool
+  no_log: true
+
+- name: Start explicit retained VM outcomes without an absence requirement
+  ansible.builtin.set_fact:
+    usecase_shared_vm_retained_outcomes:
+      complete: true
+      vms: []
+  no_log: true
+
+- name: Verify retained and preexisting references through the separate read-only entrypoint
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-vms.yml
+  vars:
+    usecase_infra_vms_reference_only: true
+    usecase_infra_vms_reference_records: "{{ usecase_infra_plan.retained_vms | default([]) }}"
+  when: usecase_infra_plan.retained_vms | default([]) | length > 0
+  no_log: true
+
+- name: Retain actual presence outcomes for every retained VM reference
+  ansible.builtin.set_fact:
+    usecase_shared_vm_retained_outcomes: "{{ usecase_infra_vms_reference_outcomes }}"
+  when: usecase_infra_plan.retained_vms | default([]) | length > 0
+  no_log: true

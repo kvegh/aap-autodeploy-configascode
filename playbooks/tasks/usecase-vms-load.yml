@@ -70,23 +70,80 @@
   loop_control:
     label: "{{ item.key }}"
 
+# Deployment-only removal takes its selection from verified creation receipts,
+# never from the catalog's broader runtime VM list. The generic manual jobs keep
+# their existing survey-based selection.
+- name: Validate the deployment retirement receipt list
+  ansible.builtin.assert:
+    that:
+      - usecase_retire_receipt is defined
+      - usecase_retire_receipt is sequence
+      - usecase_retire_receipt is not string
+      - usecase_retire_receipt is not mapping
+      - usecase_retire_receipt | map(attribute='name') | unique | length == usecase_retire_receipt | length
+    fail_msg: Deployment-only retirement requires an explicit creation-receipt list with unique VM names.
+    quiet: true
+  when: usecase_retire_deployment_only | default(false) | bool
+
+- name: Validate each recorded deployment-created VM
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.created_by_deploy_usecase is defined and item.created_by_deploy_usecase is sameas true
+      - item.name is string and item.name | length > 0
+      - item.os in ['rhel', 'linux', 'windows']
+      - item.ip is string and item.ip | length > 0
+      - item.uuid is string and item.uuid is match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+      - item.disks is sequence and item.disks is not string and item.disks is not mapping
+      - item.disks | unique | length == item.disks | length
+      - item.nics is sequence and item.nics is not string and item.nics is not mapping
+      - item.inventory_hosts | default([]) is sequence
+      - item.inventory_hosts | default([]) is not string
+      - item.inventory_hosts | default([]) is not mapping
+    fail_msg: A deployment retirement receipt needs creation provenance, name, UUID, exact disks, NICs and bounded inventory-host identities.
+    quiet: true
+  loop: "{{ usecase_retire_receipt | default([]) }}"
+  loop_control:
+    label: "{{ item.name | default('invalid receipt') }}"
+  when: usecase_retire_deployment_only | default(false) | bool
+
 - name: Pick the chosen VMs
   ansible.builtin.set_fact:
     usecase_vms: >-
-      {{ usecase_vms_all if usecase_vm_names | trim == 'all'
-         else usecase_vms_all | selectattr('name', 'in', usecase_vm_names_list) | list }}
+      {{ usecase_vms_all | selectattr('name', 'in', usecase_retire_receipt | map(attribute='name') | list) | list
+         if usecase_retire_deployment_only | default(false) | bool else
+         (usecase_vms_all if usecase_vm_names | trim == 'all'
+          else usecase_vms_all | selectattr('name', 'in', usecase_vm_names_list) | list) }}
   vars:
     usecase_vm_names_list: "{{ usecase_vm_names | regex_findall('[^,\\s]+') }}"
 
 - name: Check that every chosen name is a VM of the use case
   ansible.builtin.assert:
-    that: usecase_vm_names | trim == 'all' or usecase_vms | length == usecase_vm_names_list | unique | length
+    that: >-
+      (usecase_vms | length == usecase_retire_receipt | length)
+      if usecase_retire_deployment_only | default(false) | bool else
+      (usecase_vm_names | trim == 'all' or usecase_vms | length == usecase_vm_names_list | unique | length)
     fail_msg: >-
-      Unknown VM in '{{ usecase_vm_names }}'. VMs of {{ usecase_name }}:
+      Unknown VM in '{{ usecase_vm_names | default('recorded deployment selection') }}'. VMs of {{ usecase_name }}:
       {{ usecase_vms_all | map(attribute='name') | join(', ') }}
     quiet: true
   vars:
     usecase_vm_names_list: "{{ usecase_vm_names | regex_findall('[^,\\s]+') }}"
+
+# Retire must never connect to a guest address obtained only from edited CaC.
+- name: Require the selected guest connection to match its creation receipt
+  ansible.builtin.assert:
+    that:
+      - item.os == usecase_vm_receipt.os
+      - (item.nics[0].ip if item.os == 'windows' and item.nics is defined else item.ip) == usecase_vm_receipt.ip
+    fail_msg: A selected guest OS or connection address changed after deployment; reconcile its receipt before retirement.
+    quiet: true
+  vars:
+    usecase_vm_receipt: "{{ usecase_retire_receipt | selectattr('name', 'equalto', item.name) | first }}"
+  loop: "{{ usecase_vms }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: usecase_retire_deployment_only | default(false) | bool
 
 # SSH needs the private key as a file; it lives only in this job's
 # temporary directory and the caller's last play removes it.

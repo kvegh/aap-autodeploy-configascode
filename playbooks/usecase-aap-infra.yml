@@ -95,6 +95,7 @@
       vars:
         usecase_public_dir: "{{ usecase_public_scratch.path }}/repository"
         usecase_public_collections: "{{ usecase_public_scratch.path }}/collections"
+      no_log: "{{ usecase_lifecycle_secure_logging | default(true) | bool }}"
       # Scratch collections first, then what this job already has. The
       # shared VM roles (rhel_vm, windows_vm) come from this checkout's
       # playbooks/roles first, so the nested use case playbook finds them by
@@ -125,17 +126,72 @@
           ansible.builtin.include_role:
             name: infra.aap_configuration_extended.filetree_read
 
+        - name: Keep only Hub definitions in the infrastructure phase contribution
+          ansible.builtin.set_fact:
+            usecase_lifecycle_phase: infra
+            usecase_lifecycle_cop_variables: {}
+            usecase_infra_deployment_receipt:
+              schema_version: 1
+              instance_key: "{{ usecase_target_aap }}"
+              project_label: "{{ usecase.project_label }}"
+              required: true
+              complete: false
+              effects_complete: false
+              created_vms: []
+              external_effects: []
+              hooks: {}
+          no_log: true
+
+        - name: Select declared Hub variables without claiming later AAP content
+          ansible.builtin.set_fact:
+            usecase_lifecycle_cop_variables: >-
+              {{ usecase_lifecycle_cop_variables | combine({item: vars[item]}) }}
+          loop:
+            - hub_namespaces
+            - hub_collections
+            - hub_collection_remotes
+            - hub_collection_repositories
+            - hub_ee_registries
+            - hub_ee_repositories
+            - hub_ee_images
+          when: vars[item] is defined
+          no_log: true
+
+        - name: Record the infrastructure phase plan before Hub or guest changes
+          ansible.builtin.include_tasks: tasks/usecase-lifecycle-present-begin.yml
+
+        - name: Claim shared VM changes before any owning infrastructure effects
+          ansible.builtin.include_tasks: tasks/usecase-shared-vm-present-begin.yml
+
+        - name: Retain the prior owning receipt for cumulative deployment provenance
+          ansible.builtin.set_fact:
+            usecase_infra_previous_receipt: >-
+              {{ usecase_instance_state.projects[usecase_lifecycle_project].infrastructure | default({}) }}
+          no_log: true
+
+        - name: Preserve known infrastructure identities until a complete new receipt is emitted
+          ansible.builtin.set_fact:
+            usecase_infra_deployment_receipt: >-
+              {{ usecase_infra_deployment_receipt | combine(usecase_infra_previous_receipt)
+                 | combine({'instance_key': usecase_target_aap,
+                            'project_label': usecase.project_label,
+                            'required': true, 'complete': false, 'effects_complete': false}) }}
+          no_log: true
+
         - name: Apply the hub part of the use case's content tree
           ansible.builtin.include_role:
             name: infra.aap_configuration.dispatch
           vars:
-            aap_configuration_dispatcher_roles: "{{ hub_configuration_dispatcher_roles }}"
+            aap_configuration_dispatcher_roles: >-
+              {{ hub_configuration_dispatcher_roles
+                 | selectattr('var', 'in', usecase_lifecycle_effective_variables) | list }}
 
         - name: Clone the public repository at its ref
           ansible.builtin.git:
             repo: "https://github.com/{{ usecase.infra_repository }}.git"
             dest: "{{ usecase_public_dir }}"
             version: "{{ usecase.infra_ref }}"
+          register: usecase_infra_public_checkout
           when: usecase.infra_token_variable is not defined
 
         # Private source needs an authenticated archive; embedding a read token
@@ -160,9 +216,35 @@
                 state: directory
                 mode: "0700"
 
+            - name: Resolve the selected private source to an immutable commit
+              ansible.builtin.uri:
+                url: "https://api.github.com/repos/{{ usecase.infra_repository }}/commits/{{ usecase.infra_ref | urlencode }}"
+                method: GET
+                url_username: "{{ counter_git_username }}"
+                url_password: "{{ lookup('ansible.builtin.vars', usecase.infra_token_variable) }}"
+                force_basic_auth: true
+                use_netrc: false
+                follow_redirects: none
+                unredirected_headers: [Authorization]
+                validate_certs: true
+                headers:
+                  Accept: application/vnd.github+json
+                  X-GitHub-Api-Version: "2022-11-28"
+                return_content: true
+                status_code: 200
+                timeout: 60
+              register: usecase_infra_private_commit
+              changed_when: false
+
+            - name: Require the resolved immutable private source identity
+              ansible.builtin.assert:
+                that: usecase_infra_private_commit.json.sha is match('^[0-9a-f]{40}$')
+                fail_msg: The selected private source did not resolve to one immutable commit.
+                quiet: true
+
             - name: Download the private source archive at its ref
               ansible.builtin.get_url:
-                url: "https://api.github.com/repos/{{ usecase.infra_repository }}/tarball/{{ usecase.infra_ref }}"
+                url: "https://api.github.com/repos/{{ usecase.infra_repository }}/tarball/{{ usecase_infra_private_commit.json.sha }}"
                 dest: "{{ usecase_public_scratch.path }}/repository.tar.gz"
                 url_username: "{{ counter_git_username }}"
                 url_password: "{{ lookup('ansible.builtin.vars', usecase.infra_token_variable) }}"
@@ -183,6 +265,15 @@
                 remote_src: true
                 extra_opts:
                   - --strip-components=1
+
+        - name: Record the source revision used by this infrastructure deployment
+          ansible.builtin.set_fact:
+            usecase_infra_source:
+              repository: "{{ usecase.infra_repository }}"
+              revision: >-
+                {{ usecase_infra_private_commit.json.sha if usecase.infra_token_variable is defined
+                   else usecase_infra_public_checkout.after }}
+          no_log: true
 
         # The target AAP's hub distributions as the only galaxy servers.
         - name: Write the galaxy configuration file
@@ -241,8 +332,24 @@
             dest: "{{ usecase_public_scratch.path }}/inventory"
             mode: "0600"
 
+        # The owning deployer may emit a complete creation/reversal receipt.
+        # Missing output is explicitly incomplete, never inferred from VM names.
+        - name: Stage this run's output and prior owning receipt privately
+          ansible.builtin.copy:
+            content: "{{ item.content }}"
+            dest: "{{ usecase_public_scratch.path }}/{{ item.filename }}"
+            mode: "0600"
+          loop:
+            - filename: infra-receipt.json
+              content: "{}\n"
+            - filename: infra-previous-receipt.json
+              content: "{{ usecase_infra_previous_receipt | to_nice_json }}"
+          no_log: true
+          diff: false
+
         - name: Run the use case's infra playbook
           environment:
+            TMPDIR: "{{ usecase_public_scratch.path }}"
             ANSIBLE_RUN_TAGS: "{{ usecase_infra_tags | default('all') }}"
           ansible.builtin.command:
             argv:
@@ -268,14 +375,138 @@
               # The existing generic entrypoints, not another provisioner.
               - --extra-vars
               - "autodeploy_source_dir={{ playbook_dir }}/.."
+              - --extra-vars
+              - "usecase_infra_receipt_file={{ usecase_public_scratch.path }}/infra-receipt.json"
+              - --extra-vars
+              - "usecase_infra_previous_receipt_file={{ usecase_public_scratch.path }}/infra-previous-receipt.json"
               - "{{ usecase.infra_playbook }}"
             chdir: "{{ usecase_public_dir }}"
           changed_when: true
+
+        - name: Retain the successful owning deployment receipt
+          ansible.builtin.include_tasks: tasks/usecase-infra-lifecycle-receipt.yml
+          vars:
+            usecase_infra_receipt_failed: false
+
+        - name: Protect global VM consumers before committing per-instance deployment state
+          ansible.builtin.include_tasks: tasks/usecase-shared-vm-present-persist.yml
+
+        - name: Commit only the verified AAP effects and owning infrastructure receipt
+          ansible.builtin.include_tasks: tasks/usecase-lifecycle-present-finish.yml
+
+        - name: Release the shared VM claim only after both deployment records are durable
+          ansible.builtin.include_tasks: tasks/usecase-shared-vm-present-finish.yml
+      rescue:
+        - name: Inspect this run's partial owning receipt without guessing effects
+          ansible.builtin.stat:
+            path: "{{ usecase_public_scratch.path }}/infra-receipt.json"
+            follow: false
+          register: usecase_infra_partial_receipt
+          when:
+            - usecase_state_claim_confirmed | default(false) | bool
+            - not (usecase_lifecycle_present_instance_commit_confirmed | default(false) | bool)
+            - not (usecase_state_write_uncertain | default(false) | bool)
+          no_log: true
+
+        - name: Preserve a well-formed partial receipt before reporting failure
+          when:
+            - usecase_state_claim_confirmed | default(false) | bool
+            - not (usecase_lifecycle_present_instance_commit_confirmed | default(false) | bool)
+            - not (usecase_state_write_uncertain | default(false) | bool)
+            - usecase_infra_partial_receipt.stat.isreg | default(false)
+            - usecase_infra_source is defined
+          block:
+            - name: Retain partial owning creation and reversal evidence
+              ansible.builtin.include_tasks: tasks/usecase-infra-lifecycle-receipt.yml
+              vars:
+                usecase_infra_receipt_failed: true
+          rescue:
+            - name: Keep earlier evidence when an owning partial receipt is malformed
+              ansible.builtin.set_fact:
+                usecase_infra_deployment_receipt: >-
+                  {{ usecase_infra_deployment_receipt | combine({
+                       'complete': false, 'effects_complete': false,
+                       'receipt_error': 'invalid owning receipt'}) }}
+              no_log: true
+
+        - name: Keep the last confirmed instance baseline before attaching new owning failure evidence
+          ansible.builtin.set_fact:
+            usecase_infra_failure_base_state: >-
+              {{ usecase_lifecycle_present_precommit_state | default(usecase_instance_state) }}
+          when:
+            - usecase_state_claim_confirmed | default(false) | bool
+            - not (usecase_lifecycle_present_instance_commit_confirmed | default(false) | bool)
+            - not (usecase_state_write_uncertain | default(false) | bool)
+          no_log: true
+
+        - name: Preserve incomplete infrastructure evidence with the pending operation
+          ansible.builtin.set_fact:
+            usecase_infra_failure_snapshot: >-
+              {{ usecase_infra_failure_base_state | combine({'projects':
+                   usecase_infra_failure_base_state.projects | combine({usecase_lifecycle_project:
+                     usecase_infra_failure_base_state.projects[usecase_lifecycle_project] | combine({
+                       'infrastructure': usecase_infra_deployment_receipt | combine({
+                         'complete': false, 'effects_complete': false})})})}) }}
+          when:
+            - usecase_state_claim_confirmed | default(false) | bool
+            - not (usecase_lifecycle_present_instance_commit_confirmed | default(false) | bool)
+            - not (usecase_state_write_uncertain | default(false) | bool)
+            - usecase_infra_failure_base_state.projects[usecase_lifecycle_project] is defined
+            - usecase_infra_deployment_receipt is defined
+          no_log: true
+
+        - name: Keep partial shared VM effects protected by their failed global claim
+          ansible.builtin.include_tasks: tasks/usecase-shared-vm-present-fail.yml
+
+        - name: Keep a failed infrastructure phase visibly incomplete
+          ansible.builtin.include_tasks: tasks/usecase-lifecycle-present-fail.yml
+          vars:
+            # Keep the original claimed resource baseline and newly captured
+            # owning effects together when the common failure handler restores.
+            usecase_lifecycle_present_precommit_state: >-
+              {{ usecase_infra_failure_snapshot | default(
+                   usecase_infra_failure_base_state | default(usecase_instance_state)) }}
+          when:
+            - usecase_state_claim_confirmed | default(false) | bool
+            - not (usecase_lifecycle_present_instance_commit_confirmed | default(false) | bool)
+
+        - name: Stop after the infrastructure phase failure
+          ansible.builtin.fail:
+            msg: >-
+              The infrastructure operation did not fully complete. Confirmed
+              instance commits remain authoritative; inspect the protected job
+              and reconcile any failed or uncertain global claim before retrying.
       always:
-        - name: Remove the vault password and galaxy configuration files
+        # Owning playbooks may stage keys under TMPDIR and fail before their
+        # final cleanup play. This directory was created by this invocation;
+        # removing it also covers nested temporary inputs on failure.
+        - name: Remove this invocation's private infrastructure scratch
           ansible.builtin.file:
-            path: "{{ usecase_public_scratch.path }}/{{ item }}"
+            path: "{{ usecase_public_scratch.path }}"
             state: absent
-          loop:
-            - vault-password
-            - ansible.cfg
+          when: usecase_public_scratch.path is defined
+
+    - name: Record an explicit no-infrastructure phase for content-only use cases
+      when: usecase.infra_playbook is not defined
+      block:
+        - name: Declare that this deployment has no infrastructure effects
+          ansible.builtin.set_fact:
+            usecase_lifecycle_phase: infra
+            usecase_lifecycle_cop_variables: {}
+            usecase_infra_deployment_receipt:
+              schema_version: 1
+              instance_key: "{{ usecase_target_aap }}"
+              project_label: "{{ usecase.project_label }}"
+              required: false
+              complete: true
+              effects_complete: true
+              created_vms: []
+              external_effects: []
+              hooks: {}
+          no_log: true
+
+        - name: Claim the explicit empty infrastructure contribution
+          ansible.builtin.include_tasks: tasks/usecase-lifecycle-present-begin.yml
+
+        - name: Commit the explicit no-infrastructure receipt
+          ansible.builtin.include_tasks: tasks/usecase-lifecycle-present-finish.yml

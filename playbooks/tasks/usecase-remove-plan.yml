@@ -1,0 +1,64 @@
+---
+# CoP/native tasks own effects; this filter only plans provenance and consumers.
+# Justification: ../../README.md#use-case-lifecycle-supporting-code.
+- name: Read the saved descriptors for all deployment phases
+  ansible.builtin.set_fact:
+    usecase_observation_resources: >-
+      {{ {} | usecase_lifecycle_compile(usecase_instance_state,
+           project=usecase_operation_project, desired_state='absent') }}
+
+- name: Observe only the saved scoped objects
+  ansible.builtin.include_tasks: usecase-resource-observe.yml
+
+- name: Keep the recorded configuration phase separate from content cleanup
+  ansible.builtin.set_fact:
+    usecase_remove_config_keys: >-
+      {{ usecase_instance_state.projects[usecase_operation_project].phases.config.resources | default([]) }}
+
+- name: Build a complete guarded AAP removal and reversal plan
+  ansible.builtin.set_fact:
+    usecase_removal_plan: >-
+      {{ usecase_instance_state | usecase_lifecycle_plan(
+           usecase_target_aap, usecase_operation_project, 'absent',
+           usecase_observation_resources, usecase_observations) }}
+
+# All infrastructure capability/provenance checks precede any quiesce or delete.
+- name: Validate the deployment-only infrastructure and reversal plan
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-plan.yml
+
+- name: Claim this instance before the first removal mutation
+  ansible.builtin.include_tasks: usecase-state-claim.yml
+
+- name: Save the complete plan without releasing any project consumers
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_removal_plan.pending_state | combine({'operation':
+         usecase_instance_state.operation | combine({
+           'plan': usecase_removal_plan,
+           'infra_plan': usecase_infra_plan,
+           'config_keys': usecase_remove_config_keys,
+           'completed_stages': ['plan']})}) }}
+
+- name: Persist the removal plan before any destructive stage
+  ansible.builtin.include_tasks: usecase-state-write.yml
+
+- name: Quiesce only recorded exclusive schedules and event activations
+  ansible.builtin.include_tasks: usecase-remove-quiesce.yml
+  loop: "{{ usecase_instance_state.operation.plan.apply }}"
+  loop_control:
+    loop_var: usecase_quiesce_resource
+    label: "{{ usecase_quiesce_resource.key }}"
+  when:
+    - usecase_quiesce_resource.variable in ['controller_schedules', 'eda_rulebook_activations']
+    - usecase_instance_state.operation.plan.preconditions[usecase_quiesce_resource.key].exists | bool
+    - usecase_instance_state.operation.plan.result_state.objects[usecase_quiesce_resource.key].shared_by | length == 0
+
+- name: Record completion of the owned-trigger quiesce stage
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_instance_state | combine({'operation':
+         usecase_instance_state.operation | combine({'completed_stages':
+           usecase_instance_state.operation.completed_stages | union(['quiesce'])})}) }}
+
+- name: Persist trigger progress before the infrastructure node may start
+  ansible.builtin.include_tasks: usecase-state-write.yml

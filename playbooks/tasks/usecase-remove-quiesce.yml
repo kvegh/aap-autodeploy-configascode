@@ -1,0 +1,30 @@
+---
+# Keep credentials and object definitions available while stopping only the
+# recorded project's exclusive automation that could race infrastructure cleanup.
+- name: Build the selected trigger's disabled CoP definition
+  ansible.builtin.set_fact:
+    usecase_removal_object: >-
+      {{ usecase_instance_state.objects[usecase_quiesce_resource.key].descriptor |
+         combine({
+           'definition': usecase_instance_state.objects[usecase_quiesce_resource.key].managed.definition |
+             combine({'enabled': false, 'state':
+               ('disabled' if usecase_quiesce_resource.variable == 'eda_rulebook_activations' else 'present')}),
+           'observe_definition': usecase_instance_state.objects[usecase_quiesce_resource.key].managed.definition |
+             combine({'enabled': false}),
+           'managed_fields': (usecase_instance_state.objects[usecase_quiesce_resource.key].descriptor.managed_fields |
+             union(['enabled']))}) }}
+
+- name: Disable and verify this trigger through the normal guarded CoP step
+  ansible.builtin.include_tasks: usecase-remove-object.yml
+
+- name: Record only this verified workflow-owned change as the new precondition
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_instance_state | combine({'operation':
+         usecase_instance_state.operation | combine({'plan':
+           usecase_instance_state.operation.plan | combine({'preconditions':
+             usecase_instance_state.operation.plan.preconditions |
+             combine({usecase_quiesce_resource.key: usecase_observations[usecase_quiesce_resource.key]})})})}) }}
+
+- name: Persist the exact quiesced identity before another removal stage
+  ansible.builtin.include_tasks: usecase-state-write.yml

@@ -1,0 +1,11 @@
+---
+- name: Release global VM protection only after both final removal commits
+  when: usecase_infra_plan.shared_vm_required | default(false) | bool
+  no_log: true
+  block:
+    - name: Mark only the completed verified two-record outcome as releasable
+      ansible.builtin.set_fact:
+        usecase_shared_vm_release_verified: true
+
+    - name: Release this exact shared VM removal claim with compare-and-swap
+      ansible.builtin.include_tasks: usecase-shared-vm-state-release.yml

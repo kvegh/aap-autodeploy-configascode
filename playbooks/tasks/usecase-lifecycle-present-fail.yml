@@ -1,0 +1,46 @@
+---
+# An uncertain Git PUT is never retried here. The last confirmed claim/pending
+# state stays visible until a later supported read reconciles the actual record.
+- name: Restore only the known unsubmitted present result to its confirmed claim
+  ansible.builtin.set_fact:
+    usecase_instance_state: "{{ usecase_lifecycle_present_precommit_state }}"
+  when:
+    - usecase_lifecycle_present_precommit_state is defined
+    - usecase_state_claim_confirmed | default(false) | bool
+    - not (usecase_lifecycle_present_instance_commit_confirmed | default(false) | bool)
+    - not (usecase_state_write_uncertain | default(false) | bool)
+  no_log: true
+
+# Gate the dynamic include once. A block-level uncertainty condition would be
+# inherited by the writer and skip its PUT and cleanup when it marks submission.
+- name: Retain a protected failed operation when the current state is certain
+  no_log: true
+  block:
+    - name: Mark only the claimed operation as failed
+      ansible.builtin.set_fact:
+        usecase_instance_state: >-
+          {{ usecase_instance_state | combine({'operation': usecase_instance_state.operation
+              | combine({'token': usecase_operation_token, 'action': usecase_operation_action,
+                         'project': usecase_operation_project, 'status': 'failed'})}) }}
+      when:
+        - usecase_state_claim_confirmed | default(false) | bool
+        - not (usecase_state_write_uncertain | default(false) | bool)
+        - not (usecase_lifecycle_present_instance_commit_confirmed | default(false) | bool)
+
+    - name: Persist the failed operation without releasing its claim
+      ansible.builtin.include_tasks: usecase-state-write.yml
+      when:
+        - usecase_state_claim_confirmed | default(false) | bool
+        - not (usecase_state_write_uncertain | default(false) | bool)
+        - not (usecase_lifecycle_present_instance_commit_confirmed | default(false) | bool)
+  rescue:
+    - name: Retain the additional state-publication failure explicitly
+      ansible.builtin.set_fact:
+        usecase_lifecycle_state_failure: true
+
+- name: Report incomplete present processing without protected values
+  ansible.builtin.fail:
+    msg: >-
+      A present-processing step did not complete. Confirmed instance commits
+      remain authoritative. Inspect pending operations and reconcile any uncertain
+      state publication before continuing; no automatic retry is claimed.

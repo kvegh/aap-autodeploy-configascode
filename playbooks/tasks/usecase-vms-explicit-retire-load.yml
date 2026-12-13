@@ -1,0 +1,44 @@
+---
+# The explicit generic deployment path has no catalog vm_variables. Reuse its
+# current protected profile and parameter validator; a receipt supplies identity
+# evidence only, never SSH credentials or another target-selection mechanism.
+- name: Require explicit deployment-only routing evidence
+  ansible.builtin.assert:
+    that:
+      - usecase_retire_deployment_only | default(false) is sameas true
+      - usecase_retire_routing is mapping
+      - usecase_retire_routing.kind | default('') == 'explicit_rhel'
+      - usecase_retire_routing.profile | default('') == 'agentic_vm'
+      - usecase_retire_receipt is sequence and usecase_retire_receipt is not string and usecase_retire_receipt is not mapping
+      - usecase_retire_receipt | length == 1
+    fail_msg: Explicit retirement requires one recorded guest and its selected deployment routing profile.
+    quiet: true
+
+- name: Resolve only the current explicit protected profile
+  ansible.builtin.import_tasks: usecase-vms-explicit-profile-read.yml
+
+- name: Bind the current explicit guest definition to its exact recorded creation identity
+  ansible.builtin.assert:
+    that:
+      - receipt is mapping
+      - receipt.created_by_deploy_usecase | default(false) is sameas true
+      - receipt.name == agentic_vm.name
+      - receipt.os == 'rhel'
+      - receipt.ip == agentic_vm.ip
+      - receipt.uuid is match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+      - receipt.disks == [usecase_vm_current_route.dir.rstrip('/') ~ '/' ~ agentic_vm.name ~ '.qcow2']
+      - receipt.nics | length == 1
+      - receipt.nics[0].network == usecase_vm_current_route.network
+      - receipt.nics[0].mac | lower == agentic_vm.mac | lower
+      - receipt.nics[0].ip == agentic_vm.ip
+      - receipt.nvram | default('') == ''
+    fail_msg: The selected current RHEL profile differs from its recorded guest, disk or NIC identity.
+    quiet: true
+  vars:
+    receipt: "{{ usecase_retire_receipt[0] }}"
+
+- name: Materialize only the selected current protected connection parameters
+  ansible.builtin.import_tasks: usecase-vms-explicit-profile-materialize.yml
+
+- name: Reuse the existing generic explicit parameter validation and inventory binding
+  ansible.builtin.import_tasks: rhel-vm-parameters-load.yml

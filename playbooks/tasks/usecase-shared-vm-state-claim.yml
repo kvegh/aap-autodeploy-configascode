@@ -1,0 +1,58 @@
+---
+# Job IDs can repeat across AAP instances; all four identity fields bind a claim.
+# Neither elapsed time nor a failed mutation releases a shared operation.
+- name: Do not assume the shared VM operation claim is confirmed
+  ansible.builtin.set_fact:
+    usecase_shared_vm_claim_confirmed: false
+  no_log: true
+
+- name: Require one explicit shared VM operation identity
+  ansible.builtin.assert:
+    that:
+      - usecase_state_scope | default('shared_vm_registry') == 'shared_vm_registry'
+      - not (usecase_shared_vm_write_uncertain | default(false) | bool)
+      - usecase_target_aap is string and usecase_target_aap is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+      - usecase_operation_token is string and usecase_operation_token is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$')
+      - usecase_shared_vm_action is string and usecase_shared_vm_action in ['deploy', 'remove']
+      - usecase_operation_project is string and usecase_operation_project | length > 0
+      - usecase_shared_vm_state is mapping
+      - usecase_shared_vm_state.schema_version == 1
+      - usecase_shared_vm_state.instance_key == 'shared-vm-registry'
+      - usecase_shared_vm_state.operation is mapping
+    fail_msg: Load the shared VM registry and supply an explicit AAP, project, action and workflow token identity.
+    quiet: true
+  no_log: true
+
+- name: Refuse a foreign shared VM operation or mismatched continuation
+  ansible.builtin.assert:
+    that:
+      - >-
+        usecase_shared_vm_state.operation | length == 0
+        or (usecase_shared_vm_state.operation.aap_instance | default('') == usecase_target_aap
+            and usecase_shared_vm_state.operation.project | default('') == usecase_operation_project
+            and usecase_shared_vm_state.operation.action | default('') == usecase_shared_vm_action
+            and usecase_shared_vm_state.operation.token | default('') == usecase_operation_token
+            and usecase_shared_vm_state.operation.status | default('') in ['in_progress', 'failed'])
+    fail_msg: Another exact operation owns the shared VM registry; inspect its outcome before continuing with that same identity.
+    quiet: true
+  no_log: true
+
+- name: Retain consumers and claim the shared VM registry before owning effects
+  ansible.builtin.set_fact:
+    usecase_shared_vm_state: >-
+      {{ usecase_shared_vm_state | combine({'operation': usecase_shared_vm_state.operation | combine({
+           'aap_instance': usecase_target_aap, 'project': usecase_operation_project,
+           'action': usecase_shared_vm_action, 'token': usecase_operation_token,
+           'status': 'in_progress'})}) }}
+  no_log: true
+
+- name: Persist the shared VM operation with its current compare-and-swap identity
+  ansible.builtin.include_tasks: usecase-state-write.yml
+  vars:
+    usecase_state_scope: shared_vm_registry
+  no_log: true
+
+- name: Confirm only the durably written shared VM claim
+  ansible.builtin.set_fact:
+    usecase_shared_vm_claim_confirmed: true
+  no_log: true

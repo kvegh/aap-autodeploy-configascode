@@ -1,0 +1,24 @@
+---
+- name: Require the recorded native template identity for active-run checks
+  ansible.builtin.assert:
+    that:
+      - usecase_instance_state.operation.plan.preconditions[usecase_runtime_template.key].id is match('^[0-9]+$')
+      - usecase_runtime_template.endpoint is match('^/?api/controller/v2/(job_templates|workflow_job_templates)/$')
+    quiet: true
+
+- name: Read only active runs of this exact selected template
+  ansible.builtin.set_fact:
+    usecase_active_runs: >-
+      {{ query('ansible.platform.gateway_api',
+           usecase_runtime_template.endpoint ~
+           usecase_instance_state.operation.plan.preconditions[usecase_runtime_template.key].id ~ '/' ~
+           ('workflow_jobs/' if usecase_runtime_template.variable == 'controller_workflows' else 'jobs/'),
+           query_params={'status__in': 'new,pending,waiting,running'},
+           host=aap_hostname, oauth_token=aap_token, verify_ssl=true,
+           return_objects=true, return_all=true, max_objects=1) }}
+
+- name: Wait for an operator to resolve running work without cancelling it
+  ansible.builtin.assert:
+    that: usecase_active_runs | length == 0
+    fail_msg: A selected workload still has an active run; inspect its outcome before resuming infrastructure cleanup.
+    quiet: true

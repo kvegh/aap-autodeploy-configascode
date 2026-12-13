@@ -12,6 +12,18 @@ counter path and the CaC apply job's use case and ref included. Only
 third-party facts (software source URLs) stay in code. There only real
 secrets are vault encrypted.
 
+## Remove UseCase from AAP (0.35.0)
+
+Five stages reverse recorded deployment effects: Plan → Infrastructure → AAP
+content → AAP configuration reversal → Verification. CoP remains the AAP apply
+engine. Private whole-file Vault records track AAP objects per instance and VM
+consumers across instances. Only the last consumer may retire a proven
+Deploy UseCase-created VM, including its volatile workload data and snapshots.
+Pre-existing resources, other consumers and separate runtime-created VMs stay
+protected. Missing provenance, later edits or unproven external sharing stop
+cleanup. Live removal acceptance remains unverified; use the
+[procedure and test contract](usecase_lifecycle.md).
+
 ## Base versus AutoDeploy (0.34.0)
 
 Base uses Project/Inventory **AAP Base** for all shared use-case deployment and

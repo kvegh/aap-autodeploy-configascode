@@ -1,0 +1,63 @@
+---
+# CoP/native tasks own effects; this filter only plans provenance and consumers.
+# Justification: ../../README.md#use-case-lifecycle-supporting-code.
+- name: Select whether this infrastructure phase needs the global VM operation
+  ansible.builtin.set_fact:
+    usecase_shared_vm_action: remove
+    usecase_shared_vm_release_verified: false
+    usecase_infra_plan: "{{ usecase_infra_plan | combine({'shared_vm_required': usecase_infra_plan.required | bool}) }}"
+  no_log: true
+
+- name: Claim and plan shared VM consumers before any quiesce or cleanup
+  when: usecase_infra_plan.shared_vm_required | bool
+  no_log: true
+  block:
+    - name: Read the fixed current cross-AAP VM registry
+      ansible.builtin.include_tasks: usecase-shared-vm-state-load.yml
+
+    - name: Claim this exact AAP project and removal workflow globally
+      ansible.builtin.include_tasks: usecase-shared-vm-state-claim.yml
+
+    - name: Preserve an existing exact continuation plan or build the original release plan
+      ansible.builtin.set_fact:
+        usecase_shared_vm_plan: >-
+          {{ usecase_shared_vm_state.operation.plan
+             if usecase_shared_vm_state.operation.plan is defined else
+             usecase_shared_vm_state | shared_vm_lifecycle_plan(
+               usecase_target_aap, usecase_operation_project, 'absent',
+               usecase_infra_record.created_vms | default([]),
+               usecase_infra_record.referenced_vms | default([]),
+               usecase_operation_token) }}
+
+    - name: Keep the original consumer plan in the confirmed global operation
+      ansible.builtin.set_fact:
+        usecase_shared_vm_state: >-
+          {{ usecase_shared_vm_state | combine({'operation': usecase_shared_vm_state.operation
+             | combine({'plan': usecase_shared_vm_plan,
+                        'plan_sha256': usecase_shared_vm_plan | to_json(sort_keys=true) | hash('sha256')})}) }}
+
+    - name: Persist the global plan without releasing any consumer
+      ansible.builtin.include_tasks: usecase-shared-vm-state-write.yml
+
+    - name: Select only last consumers for retirement and retain all other references
+      ansible.builtin.set_fact:
+        usecase_infra_plan: >-
+          {{ usecase_infra_plan | combine({
+               'created_vms': usecase_shared_vm_plan.retire_vms,
+               'retained_vms': usecase_shared_vm_plan.retained_vms,
+               'shared_vm_plan_sha256': usecase_shared_vm_state.operation.plan_sha256}) }}
+
+    # Existing owner hooks can assume every originally-created VM will retire.
+    # Without explicit sharing-aware proof, running them could disable a network
+    # used by retained cross-AAP guests. Never silently omit those reversals.
+    - name: Hold unsafe external reversal while another consumer retains a VM
+      ansible.builtin.assert:
+        that: >-
+          usecase_infra_plan.retained_vms | length == 0
+          or (usecase_infra_record.external_effects | default([]) | length == 0
+              and usecase_infra_record.hooks | default({}) | length == 0)
+        fail_msg: >-
+          Retained cross-AAP VMs coexist with owning external reversal effects
+          that lack sharing-aware proof. No quiesce or cleanup may start;
+          retain the failed global operation for deliberate reconciliation.
+        quiet: true

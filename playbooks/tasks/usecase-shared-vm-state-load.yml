@@ -1,0 +1,14 @@
+---
+# One global VM ledger uses the same native Vault/CAS engine as instance state.
+- name: Keep the shared VM reader on its fixed context
+  ansible.builtin.assert:
+    that: usecase_state_scope | default('shared_vm_registry') == 'shared_vm_registry'
+    fail_msg: The shared VM reader cannot select an instance or arbitrary Git path.
+    quiet: true
+  no_log: true
+
+- name: Load only the encrypted shared VM registry
+  ansible.builtin.include_tasks: usecase-state-load.yml
+  vars:
+    usecase_state_scope: shared_vm_registry
+  no_log: true

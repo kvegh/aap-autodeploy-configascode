@@ -25,6 +25,41 @@
   ansible.builtin.set_fact:
     windows_vm_new: "{{ windows_vm_list | rejectattr('name', 'in', windows_vm_defined.list_vms) | list }}"
 
+# Receipt-aware callers can bind a new UEFI VARS file in the existing VM
+# directory. Ordinary callers omit nvram_path and keep libvirt's native default.
+- name: Validate explicitly bound new Windows VM NVRAM paths
+  ansible.builtin.assert:
+    that:
+      - item.uefi | default(false) | bool
+      - item.nvram_path is string
+      - item.nvram_path == windows_vm_dir.rstrip('/') ~ '/' ~ item.name ~ '.nvram'
+      - item.nvram_path.startswith('/')
+      - "'..' not in item.nvram_path.split('/')"
+      - item.nvram_path is not search('[,\s]')
+    quiet: true
+    fail_msg: Explicit NVRAM must belong to this new UEFI guest in its existing VM directory.
+  loop: "{{ windows_vm_new | selectattr('nvram_path', 'defined') | list }}"
+  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
+
+- name: Inspect exact new Windows VM NVRAM paths before any creation effects
+  ansible.builtin.stat:
+    path: "{{ item.nvram_path }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop: "{{ windows_vm_new | selectattr('nvram_path', 'defined') | list }}"
+  register: windows_vm_nvram_before
+  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
+
+- name: Preserve pre-existing NVRAM files and links before creating any guest
+  ansible.builtin.assert:
+    that: not item.stat.exists
+    quiet: true
+    fail_msg: A pre-existing NVRAM file or link requires explicit reconciliation.
+  loop: "{{ windows_vm_nvram_before.results }}"
+  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
+
 # Matched by MAC; added live and persistent on each NIC's network (which must
 # have DHCP). Only for new VMs.
 - name: Add the DHCP host entries of the new VMs' NICs
@@ -57,6 +92,7 @@
     vcpus: "{{ item.vcpus }}"
     memory: "{{ item.memory_mib }}"
     boot: "{{ 'uefi' if item.uefi | default(false) else omit }}"
+    boot_opts: "{{ {'nvram': item.nvram_path} if item.nvram_path is defined else omit }}"
     disks:
       - path: "{{ windows_vm_dir }}/{{ item.name }}.qcow2"
         format: qcow2
@@ -93,3 +129,4 @@
   delegate_to: "{{ item }}"
   become: false
   loop: "{{ windows_vm_created }}"
+  when: windows_vm_wait_for_login | default(true) | bool

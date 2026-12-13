@@ -1,0 +1,49 @@
+---
+# CoP/native tasks own effects; this filter only plans provenance and consumers.
+# Justification: ../../README.md#use-case-lifecycle-supporting-code.
+- name: Require complete actual selected VM usage evidence before registering consumers
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_deployment_receipt.complete | default(false) is sameas true
+      - usecase_infra_deployment_receipt.effects_complete | default(false) is sameas true
+      - usecase_infra_deployment_receipt.referenced_vms is sequence
+      - usecase_infra_deployment_receipt.referenced_vms is not string
+      - usecase_infra_deployment_receipt.referenced_vms is not mapping
+    fail_msg: The owning deployer must explicitly verify all selected created/reused VM references; incomplete evidence keeps the shared claim.
+    quiet: true
+  no_log: true
+
+- name: Plan cumulative consumers using actual provider and domain identities
+  ansible.builtin.set_fact:
+    usecase_shared_vm_plan: >-
+      {{ usecase_shared_vm_state | shared_vm_lifecycle_plan(
+           usecase_target_aap, usecase_operation_project, 'present',
+           usecase_infra_deployment_receipt.created_vms | default([]),
+           usecase_infra_deployment_receipt.referenced_vms,
+           usecase_operation_token) }}
+  no_log: true
+
+- name: Read and verify every cumulative selected VM reference without mutation
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-vms.yml
+  vars:
+    usecase_infra_plan:
+      complete: true
+      created_vms: []
+    usecase_infra_record: "{{ usecase_infra_deployment_receipt }}"
+    usecase_infra_vms_reference_only: true
+    usecase_infra_vms_reference_records: "{{ usecase_shared_vm_plan.retained_vms }}"
+  when: usecase_shared_vm_plan.retained_vms | length > 0
+  no_log: true
+
+- name: Commit only complete observed VM consumer memberships while keeping the claim
+  ansible.builtin.set_fact:
+    usecase_shared_vm_state: >-
+      {{ usecase_shared_vm_plan | shared_vm_lifecycle_commit(
+           usecase_infra_vms_reference_outcomes
+             if usecase_shared_vm_plan.retained_vms | length > 0 else {'complete': true, 'vms': []},
+           usecase_shared_vm_state) }}
+  no_log: true
+
+- name: Persist global VM protection before committing the consuming AAP instance
+  ansible.builtin.include_tasks: usecase-shared-vm-state-write.yml
+  no_log: true

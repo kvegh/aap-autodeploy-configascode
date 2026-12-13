@@ -1,0 +1,46 @@
+---
+# CoP/native tasks own effects; this filter only plans provenance and consumers.
+# Justification: ../../README.md#use-case-lifecycle-supporting-code.
+# Keep the last confirmed claim separate from the verified result until its
+# write is acknowledged. A known pre-PUT failure can then retain full progress.
+- name: Keep the confirmed present claim until its final instance write succeeds
+  ansible.builtin.set_fact:
+    usecase_lifecycle_present_precommit_state: "{{ usecase_instance_state }}"
+    usecase_lifecycle_present_instance_commit_confirmed: false
+  no_log: true
+
+- name: Observe only the planned resources after native apply
+  ansible.builtin.include_tasks: usecase-resource-observe.yml
+  vars:
+    usecase_observation_resources: "{{ usecase_lifecycle_present_plan.verify }}"
+  no_log: true
+
+- name: Verify the present outcome before committing consumers
+  ansible.builtin.set_fact:
+    usecase_instance_state: "{{ usecase_lifecycle_present_plan | usecase_lifecycle_commit(usecase_observations) }}"
+  no_log: true
+
+- name: Preserve the deployment-only infrastructure receipt when supplied
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_instance_state | combine({'projects': usecase_instance_state.projects | combine({
+          usecase_lifecycle_project: usecase_instance_state.projects[usecase_lifecycle_project]
+          | combine({'infrastructure': usecase_infra_deployment_receipt})})}) }}
+  when:
+    - usecase_lifecycle_phase == 'infra'
+    - usecase_infra_deployment_receipt is defined
+  no_log: true
+
+- name: Release only this verified phase's operation
+  ansible.builtin.set_fact:
+    usecase_instance_state: "{{ usecase_instance_state | combine({'operation': {}}) }}"
+  no_log: true
+
+- name: Persist the verified phase and released operation atomically
+  ansible.builtin.include_tasks: usecase-state-write.yml
+  no_log: true
+
+- name: Confirm only the durably written present instance completion
+  ansible.builtin.set_fact:
+    usecase_lifecycle_present_instance_commit_confirmed: true
+  no_log: true

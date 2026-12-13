@@ -1,0 +1,88 @@
+---
+# Separate read-only entrypoint: it never imports guest unregistration, VM
+# retirement, DHCP deletion or AAP host cleanup, including for preexisting VMs.
+- name: Resolve only current protected routing for the selected VM references
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  no_log: true
+  vars:
+    usecase: "{{ usecase_catalog[usecase_name] }}"
+  tasks:
+    - name: Require explicit reference-only mode and one bounded selection
+      ansible.builtin.assert:
+        that:
+          - usecase_vm_reference_only is sameas true
+          - not (usecase_retire_deployment_only | default(false) | bool)
+          - usecase_retire_receipt is sequence and usecase_retire_receipt is not string and usecase_retire_receipt is not mapping
+          - usecase_retire_receipt | length > 0
+          - usecase_vm_names | trim != 'all'
+          - usecase_vm_reference_outcomes_file is string and usecase_vm_reference_outcomes_file | length > 0
+        fail_msg: Use the separate read-only reference verifier with explicit identities and a protected outcome file.
+        quiet: true
+
+    - name: Load only the selected current catalog VM definitions
+      ansible.builtin.import_tasks: tasks/usecase-vms-load.yml
+      when: usecase_retire_routing | default({}) | length == 0
+
+    - name: Load only the selected current explicit protected VM profile
+      ansible.builtin.import_tasks: tasks/usecase-vms-explicit-reference-load.yml
+      when: usecase_retire_routing | default({}) | length > 0
+
+    - name: Require the current selected names to equal the retained references
+      ansible.builtin.assert:
+        that: usecase_vms | map(attribute='name') | sort == usecase_retire_receipt | map(attribute='name') | sort
+        quiet: true
+
+    - name: Bind guest OS and connection address to the recorded reference
+      ansible.builtin.assert:
+        that:
+          - item.os == reference.os
+          - (item.nics[0].ip if item.os == 'windows' and item.nics is defined else item.ip) == reference.ip
+        fail_msg: A retained VM's declared connection changed; preserve its reference and reconcile.
+        quiet: true
+      loop: "{{ usecase_vms }}"
+      vars:
+        reference: "{{ usecase_retire_receipt | selectattr('name', 'equalto', item.name) | first }}"
+
+- name: Verify retained VM identities without running mutation tasks
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  no_log: true
+  tasks:
+    - name: Read physical provider and exact retained domain UUIDs only
+      ansible.builtin.include_role:
+        name: libvirt_vm
+        tasks_from: retire-reference
+      vars:
+        libvirt_vm_reference_receipt: "{{ usecase_retire_receipt }}"
+
+- name: Return exact observed reference outcomes and clean only caller-owned inputs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  no_log: true
+  tasks:
+    - name: Save actual retained-reference verification outcomes privately
+      ansible.builtin.copy:
+        content: "{{ {'complete': true, 'vms': hostvars['hypervisor'].libvirt_vm_reference_outcomes} | to_nice_json }}"
+        dest: "{{ usecase_vm_reference_outcomes_file }}"
+        mode: '0600'
+
+    - name: Remove only this invocation's staged legacy key when present
+      ansible.builtin.file:
+        path: "{{ usecase_vm_ssh_key.path }}"
+        state: absent
+      when: usecase_vm_ssh_key.path is defined
+
+    - name: Remove only this explicit invocation's private runtime directory
+      ansible.builtin.file:
+        path: "{{ usecase_vm_explicit_scratch.path }}"
+        state: absent
+      when: usecase_vm_explicit_scratch.path is defined

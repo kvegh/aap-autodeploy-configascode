@@ -1,0 +1,27 @@
+---
+# Native reads and CoP's selected-object exporter supply the observation data;
+# the lifecycle filter only checks/project fields. See README.md#use-case-lifecycle-supporting-code.
+- name: Validate the selected lifecycle observation list
+  ansible.builtin.assert:
+    that:
+      - usecase_observation_resources is sequence
+      - usecase_observation_resources is not string
+      - usecase_observation_resources is not mapping
+      - aap_hostname is string and aap_hostname is match('^https://')
+      - aap_validate_certs | default(true) | bool
+    fail_msg: Lifecycle observation requires a selected resource list.
+    quiet: true
+  no_log: true
+
+- name: Start the selected lifecycle observations
+  ansible.builtin.set_fact:
+    usecase_observations: {}
+  no_log: true
+
+- name: Observe each selected lifecycle resource
+  ansible.builtin.include_tasks: usecase-resource-observe-one.yml
+  loop: "{{ usecase_observation_resources }}"
+  loop_control:
+    loop_var: usecase_observation_resource
+    label: "{{ usecase_observation_resource.key }}"
+  no_log: true

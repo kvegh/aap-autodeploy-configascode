@@ -1,0 +1,910 @@
+---
+# CoP/native tasks own effects; this filter only plans provenance and consumers.
+# Justification: ../../README.md#use-case-lifecycle-supporting-code.
+# A bounded native lookup validates identity before CoP captures any related graph.
+# CoP performs the graph conversion; no project API client or graph exporter exists.
+- name: Initialize this selected observation's private scratch identity
+  ansible.builtin.set_fact:
+    _usecase_observation_scratch: {}
+  no_log: true
+
+- name: Observe one lifecycle resource with protected native reads
+  no_log: true
+  block:
+    - name: Validate the selected observation descriptor
+      ansible.builtin.assert:
+        that:
+          - usecase_observation_resource is mapping
+          - usecase_observation_resource.key is string
+          - usecase_observation_resource.endpoint is string
+          - usecase_observation_resource.endpoint is match('^/?api/')
+          - >-
+            usecase_observation_resource.query | default({}) is mapping or
+            (usecase_observation_resource.composite | default('') == 'gateway_role_assignment' and
+             usecase_observation_resource.query is none)
+          - usecase_observation_resource.identity is mapping
+        fail_msg: Lifecycle observation requires an explicit scoped API descriptor.
+        quiet: true
+
+    - name: Start this resource's native observation without an unscoped request
+      ansible.builtin.set_fact:
+        _usecase_observation_results: []
+        _usecase_observation_capture: {}
+        _usecase_observation_scratch: {}
+
+    - name: Read only the selected object through Platform Gateway
+      when: usecase_observation_resource.composite | default('') != 'gateway_role_assignment'
+      ansible.builtin.set_fact:
+        _usecase_observation_results: >-
+          {{ query('ansible.platform.gateway_api', usecase_observation_resource.endpoint,
+                   query_params=usecase_observation_resource.query | default({}),
+                   host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                   return_objects=true, return_all=true, max_objects=2) }}
+        _usecase_observation_capture: {}
+        _usecase_observation_scratch: {}
+
+    - name: Resolve one named Gateway role assignment without an unfiltered assignment read
+      when: usecase_observation_resource.composite | default('') == 'gateway_role_assignment'
+      block:
+        - name: Require exact named actor role and typed target selectors
+          ansible.builtin.assert:
+            that:
+              - usecase_observation_resource.selectors is mapping
+              - usecase_observation_resource.selectors.keys() | list | sort == ['actor', 'role_definition', 'target']
+              - usecase_observation_resource.identity.assignment_objects | length == 1
+              - >-
+                usecase_observation_resource.identity.team is defined or
+                usecase_observation_resource.identity.user is defined
+              - usecase_observation_resource.selectors.target.content_type is string
+            fail_msg: Gateway role observation requires one actor, role and typed named target.
+            quiet: true
+
+        - name: Validate each native assignment selector before any component lookup
+          ansible.builtin.assert:
+            that:
+              - item.value is mapping
+              - item.value.endpoint is match('^/?api/')
+              - item.value.query is mapping
+              - item.value.query | length > 0
+              - item.value.identity is mapping
+            fail_msg: Gateway role selectors must use bounded named component queries.
+            quiet: true
+          loop: "{{ usecase_observation_resource.selectors | dict2items }}"
+
+        - name: Start this assignment's selected component observations
+          ansible.builtin.set_fact:
+            _usecase_assignment_selectors: {}
+            _usecase_assignment_actor: "{{ 'team' if usecase_observation_resource.identity.team is defined else 'user' }}"
+
+        - name: Resolve only the declared actor role and typed target names
+          ansible.builtin.set_fact:
+            _usecase_assignment_selectors: >-
+              {{ _usecase_assignment_selectors | combine({item.key:
+                   query('ansible.platform.gateway_api', item.value.endpoint,
+                         query_params=item.value.query,
+                         host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                         return_objects=true, return_all=true, max_objects=2)}) }}
+          loop: "{{ usecase_observation_resource.selectors | dict2items }}"
+
+        - name: Reject ambiguous component selectors and independently verify their names and scopes
+          ansible.builtin.assert:
+            that:
+              - _usecase_assignment_selectors[item.key] | length <= 1
+              - >-
+                _usecase_assignment_selectors[item.key] | length == 0 or
+                (_usecase_assignment_selectors[item.key][0].id is number and
+                 (item.value.identity.name is not defined or
+                  _usecase_assignment_selectors[item.key][0].name == item.value.identity.name) and
+                 (item.value.identity.username is not defined or
+                  _usecase_assignment_selectors[item.key][0].username == item.value.identity.username))
+              - >-
+                _usecase_assignment_selectors[item.key] | length == 0 or
+                item.value.identity.organization is not defined or
+                _usecase_assignment_selectors[item.key][0].summary_fields.organization.name | default(
+                  _usecase_assignment_selectors[item.key][0].organization.name | default('')) == item.value.identity.organization
+            fail_msg: A Gateway assignment component did not have one exact named and scoped identity.
+            quiet: true
+          loop: "{{ usecase_observation_resource.selectors | dict2items }}"
+
+        - name: Observe the role assignment only after all three native identities exist
+          when:
+            - _usecase_assignment_selectors.actor | length == 1
+            - _usecase_assignment_selectors.role_definition | length == 1
+            - _usecase_assignment_selectors.target | length == 1
+          block:
+            - name: Verify that the role's native content type matches the selected target type
+              ansible.builtin.assert:
+                that:
+                  - >-
+                    ({'shared.organization': 'organizations', 'shared.team': 'teams'}.get(
+                       _usecase_assignment_selectors.role_definition[0].content_type,
+                       _usecase_assignment_selectors.role_definition[0].content_type)) ==
+                    usecase_observation_resource.selectors.target.content_type
+                fail_msg: The role definition content type did not match the independently selected target type.
+                quiet: true
+
+            - name: Read only the role assignment with verified actor role and target foreign keys
+              ansible.builtin.set_fact:
+                _usecase_observation_results: >-
+                  {{ query('ansible.platform.gateway_api', usecase_observation_resource.endpoint,
+                           query_params={_usecase_assignment_actor: _usecase_assignment_selectors.actor[0].id,
+                             'role_definition': _usecase_assignment_selectors.role_definition[0].id,
+                             'object_id': _usecase_assignment_selectors.target[0].id},
+                           host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                           return_objects=true, return_all=true, max_objects=2) }}
+
+            - name: Independently verify the exact returned role assignment foreign keys
+              ansible.builtin.assert:
+                that:
+                  - _usecase_observation_results | length <= 1
+                  - >-
+                    _usecase_observation_results | length == 0 or
+                    (_usecase_observation_results[0].id is number and
+                     _usecase_observation_results[0][_usecase_assignment_actor] | string == _usecase_assignment_selectors.actor[0].id | string and
+                     _usecase_observation_results[0].role_definition | string == _usecase_assignment_selectors.role_definition[0].id | string and
+                     _usecase_observation_results[0].object_id | string == _usecase_assignment_selectors.target[0].id | string)
+                fail_msg: The role assignment did not match the independently verified component identities.
+                quiet: true
+
+            - name: Attach the fully visible named assignment definition
+              ansible.builtin.set_fact:
+                _usecase_observation_results: >-
+                  {{ [_usecase_observation_results[0] | combine({
+                       'lifecycle_definition': usecase_observation_resource.definition,
+                       'lifecycle_capture_complete': true})] if _usecase_observation_results | length == 1 else [] }}
+
+        - name: Prove saved assignment absence by exact ID when a component has already been removed
+          when:
+            - usecase_observation_resource.expected_id is defined
+            - >-
+              _usecase_assignment_selectors.actor | length == 0 or
+              _usecase_assignment_selectors.role_definition | length == 0 or
+              _usecase_assignment_selectors.target | length == 0
+          block:
+            - name: Read only the saved native assignment identity
+              ansible.builtin.set_fact:
+                _usecase_assignment_saved: >-
+                  {{ query('ansible.platform.gateway_api', usecase_observation_resource.endpoint,
+                           query_params={'id': usecase_observation_resource.expected_id},
+                           host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                           return_objects=true, return_all=true, max_objects=2) }}
+
+            - name: Refuse to claim an unresolved surviving assignment is absent
+              ansible.builtin.assert:
+                that:
+                  - _usecase_assignment_saved | length == 0
+                fail_msg: A saved assignment still exists but its named components cannot all be independently resolved.
+                quiet: true
+
+    - name: Reject ambiguous selected-object observations
+      ansible.builtin.assert:
+        that:
+          - _usecase_observation_results is sequence
+          - _usecase_observation_results is not string
+          - _usecase_observation_results | length <= 1
+          - >-
+            (_usecase_observation_results | length == 0) or
+            (_usecase_observation_results | first is mapping)
+        fail_msg: The selected lifecycle identity matched more than one object.
+        quiet: true
+      when: not (usecase_observation_resource.singleton | default(false) | bool)
+
+    - name: Retain the selected API response without widening the query
+      ansible.builtin.set_fact:
+        _usecase_observation_api: >-
+          {{ (_usecase_observation_results | first | default({}))
+             if usecase_observation_resource.singleton | default(false) | bool
+             else _usecase_observation_results }}
+
+    - name: Observe selected Hub repository distributions with exact repository ownership
+      when: usecase_observation_resource.variable == 'hub_collection_repositories'
+      block:
+        - name: Start this repository's named distribution observation
+          ansible.builtin.set_fact:
+            _usecase_hub_named_distributions: []
+            _usecase_hub_repository_distributions: []
+            _usecase_hub_distribution_children: []
+            _usecase_hub_distribution_missing_version: false
+
+        - name: Read only the explicitly managed Hub distribution name
+          ansible.builtin.set_fact:
+            _usecase_hub_named_distributions: >-
+              {{ query('ansible.platform.gateway_api', 'api/galaxy/pulp/api/v3/distributions/ansible/ansible/',
+                       query_params={'name': usecase_observation_resource.definition.distribution.name |
+                                            default(usecase_observation_resource.identity.name)},
+                       host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                       return_objects=true, return_all=true, max_objects=2) }}
+          when: usecase_observation_resource.definition.distribution is defined
+
+        - name: Refuse ambiguous distributions or an existing distribution without its selected repository
+          ansible.builtin.assert:
+            that:
+              - _usecase_hub_named_distributions | length <= 1
+              - _usecase_observation_results | length == 1 or _usecase_hub_named_distributions | length == 0
+              - >-
+                _usecase_hub_named_distributions | length == 0 or
+                _usecase_hub_named_distributions[0].name ==
+                  (usecase_observation_resource.definition.distribution.name | default(usecase_observation_resource.identity.name))
+            fail_msg: Hub distribution observation cannot rebind an ambiguous or independently existing distribution.
+            quiet: true
+
+        - name: Capture the verified selected repository and its distribution relationships
+          when: _usecase_observation_results | length == 1
+          block:
+            - name: Verify the selected Hub repository and managed distribution ownership
+              ansible.builtin.assert:
+                that:
+                  - _usecase_observation_results[0].name == usecase_observation_resource.identity.name
+                  - _usecase_observation_results[0].pulp_href is string
+                  - _usecase_observation_results[0].pulp_href | length > 0
+                  - >-
+                    _usecase_hub_named_distributions | length == 0 or
+                    _usecase_hub_named_distributions[0].repository == _usecase_observation_results[0].pulp_href
+                fail_msg: The Hub distribution did not belong to the independently selected repository.
+                quiet: true
+
+            # The pinned native repository module derives base_path from name;
+            # another existing path cannot be restored by that same interface.
+            - name: Require a reversible native Hub distribution base path before mutation
+              ansible.builtin.assert:
+                that: >-
+                  _usecase_hub_named_distributions | length == 0 or
+                  (_usecase_hub_named_distributions[0].base_path is defined and
+                   _usecase_hub_named_distributions[0].base_path == _usecase_hub_named_distributions[0].name)
+                fail_msg: An existing Hub distribution has an unsupported base path; native CoP cannot restore it, so no mutation is allowed.
+                quiet: true
+
+            - name: Read distribution children only through the verified repository foreign key
+              ansible.builtin.set_fact:
+                _usecase_hub_repository_distributions: >-
+                  {{ query('ansible.platform.gateway_api', 'api/galaxy/pulp/api/v3/distributions/ansible/ansible/',
+                           query_params={'repository': _usecase_observation_results[0].pulp_href},
+                           host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                           return_objects=true, return_all=true, max_objects=1000) }}
+
+            - name: Verify each distribution child's native identity and repository foreign key
+              ansible.builtin.assert:
+                that:
+                  - item is mapping
+                  - item.pulp_href is string and item.pulp_href | length > 0
+                  - item.repository == _usecase_observation_results[0].pulp_href
+                fail_msg: A repository-filtered Hub distribution did not retain the verified repository identity.
+                quiet: true
+              loop: "{{ _usecase_hub_repository_distributions }}"
+
+            - name: Require unique distribution identities
+              ansible.builtin.assert:
+                that:
+                  - >-
+                    _usecase_hub_repository_distributions | map(attribute='pulp_href') | unique | list | length ==
+                    _usecase_hub_repository_distributions | length
+                fail_msg: Hub distribution child identities were ambiguous.
+                quiet: true
+
+            - name: Project Hub distribution children to identity and modification evidence
+              ansible.builtin.set_fact:
+                _usecase_hub_distribution_children: >-
+                  {{ _usecase_hub_distribution_children + [{
+                       'kind': 'hub_collection_distributions', 'id': item.pulp_href,
+                       'modified': item.pulp_last_updated | default(none)}] }}
+                _usecase_hub_distribution_missing_version: >-
+                  {{ _usecase_hub_distribution_missing_version or
+                     item.pulp_last_updated is not defined or item.pulp_last_updated is not string or
+                     item.pulp_last_updated | default('') == '' }}
+              loop: "{{ _usecase_hub_repository_distributions }}"
+
+            - name: Attach the named distribution state and repository child evidence
+              ansible.builtin.set_fact:
+                _usecase_observation_api: >-
+                  {{ [_usecase_observation_results[0] | combine({
+                       'lifecycle_definition': _usecase_observation_results[0] | combine({
+                         'distribution': {
+                           'name': usecase_observation_resource.definition.distribution.name | default(usecase_observation_resource.identity.name),
+                           'state': 'present' if _usecase_hub_named_distributions | length == 1 else 'absent'}}
+                         if usecase_observation_resource.definition.distribution is defined else {}),
+                       'lifecycle_components': {
+                         'distribution': {
+                           'exists': _usecase_hub_named_distributions | length == 1,
+                           'id': _usecase_hub_named_distributions[0].pulp_href | default(none) if _usecase_hub_named_distributions | length == 1 else none,
+                           'modified': _usecase_hub_named_distributions[0].pulp_last_updated | default(none)
+                             if _usecase_hub_named_distributions | length == 1 else none,
+                           'name': usecase_observation_resource.definition.distribution.name | default(usecase_observation_resource.identity.name)}}
+                         if usecase_observation_resource.definition.distribution is defined else {},
+                       'lifecycle_children': _usecase_hub_distribution_children,
+                       'lifecycle_children_complete': not _usecase_hub_distribution_missing_version})] }}
+
+    - name: Observe the selected Controller organization's Galaxy credential association
+      when:
+        - usecase_observation_resource.composite | default('') == 'organization_galaxy_credentials'
+        - _usecase_observation_results | length == 1
+      block:
+        - name: Verify the Controller organization identity and association endpoint
+          ansible.builtin.assert:
+            that:
+              - _usecase_observation_results[0].id is number
+              - _usecase_observation_results[0].name == usecase_observation_resource.identity.name
+              - >-
+                _usecase_observation_results[0].related.galaxy_credentials is
+                match('^/?api/controller/v2/organizations/' ~
+                      (_usecase_observation_results[0].id | string) ~ '/galaxy_credentials/$')
+            fail_msg: Galaxy credential observation requires one exact Controller organization and its own association endpoint.
+            quiet: true
+
+        - name: Read only the verified Controller organization's Galaxy credentials
+          ansible.builtin.set_fact:
+            _usecase_organization_galaxy_credentials: >-
+              {{ query('ansible.platform.gateway_api', _usecase_observation_results[0].related.galaxy_credentials,
+                       host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                       return_objects=true, return_all=true, max_objects=1000) }}
+
+        - name: Require readable unique associated Galaxy credentials
+          ansible.builtin.assert:
+            that:
+              - _usecase_organization_galaxy_credentials | select('mapping') | list | length == _usecase_organization_galaxy_credentials | length
+              - _usecase_organization_galaxy_credentials | selectattr('name', 'defined') | list | length == _usecase_organization_galaxy_credentials | length
+              - _usecase_organization_galaxy_credentials | selectattr('id', 'number') | list | length == _usecase_organization_galaxy_credentials | length
+              - _usecase_organization_galaxy_credentials | map(attribute='name') | unique | list | length == _usecase_organization_galaxy_credentials | length
+            fail_msg: The Controller organization Galaxy credential association contained ambiguous identities.
+            quiet: true
+
+        - name: Attach the named Controller organization association without credential inputs
+          ansible.builtin.set_fact:
+            _usecase_observation_api: >-
+              {{ [_usecase_observation_results[0] | combine({'lifecycle_definition': {
+                   'name': _usecase_observation_results[0].name,
+                   'galaxy_credentials': _usecase_organization_galaxy_credentials | map(attribute='name') | list}})] }}
+
+    # The pinned group exporter is inventory-oriented. These native related
+    # reads stay on the already-verified group instead of exporting its inventory.
+    - name: Capture the selected Controller group's managed membership
+      when:
+        - not (usecase_observation_resource.singleton | default(false) | bool)
+        - _usecase_observation_results | length == 1
+        - usecase_observation_resource.variable == 'controller_groups'
+      block:
+        - name: Check the exact group and inventory before reading membership
+          ansible.builtin.assert:
+            that:
+              - _usecase_observation_results[0].id is number
+              - _usecase_observation_results[0].name == usecase_observation_resource.identity.name
+              - usecase_observation_resource.identity.inventory is defined
+              - _usecase_observation_results[0].summary_fields.inventory.name == usecase_observation_resource.identity.inventory
+              - _usecase_observation_results[0].inventory is number
+            fail_msg: A group membership capture requires one exact group and inventory identity.
+            quiet: true
+
+        - name: Start this group's selected membership capture
+          ansible.builtin.set_fact:
+            _usecase_observation_group_definition: "{{ _usecase_observation_results[0] }}"
+            _usecase_observation_group_members: {}
+            _usecase_observation_group_fields: >-
+              {{ ['hosts', 'children'] if usecase_observation_resource.capture_full | default(false) | bool else
+                 usecase_observation_resource.managed_fields | default([]) | intersect(['hosts', 'children']) | sort }}
+
+        - name: Require each membership URL to remain on this exact group
+          ansible.builtin.assert:
+            that:
+              - >-
+                _usecase_observation_results[0].related[item] is
+                match('^/?api/controller/v2/groups/' ~ (_usecase_observation_results[0].id | string) ~ '/' ~ item ~ '/$')
+            fail_msg: A group membership endpoint did not match the selected group identity.
+            quiet: true
+          loop: "{{ _usecase_observation_group_fields }}"
+
+        - name: Read only this group's selected membership relationships
+          ansible.builtin.set_fact:
+            _usecase_observation_group_members: >-
+              {{ _usecase_observation_group_members | combine({item:
+                   query('ansible.platform.gateway_api', _usecase_observation_results[0].related[item],
+                         host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                         return_objects=true, return_all=true, max_objects=1000)}) }}
+          loop: "{{ _usecase_observation_group_fields }}"
+
+        - name: Verify that named membership stays inside the selected inventory
+          ansible.builtin.assert:
+            that:
+              - item.value is sequence and item.value is not string and item.value is not mapping
+              - item.value | select('mapping') | list | length == item.value | length
+              - item.value | selectattr('name', 'defined') | list | length == item.value | length
+              - item.value | selectattr('inventory', 'defined') | list | length == item.value | length
+              - item.value | map(attribute='inventory') | unique | difference([_usecase_observation_results[0].inventory]) | length == 0
+              - item.value | map(attribute='name') | unique | list | length == item.value | length
+            fail_msg: A group membership response contained ambiguous or cross-inventory objects.
+            quiet: true
+          loop: "{{ _usecase_observation_group_members | dict2items }}"
+
+        - name: Preserve the selected memberships as CoP-readable name lists
+          ansible.builtin.set_fact:
+            _usecase_observation_group_definition: >-
+              {{ _usecase_observation_group_definition | combine({item.key: item.value | map(attribute='name') | list | sort}) }}
+          loop: "{{ _usecase_observation_group_members | dict2items }}"
+
+        - name: Attach the selected group's membership to its observed identity
+          ansible.builtin.set_fact:
+            _usecase_observation_api: >-
+              {{ [_usecase_observation_results[0] | combine({
+                   'lifecycle_definition': _usecase_observation_group_definition})] }}
+
+    - name: Capture the full native definition of a selected Controller tombstone
+      when:
+        - usecase_observation_resource.capture_full | default(false) | bool
+        - _usecase_observation_results | length == 1
+        - usecase_observation_resource.variable in ['controller_inventories', 'controller_hosts', 'controller_groups', 'controller_credentials']
+      vars:
+        _usecase_full_specs:
+          controller_inventories: {task: controller_inventories, file: controller_inventories.yaml}
+          controller_hosts: {task: controller_hosts, file: controller_hosts.yaml}
+          controller_groups: {task: controller_groups, file: controller_groups.yaml}
+          controller_credentials: {task: controller_credentials, file: controller_credentials.yaml}
+        _usecase_full_spec: "{{ _usecase_full_specs[usecase_observation_resource.variable] }}"
+      block:
+        - name: Verify the exact selected tombstone identity before full native capture
+          ansible.builtin.assert:
+            that:
+              - _usecase_observation_results[0].id is number
+              - _usecase_observation_results[0].name == usecase_observation_resource.identity.name
+              - >-
+                usecase_observation_resource.identity.organization is not defined or
+                _usecase_observation_results[0].summary_fields.organization.name == usecase_observation_resource.identity.organization
+              - >-
+                usecase_observation_resource.identity.inventory is not defined or
+                _usecase_observation_results[0].summary_fields.inventory.name == usecase_observation_resource.identity.inventory
+              - inventory_name is not defined
+              - credential_name is not defined
+              - credential_names is not defined
+              - _usecase_observation_results[0].kind | default('') != 'constructed'
+              - not (_usecase_observation_results[0].managed | default(false) | bool)
+              - not (_usecase_observation_results[0].has_inventory_sources | default(false) | bool)
+            fail_msg: Full capture requires an exact unmanaged object with reproducible native inputs.
+            quiet: true
+
+        - name: Start this tombstone's incoming-relation evidence
+          ansible.builtin.set_fact:
+            _usecase_full_backlinks: []
+            _usecase_full_inventory_labels: []
+            _usecase_full_labels_complete: "{{ usecase_observation_resource.variable != 'controller_inventories' }}"
+            _usecase_full_backlinks_complete: "{{ usecase_observation_resource.variable not in ['controller_hosts', 'controller_groups'] }}"
+
+        - name: Read incoming host membership or group parents only when advertised
+          when:
+            - usecase_observation_resource.variable in ['controller_hosts', 'controller_groups']
+            - _usecase_observation_results[0].related[_usecase_full_relation] is defined
+          vars:
+            _usecase_full_relation: "{{ 'groups' if usecase_observation_resource.variable == 'controller_hosts' else 'parents' }}"
+            _usecase_full_kind_path: "{{ 'hosts' if usecase_observation_resource.variable == 'controller_hosts' else 'groups' }}"
+          block:
+            - name: Verify the incoming-relation URL belongs to the exact selected object
+              ansible.builtin.assert:
+                that:
+                  - >-
+                    _usecase_observation_results[0].related[_usecase_full_relation] is
+                    match('^/?api/controller/v2/' ~ _usecase_full_kind_path ~ '/' ~
+                          (_usecase_observation_results[0].id | string) ~ '/' ~ _usecase_full_relation ~ '/$')
+                fail_msg: The incoming-relation URL did not match the selected tombstone.
+                quiet: true
+
+            - name: Preserve incoming-relation evidence for full-capture safety
+              ansible.builtin.set_fact:
+                _usecase_full_backlinks: >-
+                  {{ query('ansible.platform.gateway_api', _usecase_observation_results[0].related[_usecase_full_relation],
+                           host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                           return_objects=true, return_all=true, max_objects=1000) }}
+                _usecase_full_backlinks_complete: true
+
+        - name: Capture inventory labels omitted by the native scalar exporter
+          when:
+            - usecase_observation_resource.variable == 'controller_inventories'
+            - _usecase_observation_results[0].related.labels is defined
+          block:
+            - name: Verify the labels endpoint belongs to the exact selected inventory
+              ansible.builtin.assert:
+                that:
+                  - >-
+                    _usecase_observation_results[0].related.labels is
+                    match('^/?api/controller/v2/inventories/' ~ (_usecase_observation_results[0].id | string) ~ '/labels/$')
+                fail_msg: The inventory labels endpoint did not match the selected tombstone.
+                quiet: true
+
+            - name: Read labels only for the selected inventory
+              ansible.builtin.set_fact:
+                _usecase_full_inventory_labels: >-
+                  {{ query('ansible.platform.gateway_api', _usecase_observation_results[0].related.labels,
+                           host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                           return_objects=true, return_all=true, max_objects=1000) }}
+                _usecase_full_labels_complete: true
+
+            - name: Require readable unique label identities
+              ansible.builtin.assert:
+                that:
+                  - _usecase_full_inventory_labels | select('mapping') | list | length == _usecase_full_inventory_labels | length
+                  - _usecase_full_inventory_labels | selectattr('name', 'defined') | list | length == _usecase_full_inventory_labels | length
+                  - _usecase_full_inventory_labels | map(attribute='name') | unique | list | length == _usecase_full_inventory_labels | length
+                fail_msg: The inventory labels response contained ambiguous identities.
+                quiet: true
+
+        - name: Create a private directory for this exact tombstone capture
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: .usecase-observe
+          register: _usecase_observation_scratch
+
+        - name: Keep the full native capture private
+          ansible.builtin.file:
+            path: "{{ _usecase_observation_scratch.path }}"
+            state: directory
+            mode: '0700'
+
+        # Inventory/credential exporters accept verified IDs. Host/group task
+        # entrypoints accept already-selected API objects, avoiding inventory-wide reads.
+        - name: Export only the verified selected tombstone through pinned CoP tasks
+          ansible.builtin.include_role:
+            name: infra.aap_configuration_extended.filetree_create
+            tasks_from: "{{ _usecase_full_spec.task }}"
+            public: false
+          vars:
+            inventory_id: "{{ _usecase_observation_results[0].id if usecase_observation_resource.variable == 'controller_inventories' else undef() }}"
+            credential_id: "{{ _usecase_observation_results[0].id if usecase_observation_resource.variable == 'controller_credentials' else undef() }}"
+            current_hosts_asset_value: "{{ _usecase_observation_results }}"
+            current_groups_asset_value: "{{ _usecase_observation_results }}"
+            output_path: "{{ _usecase_observation_scratch.path }}"
+            hosts_output_path: "{{ _usecase_observation_scratch.path }}/controller_hosts.yaml"
+            groups_output_path: "{{ _usecase_observation_scratch.path }}/controller_groups.yaml"
+            flatten_output: true
+            skip_inventory_hosts: true
+            skip_inventory_groups: true
+            skip_inventory_sources: true
+            export_related_objects: false
+            export_inline_object_roles: true
+            env_fields_as_variables: false
+            secrets_as_variables: false
+            show_encrypted: true
+            generate_env_variables_stub: false
+            __filetree_create_oauth_token: "{{ aap_token }}"
+            query_controller_api_max_objects: 1000
+          no_log: true
+
+        - name: Read this native tombstone capture strictly as data
+          ansible.builtin.set_fact:
+            _usecase_full_capture: >-
+              {{ lookup('ansible.builtin.file', _usecase_observation_scratch.path ~ '/' ~ _usecase_full_spec.file) | from_yaml }}
+
+        - name: Retain the selected full native definition
+          ansible.builtin.set_fact:
+            _usecase_full_definitions: "{{ _usecase_full_capture[usecase_observation_resource.variable] }}"
+
+        - name: Verify that the native capture contains only the selected tombstone
+          ansible.builtin.assert:
+            that:
+              - _usecase_full_definitions | length == 1
+              - _usecase_full_definitions[0].name == usecase_observation_resource.identity.name
+              - >-
+                usecase_observation_resource.identity.organization is not defined or
+                _usecase_full_definitions[0].organization == usecase_observation_resource.identity.organization
+              - >-
+                usecase_observation_resource.identity.inventory is not defined or
+                _usecase_full_definitions[0].inventory == usecase_observation_resource.identity.inventory
+            fail_msg: The full native capture did not retain the selected scoped identity.
+            quiet: true
+
+        - name: Preserve full group memberships and exact credential-mask evidence
+          ansible.builtin.set_fact:
+            _usecase_full_definition: >-
+              {{ _usecase_full_definitions[0] | combine(
+                   {'hosts': _usecase_observation_group_definition.hosts, 'children': _usecase_observation_group_definition.children}
+                   if usecase_observation_resource.variable == 'controller_groups' else
+                   {'inputs': _usecase_observation_results[0].inputs}
+                   if usecase_observation_resource.variable == 'controller_credentials' else
+                   {'labels': _usecase_full_inventory_labels | map(attribute='name') | list | sort}
+                   if usecase_observation_resource.variable == 'controller_inventories' and _usecase_full_labels_complete else {}) }}
+
+        - name: Attach the full definition with explicit reversal-completeness evidence
+          ansible.builtin.set_fact:
+            _usecase_observation_api: >-
+              {{ [_usecase_observation_results[0] | combine({
+                   'lifecycle_definition': _usecase_full_definition,
+                   'lifecycle_capture_complete':
+                     _usecase_full_backlinks_complete and (_usecase_full_backlinks | length == 0) and
+                     _usecase_full_labels_complete and (_usecase_full_inventory_labels | length == 0) and
+                     (usecase_observation_resource.variable != 'controller_credentials' or
+                      credential_input_sources_lookvar | default([]) | length == 0)})] }}
+
+    - name: Capture the selected Controller template graph through CoP
+      when:
+        - not (usecase_observation_resource.singleton | default(false) | bool)
+        - _usecase_observation_results | length == 1
+        - >-
+          usecase_observation_resource.variable in
+          ['controller_templates', 'controller_job_templates', 'controller_workflows', 'controller_workflow_job_templates']
+      block:
+        - name: Check the exact template identity before invoking its exporter
+          ansible.builtin.assert:
+            that:
+              - _usecase_observation_results[0].id is number
+              - _usecase_observation_results[0].name == usecase_observation_resource.identity.name
+              - >-
+                usecase_observation_resource.identity.organization is not defined or
+                _usecase_observation_results[0].summary_fields.organization.name ==
+                usecase_observation_resource.identity.organization
+              - job_template_name is not defined
+              - workflow_job_template_name is not defined
+            fail_msg: A Controller template capture requires one exact name, organization and numeric identity.
+            quiet: true
+
+        # CoP's serializer omits masked password defaults. Preserve the native
+        # survey response so removal planning can reject an unknown prior secret.
+        - name: Check that the selected survey remains on this exact API object
+          ansible.builtin.assert:
+            that:
+              - >-
+                _usecase_observation_results[0].related.survey_spec is
+                match('^/?api/controller/v2/(job_templates|workflow_job_templates)/' ~
+                      (_usecase_observation_results[0].id | string) ~ '/survey_spec/$')
+            fail_msg: The selected template survey endpoint did not match its verified identity.
+            quiet: true
+
+        - name: Preserve the native survey including masked-value evidence
+          ansible.builtin.set_fact:
+            _usecase_observation_survey: >-
+              {{ query('ansible.platform.gateway_api', _usecase_observation_results[0].related.survey_spec,
+                       host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                       return_objects=true, return_all=true, max_objects=1) }}
+
+        - name: Validate the native survey response
+          ansible.builtin.assert:
+            that:
+              - _usecase_observation_survey | length == 1
+              - _usecase_observation_survey[0] is mapping
+            fail_msg: The selected template survey did not return one definition.
+            quiet: true
+
+        - name: Create a private directory for the selected template capture
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: .usecase-observe
+          register: _usecase_observation_scratch
+
+        - name: Keep the selected capture private
+          ansible.builtin.file:
+            path: "{{ _usecase_observation_scratch.path }}"
+            state: directory
+            mode: '0700'
+
+        - name: Export only the verified job template with native CoP tasks
+          ansible.builtin.include_role:
+            name: infra.aap_configuration_extended.filetree_create
+            tasks_from: controller_job_templates
+            public: false
+          vars:
+            job_template_id: "{{ _usecase_observation_results[0].id }}"
+            controller_organization_id: "{{ _usecase_observation_results[0].organization }}"
+            output_path: "{{ _usecase_observation_scratch.path }}"
+            flatten_output: true
+            export_related_objects: false
+            export_inline_object_roles: "{{ usecase_observation_resource.capture_full | default(false) | bool }}"
+            env_fields_as_variables: false
+            secrets_as_variables: false
+            show_encrypted: true
+            generate_env_variables_stub: false
+            __filetree_create_oauth_token: "{{ aap_token }}"
+            query_controller_api_max_objects: 1000
+          when: usecase_observation_resource.variable in ['controller_templates', 'controller_job_templates']
+
+        - name: Export only the verified workflow template with native CoP tasks
+          ansible.builtin.include_role:
+            name: infra.aap_configuration_extended.filetree_create
+            tasks_from: controller_workflow_job_templates
+            public: false
+          vars:
+            workflow_job_template_id: "{{ _usecase_observation_results[0].id }}"
+            controller_organization_id: "{{ _usecase_observation_results[0].organization }}"
+            output_path: "{{ _usecase_observation_scratch.path }}"
+            flatten_output: true
+            export_related_objects: false
+            export_inline_object_roles: "{{ usecase_observation_resource.capture_full | default(false) | bool }}"
+            env_fields_as_variables: false
+            secrets_as_variables: false
+            show_encrypted: true
+            generate_env_variables_stub: false
+            __filetree_create_oauth_token: "{{ aap_token }}"
+            query_controller_api_max_objects: 1000
+          when: usecase_observation_resource.variable in ['controller_workflows', 'controller_workflow_job_templates']
+
+        - name: Read the native CoP capture as data without evaluating exported expressions
+          ansible.builtin.set_fact:
+            _usecase_observation_capture: >-
+              {{ lookup('ansible.builtin.file', _usecase_observation_scratch.path ~ '/' ~
+                        ('controller_job_templates.yaml' if usecase_observation_resource.variable in
+                         ['controller_templates', 'controller_job_templates'] else 'controller_workflow_job_templates.yaml'))
+                 | from_yaml }}
+
+        - name: Select the captured CoP object
+          ansible.builtin.set_fact:
+            _usecase_observation_cop_objects: >-
+              {{ _usecase_observation_capture.get('controller_templates',
+                   _usecase_observation_capture.get('controller_job_templates',
+                   _usecase_observation_capture.get('controller_workflows', []))) }}
+
+        - name: Confirm the capture still identifies the selected object
+          ansible.builtin.assert:
+            that:
+              - _usecase_observation_cop_objects | length == 1
+              - _usecase_observation_cop_objects[0].name == usecase_observation_resource.identity.name
+              - >-
+                usecase_observation_resource.identity.organization is not defined or
+                _usecase_observation_cop_objects[0].organization == usecase_observation_resource.identity.organization
+            fail_msg: The CoP capture did not contain exactly the selected template.
+            quiet: true
+
+        - name: Attach the CoP-readable graph to the selected API identity
+          ansible.builtin.set_fact:
+            _usecase_observation_api: >-
+              {{ [_usecase_observation_results[0] | combine({
+                   'lifecycle_definition': _usecase_observation_cop_objects[0] | combine({
+                     'survey_spec': _usecase_observation_survey[0]}),
+                   'lifecycle_capture_complete': true})] }}
+
+    # A parent can remove or invalidate runtime-created children implicitly.
+    # Capture only its advertised, verified child endpoints; missing coverage
+    # remains explicit so deletion planning can stop before any cleanup starts.
+    - name: Capture child identity evidence for selected cascade-capable parents
+      when:
+        - not (usecase_observation_resource.singleton | default(false) | bool)
+        - _usecase_observation_results | length == 1
+        - >-
+          usecase_observation_resource.variable in
+          ['controller_inventories', 'controller_projects', 'aap_organizations', 'controller_templates', 'controller_workflows']
+      vars:
+        _usecase_parent_specs:
+          controller_templates:
+            prefix: api/controller/v2/job_templates
+            required: [schedules]
+            relations:
+              schedules: {kind: controller_schedules, coverage: schedules}
+          controller_workflows:
+            prefix: api/controller/v2/workflow_job_templates
+            required: [schedules]
+            relations:
+              schedules: {kind: controller_schedules, coverage: schedules}
+          controller_inventories:
+            prefix: api/controller/v2/inventories
+            required: [hosts, groups, sources]
+            relations:
+              hosts: {kind: controller_hosts, coverage: hosts}
+              groups: {kind: controller_groups, coverage: groups}
+              inventory_sources: {kind: controller_inventory_sources, coverage: sources}
+              job_templates: {kind: controller_templates, coverage: references}
+              workflow_job_templates: {kind: controller_workflows, coverage: references}
+          controller_projects:
+            prefix: api/controller/v2/projects
+            required: [templates, sources]
+            relations:
+              job_templates: {kind: controller_templates, coverage: templates}
+              scm_inventory_sources: {kind: controller_inventory_sources, coverage: sources}
+              inventory_sources: {kind: controller_inventory_sources, coverage: sources}
+              schedules: {kind: controller_schedules, coverage: schedules}
+          aap_organizations:
+            prefix: api/gateway/v1/organizations
+            required: [teams, inventories, projects, credentials, templates, notifications, environments]
+            relations:
+              teams: {kind: aap_teams, coverage: teams}
+              inventories: {kind: controller_inventories, coverage: inventories}
+              projects: {kind: controller_projects, coverage: projects}
+              credentials: {kind: controller_credentials, coverage: credentials}
+              job_templates: {kind: controller_templates, coverage: templates}
+              workflow_job_templates: {kind: controller_workflows, coverage: templates}
+              notification_templates: {kind: controller_notifications, coverage: notifications}
+              execution_environments: {kind: controller_execution_environments, coverage: environments}
+        _usecase_parent_spec: "{{ _usecase_parent_specs[usecase_observation_resource.variable] }}"
+      block:
+        - name: Verify the selected parent identity before following any child relation
+          ansible.builtin.assert:
+            that:
+              - _usecase_observation_results[0].id is number
+              - _usecase_observation_results[0].name == usecase_observation_resource.identity.name
+              - >-
+                usecase_observation_resource.identity.organization is not defined or
+                _usecase_observation_results[0].summary_fields.organization.name ==
+                usecase_observation_resource.identity.organization
+            fail_msg: Child capture requires one exact selected parent identity.
+            quiet: true
+
+        - name: Select only known child endpoints advertised by this parent
+          ansible.builtin.set_fact:
+            _usecase_parent_relations: >-
+              {{ _usecase_parent_spec.relations | dict2items |
+                 selectattr('key', 'in', _usecase_observation_results[0].related | default({})) | list }}
+            _usecase_parent_children: []
+            _usecase_parent_reads: {}
+            _usecase_parent_missing_modified: false
+
+        - name: Check that every selected child URL remains on this exact parent
+          ansible.builtin.assert:
+            that:
+              - >-
+                _usecase_observation_results[0].related[item.key] is
+                match('^/?' ~ _usecase_parent_spec.prefix ~ '/' ~
+                      (_usecase_observation_results[0].id | string) ~ '/' ~ item.key ~ '/$')
+            fail_msg: A child endpoint did not match its verified parent identity.
+            quiet: true
+          loop: "{{ _usecase_parent_relations }}"
+
+        - name: Read identity metadata only through the verified child endpoints
+          ansible.builtin.set_fact:
+            _usecase_parent_reads: >-
+              {{ _usecase_parent_reads | combine({item.key:
+                   query('ansible.platform.gateway_api', _usecase_observation_results[0].related[item.key],
+                         host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                         return_objects=true, return_all=true, max_objects=1000)}) }}
+          loop: "{{ _usecase_parent_relations }}"
+
+        # Controller Project detail advertises SCM inventory sources but can
+        # omit a job-template backlink. Its native project FK is a scoped read.
+        - name: Read job-template children through the exact verified project filter
+          ansible.builtin.set_fact:
+            _usecase_parent_reads: >-
+              {{ _usecase_parent_reads | combine({'job_templates':
+                   query('ansible.platform.gateway_api', 'api/controller/v2/job_templates/',
+                         query_params={'project': _usecase_observation_results[0].id},
+                         host=aap_hostname, oauth_token=aap_token, verify_ssl=aap_validate_certs | default(true),
+                         return_objects=true, return_all=true, max_objects=1000)}) }}
+          when:
+            - usecase_observation_resource.variable == 'controller_projects'
+            - _usecase_observation_results[0].related.job_templates is not defined
+
+        - name: Verify that project-filtered templates retain the selected project identity
+          ansible.builtin.assert:
+            that:
+              - _usecase_parent_reads.job_templates | selectattr('project', 'defined') | list | length == _usecase_parent_reads.job_templates | length
+              - _usecase_parent_reads.job_templates | map(attribute='project') | unique | difference([_usecase_observation_results[0].id]) | length == 0
+            fail_msg: A project child query returned templates outside the verified project.
+            quiet: true
+          when:
+            - usecase_observation_resource.variable == 'controller_projects'
+            - _usecase_observation_results[0].related.job_templates is not defined
+
+        - name: Validate the bounded child identity responses
+          ansible.builtin.assert:
+            that:
+              - item.value is sequence and item.value is not string and item.value is not mapping
+              - item.value | select('mapping') | list | length == item.value | length
+              - item.value | selectattr('id', 'defined') | list | length == item.value | length
+              - item.value | map(attribute='id') | select('number') | list | length == item.value | length
+              - item.value | map(attribute='id') | unique | list | length == item.value | length
+            fail_msg: A child response did not contain unique readable identities.
+            quiet: true
+          loop: "{{ _usecase_parent_reads | dict2items }}"
+
+        - name: Project child responses to non-secret identity and modification evidence
+          ansible.builtin.set_fact:
+            _usecase_parent_children: >-
+              {{ _usecase_parent_children + [{
+                   'kind': _usecase_parent_spec.relations[item.0.key].kind,
+                   'id': item.1.id,
+                   'modified': item.1.modified if item.1.modified is defined and item.1.modified is string else none}] }}
+            _usecase_parent_missing_modified: >-
+              {{ _usecase_parent_missing_modified or
+                 (item.1.modified is not defined or item.1.modified is not string or item.1.modified == '') }}
+          loop: "{{ _usecase_parent_reads | dict2items | subelements('value') }}"
+
+        - name: Attach child evidence and explicitly mark incomplete cascade coverage
+          ansible.builtin.set_fact:
+            _usecase_observation_api: >-
+              {{ [(_usecase_observation_api | first) | combine({
+                   'lifecycle_children': _usecase_parent_children | unique,
+                   'lifecycle_children_complete':
+                     (_usecase_parent_spec.required | difference(
+                       _usecase_parent_spec.relations | dict2items |
+                       selectattr('key', 'in', _usecase_parent_reads) | map(attribute='value.coverage') | list) | length == 0)
+                     and not _usecase_parent_missing_modified})] }}
+
+    - name: Validate and normalize the selected observation
+      ansible.builtin.set_fact:
+        usecase_observations: >-
+          {{ usecase_observations | combine({usecase_observation_resource.key:
+               usecase_observation_resource | usecase_lifecycle_observe(_usecase_observation_api)}) }}
+  always:
+    - name: Remove the private selected-template capture
+      ansible.builtin.file:
+        path: "{{ _usecase_observation_scratch.path }}"
+        state: absent
+      when: _usecase_observation_scratch.path is defined

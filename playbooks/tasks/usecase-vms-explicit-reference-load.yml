@@ -1,0 +1,42 @@
+---
+# Read-only verification has no creation/removal authority and no mutation play.
+- name: Require this separate explicit reference-verification entrypoint
+  ansible.builtin.assert:
+    that:
+      - usecase_vm_reference_only | default(false) is sameas true
+      - not (usecase_retire_deployment_only | default(false) | bool)
+      - usecase_retire_routing is mapping
+      - usecase_retire_routing.kind | default('') == 'explicit_rhel'
+      - usecase_retire_routing.profile | default('') == 'agentic_vm'
+      - usecase_retire_receipt is sequence and usecase_retire_receipt is not string and usecase_retire_receipt is not mapping
+      - usecase_retire_receipt | length == 1
+    fail_msg: Reference verification requires one exact receipt and current explicit protected profile.
+    quiet: true
+
+- name: Resolve only the current explicit protected profile
+  ansible.builtin.import_tasks: usecase-vms-explicit-profile-read.yml
+
+- name: Bind the current explicit guest definition to its exact recorded reference identity
+  ansible.builtin.assert:
+    that:
+      - receipt is mapping
+      - receipt.name == agentic_vm.name
+      - receipt.os == 'rhel'
+      - receipt.ip == agentic_vm.ip
+      - receipt.uuid is match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+      - receipt.disks == [usecase_vm_current_route.dir.rstrip('/') ~ '/' ~ agentic_vm.name ~ '.qcow2']
+      - receipt.nics | length == 1
+      - receipt.nics[0].network == usecase_vm_current_route.network
+      - receipt.nics[0].mac | lower == agentic_vm.mac | lower
+      - receipt.nics[0].ip == agentic_vm.ip
+      - receipt.nvram | default('') == ''
+    fail_msg: The selected current RHEL profile differs from its recorded guest, disk or NIC identity.
+    quiet: true
+  vars:
+    receipt: "{{ usecase_retire_receipt[0] }}"
+
+- name: Materialize only the selected current protected connection parameters
+  ansible.builtin.import_tasks: usecase-vms-explicit-profile-materialize.yml
+
+- name: Reuse the existing generic explicit parameter validation and inventory binding
+  ansible.builtin.import_tasks: rhel-vm-parameters-load.yml

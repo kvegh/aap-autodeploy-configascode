@@ -5,6 +5,12 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
+Source **0.35.0** adds **Remove UseCase from AAP**: Plan → Infrastructure →
+AAP content → AAP configuration reversal → Verification. It tracks per-AAP object
+consumers and cross-AAP VM consumers in private encrypted CaC. Read the
+[lifecycle procedure and verification limits](usecase_lifecycle.md); live removal
+acceptance remains unverified.
+
 The [use-case label naming decision](design_decisions_history.md#2026-12-13--use-case-label-names-selected-table-only)
 records the six user-selected names and the remaining proposals. This is a naming
 record; installed AAP labels are unchanged. The VM lifecycle verification fixture
@@ -138,7 +144,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.34.0**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.35.0**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the
@@ -188,35 +194,77 @@ Selected future work and holds are retained in the existing [backlog](TODO.md):
   deferred. Narrow successful repeats, fixtures, lint and APME are scoped evidence.
 - An exhaustive API-versus-CoP scan was stopped after a question was mistaken for
   execution authority. Later bounded research did not resume or complete it.
-- The future permanent-entry removal procedure is mark absent, apply and verify
-  real deletion, then remove the relevant Git entry. Omission alone is not verified
-  deletion. The user requires one use-case removal workflow to retire its owned
-  infrastructure and remove its AAP content, selecting resources from CaC rather
-  than labels. This combined workflow is not implemented. Its desired-state input
-  is under discussion; CoP platform_state alone does not supply teardown ordering
-  or infrastructure cleanup. Standalone VM retirement still preserves recreation
-  inputs. See the [recorded requirement](design_decisions_history.md#2026-12-13--combine-use-case-removal-and-infrastructure-retirement).
+- Permanent removal of CaC entries after applying and verifying `absent` remains
+  deferred. The implemented lifecycle retains the definitions needed to recreate
+  a use case; removing a Git entry is a separate operation.
 
+## Use-case removal state
 
-Use-case removal covers effects of the Deploy UseCase jobs only, including their
-infrastructure. Resources later created by workload jobs remain outside its scope.
-Reversal must restore the applicable prior AAP configuration and preserve remaining
-use cases. Use CoP implementations wherever supported. The user selected the
-existing private AutoDeploy CaC repository for one state record per AAP instance,
-using shared_by consumer lists rather than assigning shared objects to a project
-owner. The metadata is independent of native AAP labels and object references.
-Its detailed schema, shared-requirements aggregation and guarded field restoration
-remain unimplemented. Source checks already show shared base and cross-use-case
-dependencies, so applying absent blindly to a whole tree is not a safe removal
-implementation. See the
-[scope and reversal decision](design_decisions_history.md#2026-12-13--scope-removal-to-deployment-effects-and-prefer-cop-reversal).
+**Remove UseCase from AAP** uses five success-linked stages: **Plan →
+Infrastructure → AAP content → AAP configuration → Verify**. It reverses only
+Deploy UseCase effects. Resources created later by workload jobs remain outside
+that scope. Sharing is recorded per AAP instance using `shared_by` consumer keys,
+independently of native labels. Remaining consumers and pre-existing resources
+are preserved; later changes block restoration rather than being overwritten.
 
-The user has now authorized implementation of **Remove UseCase from AAP** and
-per-instance shared consumer tracking. The agreed requirements and scope are
-[recorded before code](design_decisions_history.md#2026-12-13--implement-the-first-shared-lifecycle-and-remove-usecase-workflow).
-Implementation and live acceptance are in progress; source-only work does not
-establish deployed cleanup behavior. General shared-object usage versioning is
-explicitly deferred in the existing TODO.
+The private companion owns `state/instances/<instance-key>.yml` and the shared
+VM consumer registry `state/infrastructure/vms.yml`, each encrypted as a whole
+Ansible Vault document with the already selected Vault source. VM consumers are
+AAP-instance/project pairs bound to the actual libvirt provider UUID and domain
+UUID. Proven creation evidence stays with the VM until its last consumer releases
+it; that final release permits retirement of the entire volatile VM, including
+its later application data and snapshots. Pre-existing/reused guests without
+creation proof and separate runtime-created guests remain protected. Native
+Ansible tasks read and write these records through GitHub's Contents API with the observed
+blob SHA. This compare-and-swap prevents two writers from silently replacing the
+same state. A separate shared claim serializes VM consumer changes across AAPs;
+it remains held through verified instance and registry commits. Failed or
+uncertain operations retain evidence for reconciliation. Decrypted state is read
+as module-returned data, preserving literal Jinja text instead of evaluating it.
+The API acknowledgement is required; an uncertain write requires
+readback/reconciliation before retry. CoP and certified AAP modules do not manage
+Git blob transactions. The native `ansible-vault` CLI is used because a running
+Ansible loader cannot acquire a newly staged credential file; all plaintext and
+credential scratch files are owner-private and removed by `always` tasks.
+
+Use the workflow, not individual cleanup nodes. A missing historical receipt,
+unrecoverable prior secret, unknown dependent object or later configuration drift
+blocks cleanup before the dependent action. Existing installations are not adopted
+by guessing from names or labels. See the [operator and test procedure](usecase_lifecycle.md)
+for inputs, recovery, infrastructure receipts and current verification limits.
+Retained VMs with external cleanup hooks currently stop removal before trigger
+quiescing unless their sharing can be proven safe; the registry does not invent
+shared network or service ownership. Legacy and out-of-band changes require
+explicit reconciliation. The existing Elastic catalog lacks a supported native
+CaC file tree and remains blocked rather than treated as an empty success.
+Source implementation and fixture verification do not establish live deployment
+or successful deletion on an AAP. General shared-object usage versioning remains
+[deferred](TODO.md).
+
+## Use-case lifecycle supporting code
+
+CoP remains the apply engine. The focused
+[`usecase_lifecycle.py`](playbooks/filter_plugins/usecase_lifecycle.py) filter only
+transforms data: natural resource identities, shared consumer contributions,
+requirement unions, before/after comparisons and ordered plans. It performs no
+API access, filesystem access or credential retrieval. CoP does not provide this
+per-instance consumer/provenance model or a deployment-only reverse plan. The
+separate [`shared_vm_lifecycle.py`](playbooks/filter_plugins/shared_vm_lifecycle.py)
+filter provides only the cross-AAP VM consumer/creation-proof plan and claim
+validation; it likewise performs no I/O. Both use native Ansible orchestration
+and the same encrypted Git transaction implementation. Native
+Gateway lookups and pinned CoP exporters supply scoped observations; masked
+secrets are preserved as unknown, never treated as recovered values. Native
+certified modules handle verified role gaps, including clearing an organization's
+Galaxy credential association without resetting unrelated fields.
+
+Owning infrastructure playbooks capture exact before/applied effects and expose
+pinned native reversal hooks. The generic runner verifies their source revision,
+file digest and current resource identity before execution. It does not interpret
+a VM catalog as evidence of creation or turn deployment playbooks into teardown
+with a blanket `state: absent`. The [lifecycle procedure](usecase_lifecycle.md)
+documents supported behavior, conservative holds and focused tests. This is
+development validation; the separately deferred formal review remains unfinished.
 
 ### Capture is not complete recovery evidence
 

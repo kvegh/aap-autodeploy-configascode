@@ -1,0 +1,76 @@
+---
+- name: Reload the selected deployment receipt in this workflow job
+  ansible.builtin.set_fact:
+    usecase_infra_record: >-
+      {{ usecase_instance_state.projects[usecase_operation_project].infrastructure | default({}) }}
+  no_log: true
+
+- name: Refuse changed receipt metadata after the removal plan was validated
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_plan.record_sha256 | default('') == (usecase_infra_record | to_json(sort_keys=true) | hash('sha256'))
+    fail_msg: The infrastructure receipt changed after planning; reconcile it before any cleanup continuation.
+    quiet: true
+  no_log: true
+
+- name: Require the selected instance infrastructure plan for verification
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_plan is mapping
+      - usecase_infra_plan.complete | default(false) is sameas true
+    fail_msg: Infrastructure verification requires the selected instance's validated plan.
+    quiet: true
+  no_log: true
+
+- name: Require global protection for every infrastructure-bearing removal plan
+  ansible.builtin.assert:
+    that: >-
+      not (usecase_infra_plan.required | bool)
+      or usecase_infra_plan.shared_vm_required | default(false) is sameas true
+    fail_msg: Infrastructure cleanup requires the original global VM consumer plan; an older instance-only plan cannot bypass shared protection.
+    quiet: true
+  no_log: true
+
+- name: Verify deployment-created VMs and recorded host entries remain absent
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-vms.yml
+  vars:
+    usecase_infra_vms_preflight_only: true
+    usecase_infra_vms_verify_absent: true
+  when:
+    - usecase_infra_plan.required | bool
+    - usecase_infra_plan.created_vms | length > 0
+  no_log: true
+
+- name: Verify owning external-configuration reversal outcomes
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-hook.yml
+  vars:
+    usecase_infra_hook: "{{ usecase_infra_plan.hooks.verify }}"
+    usecase_infra_hook_name: verify
+    usecase_infra_hook_validate_only: false
+  when:
+    - usecase_infra_plan.required | bool
+    - usecase_infra_plan.hooks.verify is defined
+  no_log: true
+
+- name: Verify retained shared VM identities instead of requiring them absent
+  ansible.builtin.include_tasks: usecase-shared-vm-verify-retained.yml
+  when: usecase_infra_plan.shared_vm_required | default(false) | bool
+  no_log: true
+
+- name: Start exact verified global VM outcomes without releasing consumers
+  ansible.builtin.set_fact:
+    usecase_shared_vm_remove_outcomes:
+      complete: true
+      vms: "{{ usecase_shared_vm_retained_outcomes.vms }}"
+  when: usecase_infra_plan.shared_vm_required | default(false) | bool
+  no_log: true
+
+- name: Record absence only for last consumers whose native retirement verification passed
+  ansible.builtin.set_fact:
+    usecase_shared_vm_remove_outcomes: >-
+      {{ usecase_shared_vm_remove_outcomes | combine({'vms':
+           usecase_shared_vm_remove_outcomes.vms + [{'provider_uuid': item.provider_uuid,
+             'uuid': item.uuid, 'name': item.name, 'exists': false}]}) }}
+  loop: "{{ usecase_infra_plan.created_vms }}"
+  when: usecase_infra_plan.shared_vm_required | default(false) | bool
+  no_log: true

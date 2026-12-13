@@ -1,0 +1,144 @@
+---
+# One workflow, three cleanup areas plus planning and verification. CaC and verified deployment records define
+# the selection; labels and the catalog's complete VM list never grant deletion.
+- name: Remove one deployed use case from its selected AAP
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    usecase: "{{ usecase_catalog[usecase_name] }}"
+    aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
+    aap_token: "{{ vaulted_aap_instance_tokens[usecase_target_aap].mcp }}"
+    hub_token: "{{ aap_token }}"
+    aap_validate_certs: true
+    aap_configuration_secure_logging: true
+    aap_configuration_async_dir: /tmp/.ansible_async
+    aap_request_timeout: 60
+  tasks:
+    - name: Require an explicit removal phase and desired state
+      ansible.builtin.assert:
+        that:
+          - desired_state | default('absent') == 'absent'
+          - usecase_remove_phase in ['plan', 'infra', 'content', 'config', 'verify']
+        fail_msg: Use the Remove UseCase from AAP workflow with its declared phase.
+        quiet: true
+
+    - name: Load the selected use case and protected target inputs
+      ansible.builtin.import_tasks: tasks/usecase-repository-download.yml
+
+    - name: Read the current encrypted instance record
+      ansible.builtin.import_tasks: tasks/usecase-state-load.yml
+
+    - name: Identify the recorded project and this operation
+      ansible.builtin.set_fact:
+        usecase_operation_project: "{{ usecase.project_label }}"
+        usecase_operation_action: absent
+        usecase_operation_token: >-
+          {{ usecase_operation_token
+             if usecase_operation_token | default('', true) | length > 0 else
+             ('job-' ~ (awx_job_id | string) ~ '-' ~
+              lookup('ansible.builtin.password', '/dev/null', length=32,
+                     chars=['ascii_lowercase', 'digits']))
+             if awx_job_id is defined else '' }}
+      no_log: true
+
+    - name: Require recorded deployment evidence instead of inferring installation
+      ansible.builtin.assert:
+        that:
+          - usecase_state_exists
+          - usecase_operation_project in usecase_instance_state.projects
+        fail_msg: >-
+          This instance has no verified deployment record for the selected use
+          case. Reconcile its actual installation before requesting removal.
+        quiet: true
+
+    - name: Execute only the workflow's selected removal stage
+      no_log: true
+      block:
+        - name: Validate and record the complete removal plan
+          ansible.builtin.include_tasks: tasks/usecase-remove-plan.yml
+          when: usecase_remove_phase == 'plan'
+
+        - name: Require the exact persisted operation for later stages
+          ansible.builtin.assert:
+            that:
+              - usecase_instance_state.operation.token == usecase_operation_token
+              - usecase_instance_state.operation.project == usecase_operation_project
+              - usecase_instance_state.operation.action == 'absent'
+              - usecase_instance_state.operation.plan is mapping
+            fail_msg: This stage requires the matching successful plan from the same workflow.
+            quiet: true
+          when: usecase_remove_phase != 'plan'
+
+        - name: Restore only the validated cross-job infrastructure plan
+          ansible.builtin.set_fact:
+            usecase_infra_plan: "{{ usecase_instance_state.operation.infra_plan }}"
+          when: usecase_remove_phase != 'plan'
+
+        - name: Confirm the persisted claim before a later stage changes resources
+          ansible.builtin.include_tasks: tasks/usecase-state-claim.yml
+          when: usecase_remove_phase != 'plan'
+
+        - name: Confirm the same AAP-bound shared VM claim before each later stage
+          ansible.builtin.include_tasks: tasks/usecase-shared-vm-remove-confirm.yml
+          when: usecase_remove_phase != 'plan'
+
+        - name: Retire only deployment-recorded infrastructure
+          ansible.builtin.include_tasks: tasks/usecase-remove-infra.yml
+          when: usecase_remove_phase == 'infra'
+
+        - name: Remove exclusive content and restore applicable configuration
+          ansible.builtin.include_tasks: tasks/usecase-remove-content.yml
+          when: usecase_remove_phase == 'content'
+
+        - name: Reverse only the deployment's AAP configuration changes
+          ansible.builtin.include_tasks: tasks/usecase-remove-config.yml
+          when: usecase_remove_phase == 'config'
+
+        - name: Verify the full removal before releasing consumers
+          ansible.builtin.include_tasks: tasks/usecase-remove-verify.yml
+          when: usecase_remove_phase == 'verify'
+      rescue:
+        - name: Keep failed shared VM protection and exact operation evidence
+          ansible.builtin.include_tasks: tasks/usecase-shared-vm-remove-fail.yml
+
+        - name: Preserve the original instance claim when a final commit did not complete
+          ansible.builtin.set_fact:
+            usecase_instance_state: "{{ usecase_remove_precommit_state }}"
+          when:
+            - usecase_remove_precommit_state is defined
+            - not (usecase_remove_instance_commit_confirmed | default(false) | bool)
+            - not (usecase_state_write_uncertain | default(false) | bool)
+
+        - name: Preserve the failed stage without retrying an uncertain state write
+          ansible.builtin.set_fact:
+            usecase_instance_state: >-
+              {{ usecase_instance_state | combine({'operation':
+                 usecase_instance_state.operation | combine({
+                   'status': 'failed', 'failed_stage': usecase_remove_phase})}) }}
+          when:
+            - usecase_state_claim_confirmed | default(false) | bool
+            - not (usecase_state_write_uncertain | default(false) | bool)
+            - not (usecase_remove_instance_commit_confirmed | default(false) | bool)
+
+        - name: Persist the confirmed partial operation for reconciliation
+          ansible.builtin.include_tasks: tasks/usecase-state-write.yml
+          when:
+            - usecase_state_claim_confirmed | default(false) | bool
+            - not (usecase_state_write_uncertain | default(false) | bool)
+            - not (usecase_remove_instance_commit_confirmed | default(false) | bool)
+
+        - name: Report incomplete removal without claiming rollback or success
+          ansible.builtin.fail:
+            msg: >-
+              Use-case removal did not complete. Inspect the protected stage result
+              and recorded operations before retrying. Confirmed commits remain
+              authoritative; an unresolved global claim must be reconciled explicitly.
+
+    - name: Pass the operation identity to the next workflow node
+      ansible.builtin.set_stats:
+        data:
+          usecase_operation_token: "{{ usecase_operation_token }}"
+        per_host: false
+      no_log: true

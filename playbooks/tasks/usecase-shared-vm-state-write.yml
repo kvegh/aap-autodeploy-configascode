@@ -1,0 +1,12 @@
+---
+# Consumer/receipt updates do not release the global claim. The caller commits
+# instance state afterward, then explicitly includes the verified release task.
+- name: Check the active shared VM claim before persisting consumers
+  ansible.builtin.include_tasks: usecase-shared-vm-state-validate-claim.yml
+  no_log: true
+
+- name: Persist encrypted shared VM consumers while retaining their operation
+  ansible.builtin.include_tasks: usecase-state-write.yml
+  vars:
+    usecase_state_scope: shared_vm_registry
+  no_log: true

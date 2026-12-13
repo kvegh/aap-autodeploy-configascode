@@ -1,0 +1,27 @@
+---
+# An incomplete producer never releases consumers or becomes a committed model
+# outcome. Retain its exact partial evidence under the failed global operation.
+# Gate the dynamic include once: an inherited uncertainty condition would skip
+# the writer's PUT and cleanup after it marks the submission uncertain.
+- name: Preserve partial owning evidence without retrying an uncertain global write
+  no_log: true
+  block:
+    - name: Retain the failed deployment and its actual partial VM references
+      ansible.builtin.set_fact:
+        usecase_shared_vm_state: >-
+          {{ usecase_shared_vm_state | combine({'operation': usecase_shared_vm_state.operation
+             | combine({'status': 'failed', 'partial_receipt':
+                usecase_infra_deployment_receipt | default({})})}) }}
+      when:
+        - usecase_shared_vm_claim_confirmed | default(false) | bool
+        - not (usecase_shared_vm_write_uncertain | default(false) | bool)
+
+    - name: Persist the protected failed operation without dropping consumers or claim
+      ansible.builtin.include_tasks: usecase-shared-vm-state-write.yml
+      when:
+        - usecase_shared_vm_claim_confirmed | default(false) | bool
+        - not (usecase_shared_vm_write_uncertain | default(false) | bool)
+  rescue:
+    - name: Keep additional shared evidence publication failure explicit
+      ansible.builtin.set_fact:
+        usecase_shared_vm_failure_persisted: false

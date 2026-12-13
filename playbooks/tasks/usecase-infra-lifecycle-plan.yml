@@ -1,0 +1,139 @@
+---
+# A catalog VM list is not proof of deployment creation. Require the complete
+# protected receipt before any caller may quiesce or remove AAP resources.
+- name: Select the recorded infrastructure deployment effects
+  ansible.builtin.set_fact:
+    usecase_infra_record: >-
+      {{ usecase_instance_state.projects[usecase_operation_project].infrastructure | default({}) }}
+  no_log: true
+
+- name: Start the infrastructure removal plan
+  ansible.builtin.set_fact:
+    usecase_infra_plan:
+      required: >-
+        {{ (usecase.infra_playbook is defined)
+           or (usecase_infra_record.required | default(false) | bool)
+           or (usecase_infra_record.created_vms | default([]) | length > 0)
+           or (usecase_infra_record.external_effects | default([]) | length > 0)
+           or (usecase_infra_record.hooks | default({}) | length > 0) }}
+      complete: false
+      created_vms: []
+      hooks: {}
+  no_log: true
+
+- name: Require complete deployment provenance and owning reversal coverage
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_record is mapping
+      - usecase_infra_record.schema_version | default(0) == 1
+      - usecase_infra_record.instance_key | default('') == usecase_target_aap
+      - usecase_infra_record.project_label | default('') == usecase_operation_project
+      - usecase_infra_record.complete | default(false) is sameas true
+      - usecase_infra_record.effects_complete | default(false) is sameas true
+      - usecase_infra_record.created_vms is sequence
+      - usecase_infra_record.created_vms is not string
+      - usecase_infra_record.created_vms is not mapping
+      - usecase_infra_record.external_effects is sequence
+      - usecase_infra_record.external_effects is not string
+      - usecase_infra_record.external_effects is not mapping
+      - usecase_infra_record.hooks | default({}) is mapping
+      - usecase_infra_record.created_vms | map(attribute='name') | unique | length == usecase_infra_record.created_vms | length
+      - >-
+        usecase_infra_record.external_effects | length == 0
+        or (usecase_infra_record.hooks.preflight is defined
+            and usecase_infra_record.hooks.verify is defined
+            and (usecase_infra_record.hooks.before_retire is defined
+                 or usecase_infra_record.hooks.after_retire is defined))
+    fail_msg: >-
+      Infrastructure removal needs a complete deployment-only receipt and owning
+      reversal/verification coverage. Reconcile this deployment before cleanup;
+      catalog membership or VM names alone cannot establish creation ownership.
+    quiet: true
+  when: usecase_infra_plan.required | bool
+  no_log: true
+
+- name: Require pinned owning source for recorded reversal hooks
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_record.source is mapping
+      - usecase_infra_record.source.repository is match('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+      - usecase_infra_record.source.repository == usecase.infra_repository
+      - usecase_infra_record.source.revision is match('^[0-9a-f]{40}$')
+      - usecase_infra_record.hooks.keys() | difference(['preflight', 'before_retire', 'after_retire', 'verify']) | length == 0
+    fail_msg: Reversal hooks require the recorded owning repository and immutable source revision.
+    quiet: true
+  when:
+    - usecase_infra_plan.required | bool
+    - usecase_infra_record.hooks | default({}) | length > 0
+  no_log: true
+
+- name: Verify every recorded VM has deployment creation provenance
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.created_by_deploy_usecase | default(false) is sameas true
+      - item.name is string and item.name | length > 0
+      - item.os | default('') in ['rhel', 'linux', 'windows']
+      - item.ip is defined and item.ip is string and item.ip | length > 0
+      - item.uuid is match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+      - item.disks is sequence and item.disks is not string and item.disks is not mapping
+      - item.nics is sequence and item.nics is not string and item.nics is not mapping
+      - item.inventory_hosts | default([]) is sequence
+      - item.inventory_hosts | default([]) is not string
+      - item.inventory_hosts | default([]) is not mapping
+    fail_msg: Only exact deployment-created VM identities can enter this removal plan.
+    quiet: true
+  loop: "{{ usecase_infra_record.created_vms | default([]) }}"
+  when: usecase_infra_plan.required | bool
+  no_log: true
+
+- name: Materialize only the validated recorded infrastructure plan
+  ansible.builtin.set_fact:
+    usecase_infra_plan: >-
+      {{ usecase_infra_plan | combine({
+           'complete': true,
+           'created_vms': usecase_infra_record.created_vms | default([]),
+           'external_effects': usecase_infra_record.external_effects | default([]),
+           'hooks': usecase_infra_record.hooks | default({}),
+           'source': usecase_infra_record.source | default({}),
+           'record_sha256': usecase_infra_record | to_json(sort_keys=true) | hash('sha256')}) }}
+  no_log: true
+
+- name: Claim global VM usage and select only verified last-consumer retirements
+  ansible.builtin.include_tasks: usecase-shared-vm-remove-plan.yml
+  no_log: true
+
+- name: Validate owning hook paths and digests before caller mutations
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-hook.yml
+  vars:
+    usecase_infra_hook: "{{ item.value }}"
+    usecase_infra_hook_name: "{{ item.key }}"
+    usecase_infra_hook_validate_only: true
+  loop: "{{ usecase_infra_plan.hooks | dict2items }}"
+  when: usecase_infra_plan.required | bool
+  no_log: true
+
+- name: Verify current VM and inventory identities without retiring anything
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-vms.yml
+  vars:
+    usecase_infra_vms_preflight_only: true
+  when:
+    - usecase_infra_plan.required | bool
+    - usecase_infra_plan.created_vms | length > 0
+  no_log: true
+
+- name: Verify retained shared VMs remain present without assigning removal authority
+  ansible.builtin.include_tasks: usecase-shared-vm-verify-retained.yml
+  when: usecase_infra_plan.shared_vm_required | default(false) | bool
+  no_log: true
+
+- name: Verify owning external identities and restoration guards before caller mutations
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-hook.yml
+  vars:
+    usecase_infra_hook: "{{ usecase_infra_plan.hooks.preflight }}"
+    usecase_infra_hook_name: preflight
+    usecase_infra_hook_validate_only: false
+  when:
+    - usecase_infra_plan.required | bool
+    - usecase_infra_plan.hooks.preflight is defined
+  no_log: true

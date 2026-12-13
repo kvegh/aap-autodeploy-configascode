@@ -1,0 +1,45 @@
+---
+- name: Check the active shared VM operation before explicit release
+  ansible.builtin.include_tasks: usecase-shared-vm-state-validate-claim.yml
+  no_log: true
+
+- name: Require verified cleanup or deployment and both durable state commits
+  ansible.builtin.assert:
+    that:
+      - usecase_shared_vm_release_verified | default(false) is sameas true
+      - usecase_state_exists | default(false) is sameas true
+      - usecase_instance_state is mapping
+      - usecase_instance_state.schema_version == 1
+      - usecase_instance_state.instance_key == usecase_target_aap
+      - usecase_state_sha is string and usecase_state_sha is match('^[0-9a-f]{40,64}$')
+      - not (usecase_state_write_uncertain | default(false) | bool)
+    fail_msg: Shared VM release requires verified outcomes and confirmed shared and instance commits.
+    quiet: true
+  no_log: true
+
+- name: Preserve the exact operation until release publication is confirmed
+  ansible.builtin.set_fact:
+    _usecase_shared_vm_release_operation: "{{ usecase_shared_vm_state.operation }}"
+  no_log: true
+
+- name: Release only the fully verified shared VM operation
+  no_log: true
+  block:
+    - name: Clear the operation only for this explicit release write
+      ansible.builtin.set_fact:
+        usecase_shared_vm_state: "{{ usecase_shared_vm_state | combine({'operation': {}}) }}"
+
+    - name: Publish the verified shared VM operation release with compare-and-swap
+      ansible.builtin.include_tasks: usecase-state-write.yml
+      vars:
+        usecase_state_scope: shared_vm_registry
+  rescue:
+    - name: Retain operation protection while the release outcome is unresolved
+      ansible.builtin.set_fact:
+        usecase_shared_vm_state: >-
+          {{ usecase_shared_vm_state | combine({'operation': _usecase_shared_vm_release_operation}) }}
+        usecase_shared_vm_claim_confirmed: false
+
+    - name: Stop without retrying an unconfirmed shared VM release
+      ansible.builtin.fail:
+        msg: Reconcile the actual shared VM registry before any release retry or further effects.

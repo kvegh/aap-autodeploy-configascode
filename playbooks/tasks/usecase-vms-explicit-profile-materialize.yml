@@ -1,0 +1,58 @@
+---
+# Materialize only this invocation's current protected parameters; no target is added.
+- name: Write only the existing current protected automation credential
+  ansible.builtin.copy:
+    content: "{{ agentic_ssh_private_key }}"
+    dest: "{{ usecase_vm_explicit_scratch.path }}/automation.key"
+    mode: '0600'
+  no_log: true
+
+- name: Write the selected current SSH host trust when supplied
+  ansible.builtin.copy:
+    content: "{{ agentic_ssh_known_hosts }}"
+    dest: "{{ usecase_vm_explicit_scratch.path }}/known_hosts"
+    mode: '0600'
+  when: agentic_ssh_known_hosts is defined
+  no_log: true
+
+- name: Materialize the same explicit parameter contract with current protected connections
+  ansible.builtin.set_fact:
+    usecase_vm_explicit_parameters:
+      vms: "{{ [agentic_vm] }}"
+      hypervisor_connection: >-
+        {{ agentic_hypervisor_connection | combine(usecase_vm_current_key)
+           | combine({'ansible_ssh_common_args':
+              ((agentic_hypervisor_connection.ansible_ssh_common_args | default('')) ~
+               ' -o UserKnownHostsFile=' ~ usecase_vm_explicit_scratch.path ~ '/known_hosts') | trim}
+             if agentic_ssh_known_hosts is defined else {}) }}
+      guest_connection: >-
+        {{ agentic_guest_connection | dict2items | rejectattr('key', 'equalto', 'ansible_host')
+           | items2dict | combine(usecase_vm_current_key)
+           | combine({'ansible_ssh_common_args':
+              ((agentic_guest_connection.ansible_ssh_common_args | default('')) ~
+               ' -o UserKnownHostsFile=' ~ usecase_vm_explicit_scratch.path ~ '/known_hosts') | trim}
+             if agentic_ssh_known_hosts is defined else {}) }}
+      automation_user: "{{ rhel_vm_user }}"
+      automation_public_keys: "{{ rhel_vm_user_keys }}"
+      domain: "{{ usecase_vm_current_route.domain }}"
+      rhsm_org: "{{ vaulted_controller_credentials_red_hat_subscription_org_id }}"
+      rhsm_activation_key: "{{ vaulted_controller_credentials_red_hat_subscription_activation_key }}"
+      dir: "{{ usecase_vm_current_route.dir }}"
+      network: "{{ usecase_vm_current_route.network }}"
+  vars:
+    usecase_vm_current_key:
+      ansible_ssh_private_key_file: "{{ usecase_vm_explicit_scratch.path }}/automation.key"
+  no_log: true
+
+- name: Select protected explicit parameters and the key owned by this invocation
+  ansible.builtin.set_fact:
+    rhel_vm_parameters: "{{ usecase_vm_explicit_parameters }}"
+    usecase_vm_ssh_key:
+      path: "{{ usecase_vm_explicit_scratch.path }}/automation.key"
+  no_log: true
+
+- name: Reject overriding explicit parameters that differ from the selected protected profile
+  ansible.builtin.assert:
+    that: rhel_vm_parameters == usecase_vm_explicit_parameters
+    fail_msg: Explicit retirement parameters must come from the selected current protected profile.
+    quiet: true

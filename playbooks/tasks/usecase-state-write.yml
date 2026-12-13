@@ -1,0 +1,163 @@
+---
+# Write against the SHA from usecase-state-load.yml (or the previous write).
+# Never retry an uncertain PUT: reconcile its actual record before proceeding.
+# No certified AAP module exposes Git contents CAS. Native ansible-vault keeps
+# the full record encrypted. Justification: ../../README.md#use-case-removal-state.
+# The fixed scope selects independent facts; callers cannot supply a Git path.
+- name: Write one fixed encrypted state context
+  vars:
+    _usecase_state_shared: "{{ usecase_state_scope | default('instance') == 'shared_vm_registry' }}"
+    _usecase_state_names: "{{ _usecase_state_contexts[usecase_state_scope | default('instance')] }}"
+    _usecase_state_contexts:
+      instance:
+        state: usecase_instance_state
+        sha: usecase_state_sha
+        exists: usecase_state_exists
+        uncertain: usecase_state_write_uncertain
+        confirmed: usecase_state_claim_confirmed
+      shared_vm_registry:
+        state: usecase_shared_vm_state
+        sha: usecase_shared_vm_sha
+        exists: usecase_shared_vm_exists
+        uncertain: usecase_shared_vm_write_uncertain
+        confirmed: usecase_shared_vm_claim_confirmed
+  no_log: true
+  block:
+    - name: Validate the instance payload and compare-and-swap identity
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - usecase_state_scope | default('instance') in ['instance', 'shared_vm_registry']
+          - not (vars[_usecase_state_names.uncertain] | default(false))
+          - usecase_target_aap is string
+          - usecase_target_aap is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - cac_repository is string
+          - cac_repository is match('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+          - cac_repository_ref is string and cac_repository_ref | length > 0
+          - vaulted_cac_vault_password is string and vaulted_cac_vault_password | length > 0
+          - vars[_usecase_state_names.state] is mapping
+          - vars[_usecase_state_names.state].schema_version == 1
+          - vars[_usecase_state_names.state].instance_key == ('shared-vm-registry' if _usecase_state_shared else usecase_target_aap)
+          - vars[_usecase_state_names.state].projects is mapping
+          - vars[_usecase_state_names.state].objects is mapping
+          - vars[_usecase_state_names.state].operation is mapping
+          - vars[_usecase_state_names.exists] is boolean
+          - vars[_usecase_state_names.sha] is string
+          - >-
+            (vars[_usecase_state_names.exists] and vars[_usecase_state_names.sha] is match('^[0-9a-f]{40,64}$')) or
+            (not vars[_usecase_state_names.exists] and vars[_usecase_state_names.sha] == '')
+        fail_msg: Require a validated instance record and the SHA from its latest successful read or write; check mode cannot write state.
+        quiet: true
+      no_log: true
+
+    - name: Mark this validated write as not yet submitted
+      ansible.builtin.set_fact:
+        "{{ _usecase_state_names.uncertain }}": false
+      no_log: true
+
+    - name: Encrypt and atomically publish the selected state
+      no_log: true
+      block:
+        - name: Create the private instance-state write scratch directory
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: .usecase-state-write
+          register: usecase_state_write_scratch
+
+        - name: Keep instance-state write scratch owner private
+          ansible.builtin.file:
+            path: "{{ usecase_state_write_scratch.path }}"
+            state: directory
+            mode: "0700"
+
+        - name: Stage the existing Vault credential and selected state privately
+          ansible.builtin.copy:
+            content: "{{ item.content }}"
+            dest: "{{ usecase_state_write_scratch.path }}/{{ item.filename }}"
+            mode: "0600"
+          loop:
+            - filename: vault-password
+              content: "{{ vaulted_cac_vault_password }}"
+            - filename: state.yml
+              content: "{{ vars[_usecase_state_names.state] | to_nice_yaml }}"
+          diff: false
+
+        # Native CLI encryption is whole-file; no plaintext is sent to Git.
+        - name: Encrypt the whole selected instance record
+          ansible.builtin.command:
+            argv:
+              - ansible-vault
+              - encrypt
+              - --vault-id
+              - "cac@{{ usecase_state_write_scratch.path }}/vault-password"
+              - "{{ usecase_state_write_scratch.path }}/state.yml"
+          changed_when: false
+
+        - name: Read only the encrypted publication bytes
+          ansible.builtin.slurp:
+            src: "{{ usecase_state_write_scratch.path }}/state.yml"
+          register: usecase_state_ciphertext
+
+        - name: Require whole-file encryption before any Git write
+          ansible.builtin.assert:
+            that: (usecase_state_ciphertext.content | b64decode).startswith('$ANSIBLE_VAULT;')
+            fail_msg: Refuse to publish an instance record without whole-file Vault encryption.
+            quiet: true
+
+        - name: Mark the state write uncertain until its new SHA is confirmed
+          ansible.builtin.set_fact:
+            "{{ _usecase_state_names.uncertain }}": true
+
+        - name: Write the encrypted state against its last observed Git SHA
+          ansible.builtin.uri:
+            url: >-
+              https://api.github.com/repos/{{ cac_repository }}/contents/{{
+              'state/infrastructure/vms.yml' if _usecase_state_shared
+              else 'state/instances/' ~ usecase_target_aap ~ '.yml' }}
+            method: PUT
+            url_username: "{{ counter_git_username }}"
+            url_password: "{{ counter_git_token }}"
+            force_basic_auth: true
+            use_netrc: false
+            follow_redirects: none
+            unredirected_headers: [Authorization]
+            validate_certs: true
+            headers:
+              Accept: application/vnd.github+json
+              X-GitHub-Api-Version: "2022-11-28"
+            body_format: json
+            body:
+              message: Update encrypted use-case instance state
+              branch: "{{ cac_repository_ref }}"
+              sha: "{{ vars[_usecase_state_names.sha] if vars[_usecase_state_names.exists] else omit }}"
+              content: "{{ usecase_state_ciphertext.content }}"
+            status_code: [200, 201]
+            timeout: 30
+          register: usecase_state_saved
+          changed_when: true
+
+        - name: Require the successful response to identify the saved encrypted file
+          ansible.builtin.assert:
+            that:
+              - usecase_state_saved.json.content.type == 'file'
+              - >-
+                usecase_state_saved.json.content.path ==
+                ('state/infrastructure/vms.yml' if _usecase_state_shared else 'state/instances/' ~ usecase_target_aap ~ '.yml')
+              - usecase_state_saved.json.content.sha is match('^[0-9a-f]{40,64}$')
+            fail_msg: The save result lacks the canonical file identity; reconcile Git before any retry or mutation.
+            quiet: true
+
+        - name: Publish only the confirmed new compare-and-swap identity
+          ansible.builtin.set_fact:
+            "{{ _usecase_state_names.sha }}": "{{ usecase_state_saved.json.content.sha }}"
+            "{{ _usecase_state_names.exists }}": true
+            "{{ _usecase_state_names.uncertain }}": false
+            "{{ _usecase_state_names.confirmed }}": >-
+              {{ (vars[_usecase_state_names.confirmed] | default(false))
+                 and vars[_usecase_state_names.state].operation | length > 0 }}
+      always:
+        - name: Remove only this write operation's credential and plaintext scratch
+          ansible.builtin.file:
+            path: "{{ usecase_state_write_scratch.path }}"
+            state: absent
+          when: usecase_state_write_scratch.path is defined

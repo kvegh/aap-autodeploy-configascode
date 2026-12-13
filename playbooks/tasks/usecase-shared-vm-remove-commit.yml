@@ -1,0 +1,20 @@
+---
+# CoP/native tasks own effects; this filter only plans provenance and consumers.
+# Justification: ../../README.md#use-case-lifecycle-supporting-code.
+# Actual VM and complete AAP outcomes have passed; only now may memberships drop.
+# The global claim remains until the following per-instance write also succeeds.
+- name: Commit only the fully verified global VM consumer removal
+  when: usecase_infra_plan.shared_vm_required | default(false) | bool
+  no_log: true
+  block:
+    - name: Require the same confirmed shared operation at final commit
+      ansible.builtin.include_tasks: usecase-shared-vm-state-validate-claim.yml
+
+    - name: Apply exact complete provider and VM verification outcomes to the original plan
+      ansible.builtin.set_fact:
+        usecase_shared_vm_state: >-
+          {{ usecase_shared_vm_plan | shared_vm_lifecycle_commit(
+               usecase_shared_vm_remove_outcomes, usecase_shared_vm_state) }}
+
+    - name: Persist verified consumers while retaining the global claim
+      ansible.builtin.include_tasks: usecase-shared-vm-state-write.yml

@@ -12,3 +12,41 @@
     fail_msg: The selected CaC tree must be a relative directory inside its downloaded repository.
     quiet: true
   no_log: true
+
+- name: Inspect the selected CaC tree without following a directory link
+  ansible.builtin.stat:
+    path: "{{ usecase_tree }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  register: _usecase_tree_directory
+  no_log: true
+
+- name: Require the declared CaC tree to be a real directory
+  ansible.builtin.assert:
+    that:
+      - _usecase_tree_directory.stat.isdir | default(false)
+      - not (_usecase_tree_directory.stat.islnk | default(false))
+    fail_msg: The declared CaC tree must exist as a real directory inside the selected repository.
+    quiet: true
+  no_log: true
+
+- name: Find regular YAML inputs only inside the selected CaC tree
+  ansible.builtin.find:
+    paths: "{{ usecase_tree }}"
+    patterns: ['*.yml', '*.yaml']
+    file_type: file
+    recurse: true
+    follow: false
+  register: _usecase_tree_yaml
+  no_log: true
+
+# Native filetree_read and the present compiler validate the actual resource
+# variables afterward. File existence alone does not establish a nonempty plan.
+- name: Refuse an empty declared CaC tree before native filetree loading
+  ansible.builtin.assert:
+    that:
+      - _usecase_tree_yaml.matched | int > 0
+    fail_msg: The declared CaC tree must contain a regular YAML input; declare an intentional no-op explicitly.
+    quiet: true
+  no_log: true

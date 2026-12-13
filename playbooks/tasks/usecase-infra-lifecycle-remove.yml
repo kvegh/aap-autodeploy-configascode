@@ -1,0 +1,75 @@
+---
+# The plan was verified before any quiesce step. Keep AAP credentials/inventories
+# available until the owning infrastructure reversals and bounded retirement end.
+- name: Reload the selected deployment receipt in this workflow job
+  ansible.builtin.set_fact:
+    usecase_infra_record: >-
+      {{ usecase_instance_state.projects[usecase_operation_project].infrastructure | default({}) }}
+  no_log: true
+
+- name: Refuse changed receipt metadata after the removal plan was validated
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_plan.record_sha256 | default('') == (usecase_infra_record | to_json(sort_keys=true) | hash('sha256'))
+    fail_msg: The infrastructure receipt changed after planning; reconcile it before any cleanup continuation.
+    quiet: true
+  no_log: true
+
+- name: Require the previously completed infrastructure plan
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_plan is mapping
+      - usecase_infra_plan.complete | default(false) is sameas true
+      - usecase_infra_plan.required is boolean
+    fail_msg: Infrastructure cleanup cannot run without the validated plan.
+    quiet: true
+  no_log: true
+
+- name: Require global protection for every infrastructure-bearing removal plan
+  ansible.builtin.assert:
+    that: >-
+      not (usecase_infra_plan.required | bool)
+      or usecase_infra_plan.shared_vm_required | default(false) is sameas true
+    fail_msg: Infrastructure cleanup requires the original global VM consumer plan; an older instance-only plan cannot bypass shared protection.
+    quiet: true
+  no_log: true
+
+- name: Require this exact global claim before any infrastructure mutation
+  ansible.builtin.include_tasks: usecase-shared-vm-state-validate-claim.yml
+  when: usecase_infra_plan.shared_vm_required | default(false) | bool
+  no_log: true
+
+- name: Reverse recorded effects that need guests before their retirement
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-hook.yml
+  vars:
+    usecase_infra_hook: "{{ usecase_infra_plan.hooks.before_retire }}"
+    usecase_infra_hook_name: before_retire
+    usecase_infra_hook_validate_only: false
+  when:
+    - usecase_infra_plan.required | bool
+    - usecase_infra_plan.hooks.before_retire is defined
+  no_log: true
+
+- name: Retire only the exact recorded deployment-created VMs
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-vms.yml
+  vars:
+    usecase_infra_vms_preflight_only: false
+  when:
+    - usecase_infra_plan.required | bool
+    - usecase_infra_plan.created_vms | length > 0
+  no_log: true
+
+- name: Reverse recorded external effects after guest retirement
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-hook.yml
+  vars:
+    usecase_infra_hook: "{{ usecase_infra_plan.hooks.after_retire }}"
+    usecase_infra_hook_name: after_retire
+    usecase_infra_hook_validate_only: false
+  when:
+    - usecase_infra_plan.required | bool
+    - usecase_infra_plan.hooks.after_retire is defined
+  no_log: true
+
+- name: Verify the recorded infrastructure cleanup before removing AAP content
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-verify.yml
+  no_log: true

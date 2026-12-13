@@ -1,0 +1,138 @@
+---
+# Observe actual deployed outcomes independently of the recorded project status.
+# The pure-data validator is justified in ../README.md#use-case-lifecycle-supporting-code.
+# Procedure and protected inputs: ../usecase_lifecycle.md#verification.
+- name: Check one completed use-case lifecycle outcome without changing AAP
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    usecase: "{{ usecase_catalog[usecase_name] }}"
+    aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
+    aap_token: "{{ vaulted_aap_instance_tokens[usecase_target_aap].mcp }}"
+    hub_token: "{{ aap_token }}"
+    aap_validate_certs: true
+    aap_configuration_secure_logging: true
+    aap_request_timeout: 60
+  tasks:
+    - name: Check the explicitly selected deployed outcome
+      no_log: true
+      block:
+        - name: Require an explicit target and nonempty independent expectations
+          ansible.builtin.assert:
+            that:
+              - usecase_name is string and usecase_name | length > 0
+              - usecase_target_aap is string and usecase_target_aap | length > 0
+              - usecase_check_expected_project_state in ['present', 'absent']
+              - usecase_check_resources is mapping
+              - usecase_check_resources | length > 0
+              - usecase_check_objects | default([]) is sequence
+              - usecase_check_objects | default([]) is not string
+              - usecase_check_objects | default([]) is not mapping
+            fail_msg: Supply one target, expected project state and nonempty CoP-shaped resource expectations.
+            quiet: true
+
+        - name: Load only the selected use case and its protected target inputs
+          ansible.builtin.include_tasks: tasks/usecase-repository-download.yml
+
+        - name: Read the encrypted instance record without claiming or writing it
+          ansible.builtin.include_tasks: tasks/usecase-state-load.yml
+
+        - name: Require recorded completion on the exact selected instance
+          ansible.builtin.assert:
+            that:
+              - usecase_state_exists
+              - usecase.project_label in usecase_instance_state.projects
+              - usecase_instance_state.projects[usecase.project_label].status == usecase_check_expected_project_state
+              - usecase_instance_state.operation | length == 0
+            fail_msg: The selected instance does not record the expected completed operation.
+            quiet: true
+
+        # Expectations must come from the disposable test's known before/after
+        # contract, not be copied from state and mistaken for an API observation.
+        - name: Compile the independently supplied expected resources
+          ansible.builtin.set_fact:
+            usecase_check_descriptors: "{{ usecase_check_resources | usecase_lifecycle_compile(usecase_instance_state) }}"
+
+        - name: Require at least one observable resource expectation
+          ansible.builtin.assert:
+            that: usecase_check_descriptors | length > 0
+            fail_msg: A lifecycle state marker alone is not functional verification.
+            quiet: true
+
+        - name: Observe only the selected expected resources through native APIs
+          ansible.builtin.include_tasks: tasks/usecase-resource-observe.yml
+          vars:
+            usecase_observation_resources: "{{ usecase_check_descriptors }}"
+
+        - name: Require actual absence or the exact expected readable values
+          ansible.builtin.assert:
+            that: item | usecase_lifecycle_validate_result(usecase_observations)
+            fail_msg: An observed resource differs from the independent expected outcome.
+            quiet: true
+          loop: "{{ usecase_check_descriptors }}"
+          loop_control:
+            label: "{{ item.key }}"
+
+        - name: Validate the scoped consumer and identity check declarations
+          ansible.builtin.assert:
+            that:
+              - item is mapping
+              - item.keys() | difference(['variable', 'identity', 'shared_by', 'id']) | length == 0
+              - item.variable is string
+              - item.identity is mapping
+              - item.identity | length > 0
+              - item.shared_by | default([]) is sequence
+              - item.shared_by | default([]) is not string
+              - item.shared_by | default([]) is not mapping
+              - usecase_check_matches | length == 1
+            fail_msg: Each object check must select exactly one expected resource by variable and natural identity.
+            quiet: true
+          vars:
+            usecase_check_matches: >-
+              {{ usecase_check_descriptors | selectattr('variable', 'equalto', item.variable)
+                 | selectattr('identity', 'equalto', item.identity) | list }}
+          loop: "{{ usecase_check_objects | default([]) }}"
+
+        - name: Require the exact retained consumer set
+          ansible.builtin.assert:
+            that:
+              - usecase_check_record.shared_by | default([]) | sort == item.shared_by | sort
+              - item.shared_by | length == 0 or usecase_check_record | length > 0
+            fail_msg: The selected resource has unexpected retained consumers.
+            quiet: true
+          vars:
+            usecase_check_descriptor: >-
+              {{ usecase_check_descriptors | selectattr('variable', 'equalto', item.variable)
+                 | selectattr('identity', 'equalto', item.identity) | first }}
+            usecase_check_record: "{{ usecase_instance_state.objects[usecase_check_descriptor.key] | default({}) }}"
+          loop: "{{ usecase_check_objects | default([]) }}"
+          when: item.shared_by is defined
+
+        - name: Require the exact observed identity of a preserved resource
+          ansible.builtin.assert:
+            that:
+              - usecase_observations[usecase_check_descriptor.key].exists
+              - usecase_observations[usecase_check_descriptor.key].id | string == item.id | string
+            fail_msg: A preserved resource is missing or has a different API identity.
+            quiet: true
+          vars:
+            usecase_check_descriptor: >-
+              {{ usecase_check_descriptors | selectattr('variable', 'equalto', item.variable)
+                 | selectattr('identity', 'equalto', item.identity) | first }}
+          loop: "{{ usecase_check_objects | default([]) }}"
+          when: item.id is defined
+      always:
+        - name: Remove only this check's downloaded protected scratch
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: absent
+          loop: "{{ [usecase_scratch | default({}), cac_scratch | default({})] }}"
+          when: item.path is defined
+          no_log: true
+
+    - name: Report the bounded deployed lifecycle check result
+      ansible.builtin.debug:
+        msg: Selected lifecycle state, resource outcomes and declared preservation checks passed.
+      changed_when: false

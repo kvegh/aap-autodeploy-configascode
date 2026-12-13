@@ -1,5 +1,164 @@
 # Design decisions history
 
+## Final native correction verification — 2026-12-13 CET
+
+The durable before-state/failure corrections pass seven affected present cases
+on both core 2.20 and 2.16, plus the strengthened exact second-PUT-before-apply
+test on each runtime. Shared failure publication/cleanup passes four native cases
+on each core. The finite snapshot was independently assessed against the actual
+native write/read path; this is bounded development analysis, not formal review.
+
+The large-state native red test confirmed that an accepted encrypted write could
+not be read from Contents metadata with encoding none. The same-engine blob
+fallback now passes five target cases, two host compatibility cases and three
+existing target literal/shared-context/CAS regressions. Original metadata SHA
+continues to drive CAS. Its only source change is the native loader; no helper,
+new credential, service or state store was introduced. Current operator docs
+record paired source/base-CaC upgrade prerequisites and explicit live gaps.
+
+
+## Preserve durable before-state and native failure publication — 2026-12-13 13:22:31 CET
+
+Development integration found that the pending present marker did not retain the
+newly captured object baselines/actions before first apply. Keep the existing
+schema 1 and save the finite pre-claim plan under operation.plan before effects.
+This implements the already approved durable before-state requirement; it adds
+no automatic rollback, adoption or resume behavior. Pending failed applies still
+require explicit reconciliation. A real Vault/Git/fresh-job regression demonstrated
+the missing snapshot and then passed on host core 2.16 after the correction;
+final target-runtime checks remain separate evidence.
+
+The same native regression exposed a mutable inherited block condition: the
+writer marks a submission uncertain before PUT, making an outer not-uncertain
+condition skip the PUT and private scratch cleanup. Check eligibility on the
+mark task and dynamic include instead of enclosing the writer in that changing
+condition. Apply the same focused correction to instance and shared failure
+handlers; retain no-retry behavior for operations already uncertain at entry.
+This is a native correctness fix within the approved engine, not new recovery
+architecture. Only synthetic tests exercised the old unpublished path; old
+censored temporary paths cannot safely be attributed for deletion. New tests
+check their exact registered scratch cleanup; no broad temporary-file cleanup
+is selected.
+
+Whole encrypted plans can outgrow GitHub Contents inline data. Keep the same
+native engine, selected repository, credential and CAS identity, and obtain an
+omitted payload by its validated immutable blob SHA rather than following an
+API-provided download URL. GitHub documents the Contents representation limit
+and the same-permission base64 Blob interface:
+https://docs.github.com/en/rest/repos/contents#get-repository-content
+https://docs.github.com/en/rest/git/blobs#get-a-blob
+The focused compatibility tests and final source checks are in progress. No new
+service, state store, credential source or dependency is selected.
+
+Policy freshness: authoritative full review README revision
+`ee8db41797988d4e9b9fbfdf7c7b66f4dc410a36` was fetched through the existing SSH
+remote and read, preserving its checkout/branches. Browser page access failed.
+Its added simplicity, helper/native rationale and functional-test criteria match
+the standing requirements. This work applies relevant development criteria;
+formal review, APME and live end-to-end acceptance are not claimed.
+
+
+## Lifecycle delivery integration — 2026-12-13 13:00 CET
+
+Version 0.35.0 integrates the approved five-stage removal workflow, per-AAP
+consumer state and the additional encrypted shared VM registry. The fixed shared
+path is state/infrastructure/vms.yml; actual provider/domain UUIDs identify VMs,
+while AAP/project pairs identify their consumers. Creation proof is retained
+independently of the original consumer. Only last-consumer release permits whole
+volatile VM retirement. Source changes remain uncommitted at this record; the
+implementation commit reference follows publication. Live acceptance is unverified.
+
+Routine implementation choices preserve the approved design: use one native
+Vault/Git compare-and-swap engine for both state documents, parse decrypted data
+without evaluating embedded templates, retain uncertain claims, and generate
+operation tokens from the native job ID plus fresh randomness. Explicit resume
+tokens are preserved. Ansible's builtin password lookup with /dev/null supplies
+randomness without a persistent password file or new dependency. Reference:
+https://docs.ansible.com/projects/ansible-core/2.20/collections/ansible/builtin/password_lookup.html
+
+The Windows VM role retains its default login wait. Its tracked deployment
+caller explicitly delays that wait so it can first persist actual newly created
+VM identity as an incomplete receipt, then run its existing login/OS checks.
+Otherwise a login failure could hide already-created infrastructure. This is a
+compatible caller option, not a new provisioning capability or credential source.
+
+Retained cross-AAP VMs with external hooks stop before cleanup when those external
+changes lack sharing proof. No shared-network registry is added. Legacy incomplete
+receipts, unreadable restoration secrets, unsafe parent cascades, changed identities
+and conflicting collection pins retain explicit holds. The existing Elastic
+catalog's unsupported CaC layout remains blocked. Formal review, broad repeat-run
+campaigns and general shared-object version negotiation remain deferred.
+
+
+
+
+
+## Shared VM consumers across AAP instances — 2026-12-13 12:29:00 CET
+
+The user approved one shared, whole-file Vault-encrypted VM consumer registry in
+private AutoDeploy CaC alongside per-AAP records: “Add the shared VM registry and
+retire VMs only after their last consumer releases them.” This addresses the
+actual Sniper topology where multiple AAPs can reuse the same physical VM set.
+Exact user-message time is unavailable; this is the recording time.
+
+Record consumers as AAP-instance/project pairs bound to exact provider/domain
+identities. Keep deployment-creation evidence while any consumer remains; it is
+provenance, not a per-project object owner. Pre-existing/reused VMs never become
+deployment-created merely because a consumer is added. Only the last consumer
+may retire a proven deployment-created VM as a whole volatile unit. Preserve
+separate workload-created guests and backing/base images.
+
+Use the existing private repository, selected Vault and Git write credential.
+A shared compare-and-swap claim serializes VM lifecycle changes and retains
+uncertain/failed operations for reconciliation. No new service, CMDB, dependency
+installation, credential source or live provisioning/removal is selected.
+Per-AAP records continue to track AAP content/configuration. Unknown legacy usage
+must block unsafe retirement rather than be inferred from names or labels.
+Implementation, tests, publication and live acceptance remain separate outcomes.
+
+## Deployment-created VMs include volatile workload contents — 2026-12-13 12:15:55 CET
+
+The user explicitly selected retirement of deployment-created VMs as complete
+units: “yes, retire them altogether. Workload data is volatile.” This includes
+later in-guest application data and snapshots belonging to those VMs. It resolves
+the earlier ambiguity about preserving all later workload effects. The exact
+user-message time is unavailable; this is the decision recording time.
+
+Pre-existing/reused VMs and separate resources created later by workload jobs
+remain outside this removal scope. For example, AutoDeploy-created AAP instances
+and an AIOps runtime-created TRA remain preserved. A reused Satellite is not
+adopted as deployment-created. VM UUID/provenance checks, shared backing-image
+protection and bounded disk/snapshot artifact selection remain mandatory; this
+decision grants no blanket deletion by name or label and starts no live cleanup.
+
+Alternative considered: block retirement after later workload state/snapshots.
+The user rejected that retention requirement for these volatile owned VM units.
+Implementation and source tests must cover the selected whole-VM boundary; live
+acceptance and publication remain separately evidenced.
+
+## 2026-12-13 — Keep all three cleanup areas visible
+
+The user clarified that removal must include a distinct AAP configuration cleanup
+stage, matching the three deployment areas. The selected removal order is Plan →
+Infrastructure → AAP content → AAP configuration reversal → Verification. This
+supersedes the earlier four-node draft, whose content stage mixed content and
+configuration. Exact user-message time is unavailable; recorded during the
+2026-12-13 CET implementation session.
+
+The implementation keeps configuration resource keys from their recorded deploy
+phase; it does not guess the category from native object type. Each later node
+requires the same persisted operation and preceding stage completion. Consumers
+are released only after all three cleanup areas and actual result verification.
+The source draft includes five JTs and success-only workflow edges; registration,
+publication and live acceptance remain distinct outcomes. The implementation
+commit reference will be added after the code commit is known.
+
+The user also requested a follow-up after another conversation publishes the
+AutoDeploy/base separation. Review that exact published source after the current
+lifecycle work, then implement the matching removal boundary. Existing runtime
+AAP environments must remain outside installer removal. This is queued follow-up
+scope, not authority to change the other conversation's work or launch cleanup.
+
 ## 2026-12-13 — Implement the first shared lifecycle and Remove UseCase workflow
 
 Recorded 2026-12-13 11:13:52 CET; exact user-message time is unavailable.

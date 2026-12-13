@@ -1,0 +1,38 @@
+---
+- name: Refuse legacy infrastructure plans that bypass global VM protection
+  ansible.builtin.assert:
+    that: >-
+      not (usecase_infra_plan.required | bool)
+      or (usecase_infra_plan.shared_vm_required | default(false) is sameas true
+          and usecase_infra_plan.shared_vm_plan_sha256 is defined)
+    fail_msg: This infrastructure removal plan predates shared VM protection; reconcile and create a complete global plan before any stage continues.
+    quiet: true
+  no_log: true
+
+- name: Reconfirm the exact global operation before any later removal stage
+  when: usecase_infra_plan.shared_vm_required | default(false) | bool
+  no_log: true
+  block:
+    - name: Keep the shared action separate from per-instance absent state
+      ansible.builtin.set_fact:
+        usecase_shared_vm_action: remove
+        usecase_shared_vm_release_verified: false
+
+    - name: Read the actual shared operation for this workflow continuation
+      ansible.builtin.include_tasks: usecase-shared-vm-state-load.yml
+
+    - name: Confirm the same AAP project token and action without a new claim identity
+      ansible.builtin.include_tasks: usecase-shared-vm-state-claim.yml
+
+    - name: Require this instance's saved original global consumer plan
+      ansible.builtin.assert:
+        that:
+          - usecase_shared_vm_state.operation.plan is mapping
+          - usecase_shared_vm_state.operation.plan_sha256 == usecase_infra_plan.shared_vm_plan_sha256
+          - usecase_shared_vm_state.operation.plan_sha256 == (usecase_shared_vm_state.operation.plan | to_json(sort_keys=true) | hash('sha256'))
+        fail_msg: The shared VM continuation differs from the original AAP-bound plan; preserve all protection and reconcile.
+        quiet: true
+
+    - name: Restore only the confirmed original consumer release plan
+      ansible.builtin.set_fact:
+        usecase_shared_vm_plan: "{{ usecase_shared_vm_state.operation.plan }}"

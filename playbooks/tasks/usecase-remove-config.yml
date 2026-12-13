@@ -1,0 +1,23 @@
+---
+- name: Require completed content cleanup before platform configuration reversal
+  ansible.builtin.assert:
+    that: "'content' in usecase_instance_state.operation.completed_stages"
+    quiet: true
+
+- name: Restore or remove each recorded AAP configuration object through CoP
+  ansible.builtin.include_tasks: usecase-remove-object.yml
+  loop: "{{ usecase_instance_state.operation.plan.apply }}"
+  when: usecase_removal_object.key in usecase_instance_state.operation.config_keys
+  loop_control:
+    loop_var: usecase_removal_object
+    label: "{{ usecase_removal_object.key }}"
+
+- name: Record completion of the AAP configuration reversal stage
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_instance_state | combine({'operation':
+         usecase_instance_state.operation | combine({'completed_stages':
+           usecase_instance_state.operation.completed_stages | union(['config'])})}) }}
+
+- name: Persist configuration progress without claiming final verification
+  ansible.builtin.include_tasks: usecase-state-write.yml

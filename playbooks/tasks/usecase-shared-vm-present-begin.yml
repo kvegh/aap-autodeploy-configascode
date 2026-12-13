@@ -1,0 +1,15 @@
+---
+# The global claim covers the complete owning VM phase, including partial runs.
+- name: Select deployment as this shared VM operation's independent action
+  ansible.builtin.set_fact:
+    usecase_shared_vm_action: deploy
+    usecase_shared_vm_release_verified: false
+  no_log: true
+
+- name: Load the fixed cross-AAP VM registry before owning infrastructure effects
+  ansible.builtin.include_tasks: usecase-shared-vm-state-load.yml
+  no_log: true
+
+- name: Claim global VM changes before an owning deployer can create or reuse guests
+  ansible.builtin.include_tasks: usecase-shared-vm-state-claim.yml
+  no_log: true

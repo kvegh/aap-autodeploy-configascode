@@ -1,0 +1,20 @@
+---
+- name: Require this exact confirmed shared VM operation before writing
+  ansible.builtin.assert:
+    that:
+      - usecase_state_scope | default('shared_vm_registry') == 'shared_vm_registry'
+      - usecase_shared_vm_claim_confirmed | default(false) is sameas true
+      - not (usecase_shared_vm_write_uncertain | default(false) | bool)
+      - usecase_shared_vm_state is mapping
+      - usecase_shared_vm_state.schema_version == 1
+      - usecase_shared_vm_state.instance_key == 'shared-vm-registry'
+      - usecase_shared_vm_state.operation is mapping
+      - usecase_shared_vm_action is string and usecase_shared_vm_action in ['deploy', 'remove']
+      - usecase_shared_vm_state.operation.aap_instance | default('') == usecase_target_aap
+      - usecase_shared_vm_state.operation.project | default('') == usecase_operation_project
+      - usecase_shared_vm_state.operation.action | default('') == usecase_shared_vm_action
+      - usecase_shared_vm_state.operation.token | default('') == usecase_operation_token
+      - usecase_shared_vm_state.operation.status | default('') in ['in_progress', 'failed']
+    fail_msg: Shared VM writes require the exact confirmed AAP, project, action and token claim without uncertainty.
+    quiet: true
+  no_log: true

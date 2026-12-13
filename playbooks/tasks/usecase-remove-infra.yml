@@ -1,0 +1,31 @@
+---
+- name: Require the preceding complete plan
+  ansible.builtin.assert:
+    that:
+      - "'plan' in usecase_instance_state.operation.completed_stages"
+      - "'quiesce' in usecase_instance_state.operation.completed_stages"
+    quiet: true
+
+- name: Refuse retirement while any selected workload template is still running
+  ansible.builtin.include_tasks: usecase-remove-active-jobs.yml
+  loop: "{{ usecase_instance_state.operation.plan.apply }}"
+  loop_control:
+    loop_var: usecase_runtime_template
+    label: "{{ usecase_runtime_template.key }}"
+  when:
+    - usecase_runtime_template.variable in ['controller_templates', 'controller_workflows']
+    - usecase_instance_state.operation.plan.preconditions[usecase_runtime_template.key].exists | bool
+    - usecase_instance_state.operation.plan.result_state.objects[usecase_runtime_template.key].shared_by | length == 0
+
+- name: Restore and retire the recorded deployment infrastructure
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-remove.yml
+
+- name: Record verified completion of the infrastructure stage
+  ansible.builtin.set_fact:
+    usecase_instance_state: >-
+      {{ usecase_instance_state | combine({'operation':
+         usecase_instance_state.operation | combine({'completed_stages':
+           usecase_instance_state.operation.completed_stages | union(['infra'])})}) }}
+
+- name: Persist infrastructure progress without releasing shared references
+  ansible.builtin.include_tasks: usecase-state-write.yml

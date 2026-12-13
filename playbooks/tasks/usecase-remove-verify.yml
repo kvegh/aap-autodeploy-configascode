@@ -1,0 +1,49 @@
+---
+# CoP/native tasks own effects; this filter verifies saved provenance and consumers.
+# Justification: ../../README.md#use-case-lifecycle-supporting-code.
+- name: Require all three cleanup stages before final verification
+  ansible.builtin.assert:
+    that:
+      - "'infra' in usecase_instance_state.operation.completed_stages"
+      - "'content' in usecase_instance_state.operation.completed_stages"
+      - "'config' in usecase_instance_state.operation.completed_stages"
+    quiet: true
+
+- name: Verify recorded infrastructure cleanup and preservation
+  ansible.builtin.include_tasks: usecase-infra-lifecycle-verify.yml
+
+- name: Select every object whose final state must be verified
+  ansible.builtin.set_fact:
+    usecase_observation_resources: "{{ usecase_instance_state.operation.plan.verify }}"
+
+- name: Read actual post-removal AAP state through native lookups
+  ansible.builtin.include_tasks: usecase-resource-observe.yml
+
+- name: Keep the last confirmed instance claim until both removal records can commit
+  ansible.builtin.set_fact:
+    usecase_remove_precommit_state: "{{ usecase_instance_state }}"
+    usecase_remove_instance_commit_confirmed: false
+
+- name: Commit only the verified project removal and shared memberships
+  ansible.builtin.set_fact:
+    usecase_remove_verified_state: >-
+      {{ usecase_instance_state.operation.plan |
+           usecase_lifecycle_commit(usecase_observations) |
+           combine({'operation': {}}) }}
+
+- name: Persist verified global VM memberships while retaining the shared claim
+  ansible.builtin.include_tasks: usecase-shared-vm-remove-commit.yml
+
+- name: Select the verified instance result only after global consumers are durable
+  ansible.builtin.set_fact:
+    usecase_instance_state: "{{ usecase_remove_verified_state }}"
+
+- name: Persist the verified outcome and release this operation
+  ansible.builtin.include_tasks: usecase-state-write.yml
+
+- name: Confirm that the verified per-instance removal write succeeded
+  ansible.builtin.set_fact:
+    usecase_remove_instance_commit_confirmed: true
+
+- name: Release the global VM claim only after both final records are durable
+  ansible.builtin.include_tasks: usecase-shared-vm-remove-finish.yml
