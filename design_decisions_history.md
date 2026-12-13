@@ -1,5 +1,26 @@
 # Design decisions history
 
+## Correct standalone lifecycle launcher metadata — 2026-12-13 CET
+
+A standalone development launcher called the tracked infrastructure entrypoint
+without its required lifecycle-policy path. Earlier deployed tests predated
+that integration and used an existing VM; they did not verify this newer path.
+Add only the same `usecase_lifecycle_file` value already supplied by the three
+generic phase launchers. Leave the generic VM capability and AAP target-selection
+semantics unchanged. This corrects an integration regression in the authorized
+lifecycle work; no new provisioner, automatic VM retry or architectural component
+is introduced.
+
+Native regression first reproduced the original missing-input failure before
+policy/state loading in 1.522s, then passed all five scenarios (three methods):
+host core 2.16.19 in 7.105s and target core 2.20.10 in 13.206s. It uses actual
+launcher defaults and unchanged production metadata tasks with synthetic local
+policy, tests missing-input refusal and protected logging, and stops before
+state/API/VM work. No live VM execution is established by these checks. The user
+will be notified of retry readiness only after the corrected deployed inputs
+and other blocking operations are verified. Private implementation `0d5bd8bc95fc407ca0d643256f15731e1d67ef47` was
+pushed and independently confirmed on remote main. Deployed readback is pending.
+
 ## Approve explicit saved-plan continuation — 2026-12-13 CET
 
 The user approved a guarded continuation path for the selected disposable AAP
