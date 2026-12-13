@@ -1,5 +1,23 @@
 # Design decisions history
 
+## 2026-12-13 — Resolve only the Controller modules used for labels (0.33.1)
+
+The first selected-test label application, GET-only verification and unchanged
+repeat passed. Native Ansible nevertheless emitted a deprecation warning while
+resolving every member of the certified Controller action group, including an
+unused legacy role module. No deprecated role task or RBAC write ran.
+
+Replace that broad module-default group with explicit defaults for the four used
+certified modules and a shared YAML anchor. All four resolved dictionaries are
+exactly equal to the old group; every other task value is unchanged. This removes
+unused module metadata resolution without changing credentials, API behavior,
+labels, dependencies or scope. Only the selected test AAP is authorized for the
+rollout; production is excluded. Syntax and strict offline lint passed. A final
+same-state application and independent verification of this warning correction
+remain pending; the private companion owns exact target/results. This is not a
+formal whole-project review. Implementation reference follows publication.
+
+
 ## Correct the public label-rollout scope record — 2026-12-13 11:05:12 CET
 
 Label-only application is authorized on the selected base-configured test

@@ -90,7 +90,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.33.0**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.33.1**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the

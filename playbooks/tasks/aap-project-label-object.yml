@@ -22,13 +22,16 @@
       - last_queued
       - next_run
   module_defaults:
-    group/ansible.controller.controller:
+    ansible.controller.label: &aap_label_controller_login
       controller_host: "{{ aap_hostname }}"
       controller_username: "{{ aap_username | default(omit) }}"
       controller_password: "{{ aap_password | default(omit) }}"
       controller_oauthtoken: "{{ aap_token | default('') }}"
       validate_certs: true
       request_timeout: 45
+    ansible.controller.job_template: *aap_label_controller_login
+    ansible.controller.workflow_job_template: *aap_label_controller_login
+    ansible.controller.schedule: *aap_label_controller_login
     ansible.builtin.uri:
       headers: "{{ {'Authorization': 'Bearer ' ~ aap_token} if aap_token | default('') | length > 0 else {} }}"
       url_username: "{{ aap_username if aap_token | default('') | length == 0 else omit }}"
