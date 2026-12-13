@@ -45,6 +45,22 @@ the AAP workflow ends at stage 70 and registers deployer definitions without
 installing or launching use cases. This operational run changes no architecture
 or native/bootstrap behavior; later workloads and restore tests remain separate.
 
+## Software/subscription-only fixture for a native test
+
+To prepare an additional clean AAP for a user-run native base test, use individual
+jobs rather than the full AAP workflow. Allocate once with **30 AutoDeploy -
+Deployment version**, confirm the returned generation, then run31 →40 →50 →51 →52
+in order. Those later jobs take `autodeploy_deployment_version: vNN` for the
+confirmed generation; `deployment_version` is only stage30's optional selection.
+Preserve existing guests and check capacity and name/disk/IP conflicts first.
+Never retry an uncertain empty allocation without reconciling its actual effects.
+
+Complete only subscription attachment through the existing service-account path
+or subscription wizard. Do not run full stage60/70. Verify trusted HTTPS, the
+subscription and preserved factory state before the user runs the native base
+entrypoint. Preparing a target inventory/command does not execute that test.
+Environment-specific selections and receipts stay in the private companion.
+
 ## Repository continuity and current limits
 
 The recovery baseline is this repository, its private companion and established

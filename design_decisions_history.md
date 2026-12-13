@@ -1,6 +1,19 @@
 # Design decisions history
 
 
+## 2026-12-13 01:54 CET — Separate a licensed fixture from the user's native test
+
+The user selected another software/subscription-only AAP and approved preparing
+its API inventory and exact native command. Actual platform/base configuration
+remains for the user to run. Reuse individual existing30–52 jobs, the existing
+certified subscription role and selected protected inputs; preserve other guests.
+Later jobs require `autodeploy_deployment_version` for the confirmed generation;
+the optional stage30 `deployment_version` is a different input. No new workflow,
+subscription helper, image source, credential store or architecture is selected.
+The private companion owns target data/current receipts. This documents the
+existing fixture path and approved boundary; executable version remains0.32.1.
+
+
 ## 2026-12-12 23:10 CET — Complete the selected rebuild and stop at base
 
 The user-selected test-host retirement/reinstall and fresh normal AAP deployment
