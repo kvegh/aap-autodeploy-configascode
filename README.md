@@ -3,7 +3,8 @@
 Release **0.35.3** aligns two optional shared-credential descriptions with their
 base definitions in the private CaC. The unchanged read-only guard caught the
 mismatch before content application. The corrected full 44-resource pure plan
-passes; live retry remains pending. Runtime code and credential inputs are unchanged.
+passes. The live retry failed during native Ansible planning; acceptance remains
+incomplete. Runtime code and credential inputs are unchanged.
 Commit `8183f3b59fecd0ca0ea8c743c45be1a265d43d09` was independently matched on remote main.
 
 Patch **0.35.2** corrects read-only lifecycle-checker cleanup: a selected local

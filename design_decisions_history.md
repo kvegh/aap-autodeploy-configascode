@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Record terminal native-worker failure and held acceptance — 2026-12-13 CET
+
+The live content retry terminated during pure present planning with Ansible's
+worker-dead error. The API does not establish OOM or another underlying cause.
+Fresh API/state observations show the prior base retained, no optional objects,
+zero tracked content objects and no active jobs. Acceptance remains incomplete.
+Offline synthetic native tests reproduce severe lazy-container copying cost;
+that finding does not prove the live worker's death cause. No runtime correction
+or architecture proposal has been implemented or selected. Further test runs
+remain held pending the user's existing decision; source version stays 0.35.3.
+
 ## Publish shared-description correction 0.35.3 — 2026-12-13 14:58:03 CET
 
 Implementation/release commit `8183f3b59fecd0ca0ea8c743c45be1a265d43d09` and companion
