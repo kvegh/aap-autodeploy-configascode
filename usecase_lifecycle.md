@@ -180,6 +180,7 @@ not real AAP or hypervisor acceptance.
 
 ```sh
 python3 -m unittest discover -s tests -p 'test_usecase_lifecycle.py'
+python3 -m unittest discover -s tests -p 'test_autodeploy_removal_boundary.py'
 python3 -m unittest discover -s tests -p 'test_usecase_state_io.py'
 python3 -m unittest discover -s tests -p 'test_usecase_state_large_io.py'
 python3 -m unittest discover -s tests -p 'test_usecase_failure_state_io.py'

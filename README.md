@@ -5,17 +5,32 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
-Published source **0.35.0** adds **Remove UseCase from AAP**: Plan → Infrastructure →
+Working source **0.35.1** includes **Remove UseCase from AAP**: Plan → Infrastructure →
 AAP content → AAP configuration reversal → Verification. It tracks per-AAP object
 consumers and cross-AAP VM consumers in private encrypted CaC. Read the
 [lifecycle procedure and verification limits](usecase_lifecycle.md); live removal
 acceptance remains unverified.
-Implementation `47e60516d64276bac87dd3d29d324b0668db1905` was independently verified on remote main.
+Functional 0.35.0 implementation `47e60516d64276bac87dd3d29d324b0668db1905` was independently verified on remote main.
 
 The [use-case label naming decision](design_decisions_history.md#2026-12-13--use-case-label-names-selected-table-only)
 records the six user-selected names and the remaining proposals. This is a naming
 record; installed AAP labels are unchanged. The VM lifecycle verification fixture
 is internal test content, not a separate demo use case.
+
+## Optional AutoDeploy removal boundary (0.35.1)
+
+The follow-up source check confirms that the separate AutoDeploy catalog has no
+infrastructure playbook and explicitly no platform configuration tree. Removing
+its recorded tooling does not provision or retire the AAP guests created later
+by its jobs. AAP Base execution objects and shared dependencies remain protected;
+labels do not select deletion. Later untracked or changed inventory children
+cause a preflight hold rather than deletion of their parent.
+
+This patch adds targeted regression coverage and documentation; production
+lifecycle behavior and CaC object payloads are unchanged from 0.35.0. Four
+focused tests passed on core 2.20.10/Python 3.12.15 in 52.969 seconds. The source
+checks use small projections aligned to the actual catalog plus the existing
+native five-stage NoInfra fixture. They do not establish live acceptance.
 
 ## Separate base resources from the optional AutoDeploy use case (0.34.0)
 
@@ -145,7 +160,7 @@ service or deletion of existing records is part of repository continuity.
 Repository-only continuation/recreation remains a goal until exercised; these
 documentation changes do not prove a fresh rebuild.
 
-Executable capability is **0.35.0**, including image-free native AAP base configuration and the read-only live Git inventory
+Executable capability is **0.35.1**, including image-free native AAP base configuration and the read-only live Git inventory
 checker. Earlier 0.30.0 behavior remains: stage 52 retries the AAP product installer
 once automatically, a workaround for an installer rerun race (see
 [Known issues](#known-issues)). Earlier 0.29.0 runtime shared-input readers use the

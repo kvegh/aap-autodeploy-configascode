@@ -1,5 +1,38 @@
 # Design decisions history
 
+## AutoDeploy boundary verification patch 0.35.1 — 2026-12-13 CET
+
+Bounded comparison found no missing policy/schema/selection mapping after the
+published base split. Current AutoDeploy has no infrastructure playbook and an
+explicit null configuration tree; its optional objects exclude base launchers.
+Keep production behavior and CaC payloads unchanged. Add source-aligned pure
+regressions plus the existing native five-stage NoInfra harness, covering base
+and runtime preservation, pre-existing label retention and later-child holds.
+This patch is verification/documentation, not another runtime feature.
+
+The private companion records exact source revisions and source-only evidence,
+plus an explicitly unapproved first live-test proposal on v41 that preserves
+all VMs and the reserved v42 fixture. No live authority, source secret handling
+change, new component or general shared-object versioning is introduced.
+All four focused boundary tests passed on core 2.20.10/Python 3.12.15
+in 52.969 seconds (session 94699, exit 0). The actual private tree compiles to
+44 descriptors; native tests intentionally use minimal source-aligned projections,
+not a live full-tree import. Implementation/publication references follow.
+
+
+## Verify optional AutoDeploy removal after the base split — 2026-12-13 13:33:13 CET
+
+The user requested this follow-up after the current lifecycle implementation.
+Paired0.35.0 source is now independently published, so inspect the actual0.34.0
+base split and current selected resources. Preserve AAP Base execution objects,
+shared credentials and generic VM capabilities; removal selects only optional
+AutoDeploy deployment effects. AAP environments created later by its runtime
+jobs remain outside removal. Add focused regression evidence and necessary
+CaC/code corrections, with no live execution or new architecture. This records
+existing user direction before any follow-up code changes; implementation and
+verification outcomes follow separately.
+
+
 ## Publish lifecycle source 0.35.0 — 2026-12-13 13:31:07 CET
 
 Implementation commit `47e60516d64276bac87dd3d29d324b0668db1905` delivers the approved per-instance shared-object
