@@ -4404,7 +4404,9 @@ base launchers remain available. Existing objects are not implicitly deleted;
 a live migration needs an explicitly selected target and reference checks.
 
 Version 0.34.0 records the paired CaC capability. Source checks and live evidence
-are recorded in the README; implementation commit is pending until commit creation.
+are recorded in the README. Public implementation/test/documentation commit:
+`67e63d021c1c0b70dc68b19c8c82eb4229ce189d`. Paired private CaC implementation
+commit: `c030450201893dc71a96785aa35f4c6783eee888`.
 No live target, provisioning, removal or workload execution is authorized by
 this decision record. The separately owned removal workflow and deferred
 documentation generator remain outside this task.
