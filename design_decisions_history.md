@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Publish AutoDeploy verification patch 0.35.1 — 2026-12-13 13:40:51 CET
+
+Patch commit `fc9243ca2f8202ec02adb76e62e070cfd50b6d02` records the bounded AutoDeploy/base removal verification,
+source-aligned regression evidence and current documentation. SSH push was
+followed by a fresh remote main lookup matching that exact commit. Functional
+0.35.0 production code and CaC payloads are unchanged. The prepared v41 test
+proposal remains unapproved; no live application or deletion was executed.
+
+
 ## AutoDeploy boundary verification patch 0.35.1 — 2026-12-13 CET
 
 Bounded comparison found no missing policy/schema/selection mapping after the
