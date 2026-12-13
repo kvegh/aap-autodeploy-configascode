@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Approve explicit saved-plan continuation — 2026-12-13 CET
+
+The user approved a guarded continuation path for the selected disposable AAP
+acceptance import. This selects the existing-runner extension proposed after a
+partial failure: bind the original stored plan, exact operation identity and
+encrypted file version; verify partial-object identities, modification versions,
+source-generated children and drift; complete only original remaining effects;
+reuse native CoP application and canonical verification/completion. Keep the
+original before-state and shared contributions, and stop if ownership cannot be
+established. No generic adoption, claim reset, rollback or automatic retry loop
+is approved. Implementation, offline regression evidence and live execution are
+separate outcomes. Current unrelated user activity requires a fresh preflight
+before the selected live continuation. Exact answer time was not retained here.
+
 ## Correct CoP workflow alias precedence — 2026-12-13 CET
 
 A live integration attempt exposed parent workflow creation being skipped before
