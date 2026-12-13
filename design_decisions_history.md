@@ -15,7 +15,7 @@ labels, dependencies or scope. Only the selected test AAP is authorized for the
 rollout; production is excluded. Syntax and strict offline lint passed. A final
 same-state application and independent verification of this warning correction
 remain pending; the private companion owns exact target/results. This is not a
-formal whole-project review. Implementation reference follows publication.
+formal whole-project review. Implementation: `541959de6ca42c19e1031de7c34c93a5a307c9db`.
 
 
 ## Correct the public label-rollout scope record — 2026-12-13 11:05:12 CET
