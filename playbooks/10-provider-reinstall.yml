@@ -1,9 +1,10 @@
 ---
-# Reinstall one explicitly confirmed dedicated server with Rocky Linux 9 and
-# wait until it answers on SSH again.
-#
-# This playbook erases the target. It makes no provider write before both the
-# target confirmations and the production exclusion have passed.
+# Reinstall one confirmed dedicated server with Rocky Linux 9 and wait until
+# the new installation answers on SSH. This erases the target: no provider
+# write happens before the confirmations and the production exclusion pass.
+# SSH alone cannot tell the provider's rescue system from the new system, so
+# the last tasks compare the server's host keys with the keys the provider
+# reports for the last installation.
 #
 # Required variables, from the CaC inventory and the provider credential:
 #   robot_username, robot_password   provider API account
@@ -16,18 +17,10 @@
 #
 # Credentials: the provider API credential.
 #
-# This play writes nothing into the AAP inventory. It runs on localhost and
-# reaches the reinstalled server on port 22 by address itself; the next stage
-# to log in, the host access bootstrap, sets port 22 in its own play.
-#
 # Required confirmations, supplied by the job template survey:
 #   robot_confirm_server_number      must equal robot_server_number
 #   robot_confirm_server_ip          must equal robot_expected_server_ip
 #   robot_confirm_erase              must be "ERASE <robot_server_number>"
-#
-# Reaching SSH again does not prove the installation is fresh. The final tasks
-# prove the server presents the host keys the provider reports for the last
-# installation, which only the finished installation has.
 
 - name: Reinstall the confirmed provider server with Rocky Linux 9
   hosts: localhost

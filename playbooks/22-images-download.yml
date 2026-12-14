@@ -1,19 +1,11 @@
 ---
-# Download the VM images and installer files (for example the AAP setup
-# bundle, which the AAP VM create stage copies into the AAP VM) from Google
-# Drive and prove their pinned SHA-256 checksums.
-#
-# Images already present are not downloaded again; every run checks the
-# checksums of all images. The free-space check runs only when at least one
-# image is missing, so a rerun after a complete download does not fail on the
-# space the images use. The image directories, their virt_image_t label
-# and their owner come from the storage stage; new files inherit the label.
-# No owner or mode is set per file: root-owned 0644 files are readable by
-# qemu, and libvirt's dynamic ownership takes over the disks of a VM when it
-# starts.
-#
-# Runs as the automation account on the managed port (the CaC host's
-# ansible_port, derived from host_ssh_port).
+# Download the VM images and installer files from Google Drive and check
+# their pinned SHA-256 checksums. Present files are not downloaded again; all
+# checksums are checked on every run. The free-space check runs only when a
+# file is missing, so a rerun does not fail on the space the images use.
+# Files inherit the virt_image_t label of the storage stage's directories. No
+# owner or mode is set: qemu reads root-owned 0644 files, and libvirt takes
+# over the disks of a VM when it starts.
 #
 # Required variables, from the CaC inventory unless noted:
 #   images_download            list of {remote, dest, sha256}, e.g.
@@ -81,9 +73,8 @@
         group: root
         mode: "0700"
 
-    # The same Drive access production uses, kept on purpose: this is a demo
-    # environment (decided 2026-11-18). Written every run; rclone may rewrite
-    # the file when it refreshes the access token.
+    # The same Drive access as production, on purpose (demo environment).
+    # Written every run: rclone may rewrite it when it refreshes the token.
     - name: Write the Drive access configuration
       ansible.builtin.copy:
         content: "{{ images_rclone_conf }}"

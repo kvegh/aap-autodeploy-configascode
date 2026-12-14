@@ -4,13 +4,11 @@
 #
 # Base only. nginx runs from here on: its catch-all server answers only
 # Let's Encrypt challenges and refuses TLS handshakes, so it needs no
-# certificate. fail2ban runs with the sshd jail only. Every use case brings
-# its own nginx vhost (conf.d), certificate, basic-auth file and fail2ban
-# jails for its nginx logs (jail.d). Use case
-# vhosts reference the shared /etc/letsencrypt/ssl-dhparams.pem and must not
-# include certbot's options-ssl-nginx.conf, which is not installed. The AAP
-# login rate limit (limit_req_zone and the vhost's limit_req) protects AAP's
-# login, so it comes with the AAP deployment, not here.
+# certificate. fail2ban runs with the sshd jail only. Each use case brings its
+# own vhost (conf.d), certificate, basic-auth file and fail2ban jails
+# (jail.d). Use-case vhosts use the shared /etc/letsencrypt/ssl-dhparams.pem;
+# certbot's options-ssl-nginx.conf is not installed. The AAP login rate limit
+# comes with the AAP deployment.
 #
 # Required variables, from the CaC inventory:
 #   host_web_edge_packages   nginx, certbot and fail2ban packages

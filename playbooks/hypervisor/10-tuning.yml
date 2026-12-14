@@ -1,14 +1,10 @@
 ---
 # Disk write limits and memory page sharing (KSM) for the VMs.
 #
-# The byte-based write limits come from an incident on 2026-10-29: a
-# four-minute writeback backlog on the slow RAID1 SSDs froze all VMs.
-#
-# KSM is set through a tmpfiles.d file on purpose (decided 2026-11-17), not
-# through the certified kernel_settings role. That role works through TuneD,
-# whose virtualization profiles set the write limits as percentages, which
-# would silently replace the byte values above. tmpfiles.d writes the three
-# KSM values at every boot without TuneD.
+# Byte-based write limits: a long writeback backlog on the slow RAID1 SSDs
+# once froze all VMs. KSM is set through tmpfiles.d, not the certified
+# kernel_settings role: that role uses TuneD, whose virtualization profiles
+# set percentage write limits that would replace the byte values.
 #
 # Required variables, from the CaC inventory, shared with the post-reboot check:
 #   host_tuning_sysctls   list of {name, value}, written to sysctl.d

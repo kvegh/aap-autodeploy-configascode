@@ -1,11 +1,8 @@
 ---
 # SELinux mode and booleans.
 #
-# The CaC sets permissive on purpose: this is a demo environment (decided
-# 2026-11-17). The booleans and directory labels are still set, so switching
-# to enforcing later only means changing host_selinux_state. The mode is
-# shared with the post-reboot check. The SSH port label is set by the host
-# access bootstrap, where the port is configured.
+# The CaC sets permissive on purpose (demo environment). Booleans and labels
+# are still set, so enforcing later only means changing host_selinux_state.
 #
 # Required variables, from the CaC inventory:
 #   host_selinux_state      enforcing, permissive or disabled

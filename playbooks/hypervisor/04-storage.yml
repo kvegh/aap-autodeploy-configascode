@@ -1,14 +1,11 @@
 ---
 # VM image directories and their libvirt storage pools.
 #
-# The directories get the virt_image_t SELinux label directly; on a fresh host
-# they are empty, so no relabelling is needed. /opt/images, where the image
-# download stage puts the prebuilt images, is a plain directory, not a pool,
-# as in production (group libvirt, setgid). The libvirt group comes with the
-# libvirt packages of the virtualization stage.
-# community.libvirt.virt_pool takes one action per call, so define, start and
-# autostart are three tasks.
-# An existing pool is never redefined.
+# The directories get the virt_image_t label directly; they are empty on a
+# fresh host, so no relabelling is needed. /opt/images is a plain directory,
+# not a pool. community.libvirt.virt_pool takes one action per call, so
+# define, start and autostart are three tasks; an existing pool is never
+# redefined.
 #
 # Required variables, from the CaC inventory:
 #   host_storage_pools        list of {name, path, owner, group, mode},

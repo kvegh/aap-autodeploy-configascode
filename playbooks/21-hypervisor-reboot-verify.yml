@@ -1,21 +1,11 @@
 ---
-# Reboot the finished hypervisor and prove that the host setup survives a boot.
-#
-# Host setup and the host access bootstrap write state that only a boot
-# exercises: service enablement, the rasdaemon drop-in, sysctl.d, tmpfiles.d
-# for KSM, libvirt autostart, the sshd drop-in, permanent firewall rules and
-# the SELinux configuration. Every module reports success at setup time; the
-# rasdaemon start race was only visible after a reboot. There is no check
-# before the reboot: the host access bootstrap proved login and sudo on the
-# managed port, and every module reports its own success.
-#
-# Runs as the automation account on the managed port (the CaC host's
-# ansible_port, derived from host_ssh_port). There is no fallback to port 22 or root: a fallback would hide a
-# broken SSH setup. The reboot module reconnects the same way, so its return already
-# proves the managed login after the boot.
-#
-# Expected values are the CaC inventory variables the setup stages read too,
-# so the setup and the check cannot drift apart.
+# Reboot the finished hypervisor and prove that the setup survives a boot.
+# Service enablement, sysctl.d, tmpfiles.d, libvirt autostart, the sshd
+# drop-in, permanent firewall rules and the SELinux mode take effect only at
+# boot; a service start race was found only this way. The reboot module
+# reconnects as the automation account on the managed port, so its return
+# proves that login; there is no fallback to port 22 or root. Expected values
+# are the same CaC variables the setup stages read.
 #
 # Required variables, all from the CaC inventory:
 #   host_libvirt_networks   as for the libvirt networks stage: name, active, autostart
@@ -131,8 +121,7 @@
         label: "{{ item.source }}"
 
     # The network checks run last and from the execution environment, so they
-    # also prove the permanent firewall rules. The web ports are not checked:
-    # nginx does not run until the AAP deployment starts it.
+    # also prove the permanent firewall rules.
     - name: Require port 22 closed on the public address from outside
       ansible.builtin.wait_for:
         host: "{{ dns_host_ipv4 }}"

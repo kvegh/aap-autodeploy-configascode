@@ -1,10 +1,8 @@
 ---
-# Publish a public DNS name on the rebuilt host's address, for example
-# host.<zone> or, through its own job template, aap27.vXY.<zone>, and wait
-# until public DNS resolves it.
-#
-# This playbook only creates or corrects the new name. It never deletes a
-# name: older versions may still belong to live instances.
+# Publish a public DNS name on the rebuilt host's address and wait until
+# public DNS resolves it. It never deletes a name: other instances may still
+# use older names. No maintained collection has a GoDaddy DNS module, so
+# ansible.builtin.uri calls the GoDaddy v3 API.
 #
 # Required variables, from the DNS credential, the CaC inventory and the job
 # template:
@@ -15,9 +13,6 @@
 #   host_fqdn                       full host name, a job-time template in the CaC
 #   dns_host_ipv4                   public IPv4 of the rebuilt host
 #   dns_ttl                         TTL of the A record in seconds
-#
-# The record is written through the GoDaddy v3 API with ansible.builtin.uri:
-# no maintained collection has a GoDaddy DNS module.
 
 - name: Publish the host DNS name of this deployment
   hosts: localhost

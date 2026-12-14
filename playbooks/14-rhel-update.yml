@@ -1,14 +1,9 @@
 ---
 # Update a RHEL 9 host to the latest packages and reboot if anything changed.
-#
-# Runs after the conversion stage, and can be reused as a plain update job.
-# No final RHEL check here: the conversion stage has just proved RHEL 9 with a
-# Red Hat kernel, and an update from Red Hat repositories cannot change that.
-# A failed reboot fails the reboot module itself.
+# Also usable as a plain update job.
 #
 # Required inventory: the host in group autodeploy_target, reachable over SSH
-# as the automation account, registered to Red Hat repositories. (VMs are
-# updated by the role rhel_vm when they are created.)
+# as the automation account, registered to Red Hat repositories.
 
 - name: Update RHEL to the latest packages
   hosts: autodeploy_target

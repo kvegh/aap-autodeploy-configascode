@@ -2,9 +2,8 @@
 # Base settings of the hypervisor: EPEL, names, timezone, packages and the
 # always-on local services (performance history and hardware health).
 #
-# EPEL comes first so every later stage can rely on it (certbot and fail2ban in
-# the web edge stage, rclone in the image download). CodeReady Builder is not
-# enabled: no package we install, nor any of their dependencies, comes from it.
+# EPEL comes first: certbot, fail2ban and rclone come from it. CodeReady
+# Builder is not needed by any installed package.
 #
 # Required variables, from the CaC inventory unless noted:
 #   host_short_name, host_fqdn      host names, job-time templates in the CaC
@@ -60,13 +59,11 @@
         name: "{{ host_base_packages }}"
         state: present
 
-    # RHEL 9 still ships rasdaemon 0.6.7, whose unit runs "rasdaemon --enable"
-    # in parallel with the daemon start (ExecStartPost). The daemon can then
-    # fail to open its tracing clock and exit, leaving the service inactive.
-    # This was observed on the rebuilt host after a reboot in November 2026.
-    # Upstream issue: https://github.com/mchehab/rasdaemon/issues/74 (fixed in
-    # newer rasdaemon). Running the enable step before the start serializes
-    # it. Remove this drop-in once RHEL ships a fixed rasdaemon.
+    # RHEL 9's rasdaemon 0.6.7 runs "rasdaemon --enable" in parallel with the
+    # daemon start (ExecStartPost); the daemon can then exit after a reboot.
+    # Running the enable step before the start serializes it. Remove this
+    # drop-in once RHEL ships a fixed rasdaemon (upstream issue:
+    # https://github.com/mchehab/rasdaemon/issues/74).
     - name: Create the rasdaemon drop-in directory
       ansible.builtin.file:
         path: /etc/systemd/system/rasdaemon.service.d
