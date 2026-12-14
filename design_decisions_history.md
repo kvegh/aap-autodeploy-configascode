@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Stage 52 keeps the private repository download — 2026-12-15 00:02 CET
+
+User decision (2026-12-15 00:02 CET, in chat): keep the run-time download of the private
+repository and the Vault decryption for the installer secrets. Rejected
+alternative: a custom AAP credential with the installer secrets. The source
+AAP already holds the Vault password and the GitHub token, so the credential
+adds no security; it needs two more CaC objects and a CaC apply after each
+password change; and the download code stays anyway for stages 60, 70, the
+instance retire, the CaC apply and the use-case download. To be revisited
+for all stages at the stage 60 review (token write-back).
+
 ## Stage 52: Gateway check on the VM removed — 2026-12-14 23:34 CET
 
 User decision (2026-12-14 23:34 CET, in chat): remove the Gateway ping on the VM after the
