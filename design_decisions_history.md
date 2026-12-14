@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Stage 40 implemented; sudo rule with ansible.builtin.copy — 2026-12-14 22:55 CET
+
+User decision (2026-12-14 22:55 CET, in chat): the installer account's sudo rule uses
+`ansible.builtin.copy` with the `visudo` check (certified ansible-core before
+community.general; same method as stage 12). For a sudoers.d drop-in, copy
+owns the whole one-line file; lineinfile fits shared files only.
+Imported unchanged from 4a433d7 (`3679716`); changed (`12a1cc3`): the VM is added with
+`add_host` at `vm_address`; the cold snapshot play is gone (decision above);
+the sudo rule as decided. Agent choices: the address expression moves into
+the CaC as `vm_address` (defined once next to `vm_name`, used by stages 31,
+40 and 52) instead of a copy in each stage; the one-task file
+`tasks/aap-vm-host-add.yml` is not ported: stages 40 and 52 carry the
+add_host task inline. Verified: syntax checks of stages 31 and 40.
+
 ## Cold snapshots removed — 2026-12-14 22:51 CET
 
 User decision (2026-12-14 22:51 CET, in chat): remove the two cold snapshots per deployment
