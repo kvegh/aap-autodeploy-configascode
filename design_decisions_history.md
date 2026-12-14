@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Standalone entry point stays — 2026-12-15 00:07 CET
+
+User decision (2026-12-15 00:07 CET, in chat): keep `configure-aap-from-scratch.yml` and the
+local-path mode (`cac_repository_path`): a fresh standalone AAP that was not
+installed by the AAP deploy workflow must get its configuration too. Its
+checks are reviewed when the playbook is ported.
+
 ## Stage 52 implemented — 2026-12-15 00:04 CET
 
 Implements the approved stage 52 decisions (imported unchanged from 4a433d7
