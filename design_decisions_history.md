@@ -1,5 +1,15 @@
 # Design decisions history
 
+## AAP address range .100-.199 — 2026-12-14 20:03 CET
+
+User decision (2026-12-14 20:03 CET, in chat): the AAP VM address range of the internal
+network becomes `.100`-`.199` (was `.125`-`.134`, user decision 2026-12-04);
+the free block shrinks from `.80`-`.124` to `.80`-`.99`. The other ranges of
+the address plan stay (project ranges `.20`-`.79` per the decisions of
+2026-12-08 and 2026-12-11, DHCP pool `.200`-`.254`). Checked against the old
+documentation and history before the decision. The address rule inside the
+range is a separate question.
+
 ## CMDB first, then the jobs align — 2026-12-14 19:36 CET
 
 User decision (2026-12-14 19:36 CET, in chat): every intended change starts in `cmdb.yml`;
