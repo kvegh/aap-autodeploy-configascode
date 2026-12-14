@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Shorter comment headers; stage 12 as the approved example — 2026-12-14 12:43 CET
+
+User decision (2026-12-14 12:43 CET, in chat): approve review point 5 (necessity 5/10) and
+the stage 12 example. Style: each header keeps the purpose, the inputs and
+the non-obvious reasons; text that task names already say, history and dates
+(kept in this file) and explanations of normal module behaviour go away.
+Comments next to unusual tasks stay. Stage 12 imported unchanged from 4a433d7
+(`26c6077`), header shortened from 79 to 51 lines (`6fffd67`); no task
+changed. Verified: `ansible-playbook --syntax-check`.
+
 ## Stage 22: free-space check kept — 2026-12-14 12:39 CET
 
 User decision (2026-12-14 12:39 CET, in chat): keep the free-space check if it runs in less
