@@ -7,8 +7,8 @@
 # then virt-install with autostart. Only a VM created in this run is
 # registered, grown and updated. A rerun with the VM defined changes nothing.
 #
-# Address rule: the AAP address range start plus the version number, for
-# example v43 -> .100 + 43 = .143. The MAC is generated from the hypervisor and
+# Address rule (vm_address in the CaC): the AAP address range start plus the
+# version number, for example v43 -> .100 + 43 = .143. The MAC is generated from the hypervisor and
 # the VM name, so a rerun gives the same MAC and address. After an interrupted
 # first run, retire the VM and deploy the same version again.
 #
@@ -28,7 +28,7 @@
 #   vm_vcpus               virtual CPUs
 #   vm_memory_mib          memory in MiB
 #   vm_network             libvirt network
-#   net_internal           internal network: aap_address_range.start
+#   vm_address             VM address: AAP range start plus the version number
 #   aap_installer_bundle   setup bundle on the hypervisor (image download stage)
 #   aap_installer_sources_dir   directory in the VM the bundle is copied to
 #   host_automation_user   automation account, the user of the AAP machine credential
@@ -39,10 +39,6 @@
   become: true
   gather_facts: false
   vars:
-    vm_address: >-
-      {{ net_internal.aap_address_range.start | regex_replace('[0-9]+$', '') }}{{
-      net_internal.aap_address_range.start.split('.')[-1] | int
-      + autodeploy_deployment_version | regex_replace('^v', '') | int }}
     aap_vm_profile:
       name: "{{ vm_name }}"
       mac: "{{ '52:54:00' | community.general.random_mac(seed=inventory_hostname ~ vm_name) }}"

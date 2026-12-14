@@ -1,56 +1,39 @@
 ---
-# Prepare the operating system of the VM of a deployment version for the AAP
-# installer.
+# Prepare the operating system of the AAP VM of a deployment version for the
+# AAP installer: trust the shared AutoDeploy CA, resolve the VM's name locally,
+# create the installer account with passwordless sudo and lingering, install
+# the packages the installer needs. Registration, root growth and the package
+# update already happened when stage 31 created the VM. Rerunnable: every step
+# converges.
 #
-# Registration, root growth and the package update happen once, when the VM
-# create stage builds the VM (role rhel_vm, user decision 2026-12-08: no
-# update or reboot on reruns). This stage: cold snapshot before the install;
-# trust the shared AutoDeploy CA, resolve the VM's name locally, create the
-# installer account with passwordless sudo and lingering, install the
-# packages the installer needs. The plain RHEL 9.9 image has none of this
-# (the golden image had the account and the packages).
+# The AAP inventory holds no host for the VM. The first play adds it to this
+# run's in-memory inventory as vm_name, at vm_address (range start plus the
+# version number), reached through the hypervisor. The second play targets it
+# by pattern, because a play's hosts cannot read inventory variables.
 #
-# The first play adds the VM to this run's in-memory inventory as vm_name,
-# aap<AAP version>-<deployment version>, with the address derived as in the
-# VM create stage (tasks/aap-vm-host-add.yml); the AAP inventory holds no host
-# for it. The VM's plays target that host (a play's hosts cannot read
-# inventory variables, so the pattern stays here); the snapshot runs on the
-# hypervisor in autodeploy_target.
-#
-# Rerunnable: an existing snapshot is kept and the VM is not shut down for it
-# again; the other steps converge.
-#
-# Credentials: the hypervisor's machine credential (both SSH hops).
+# Inventory: run with the AAP launch limit set to one hypervisor of group
+# autodeploy_target. Credentials: the hypervisor's machine credential (both
+# SSH hops).
 #
 # Required variables, from the workflow or the CaC inventory:
-#   autodeploy_deployment_version   deployment version, for example v29
-#   vm_name, vm_fqdn                VM / in-memory host name and its DNS name
-#   vm_network, vm_connection       VM address (its reservation) and connection,
-#                                   see tasks/aap-vm-host-add.yml
-#   vm_snapshot_names               dict: before_install, after_install
-#   vm_shutdown_timeout             seconds the guest may take to power off
+#   autodeploy_deployment_version   deployment version, for example v43
+#   vm_name, vm_fqdn, vm_address    VM / in-memory host name, DNS name, address
+#   vm_connection                   ansible_fqdn, ansible_ssh_common_args
 #   vm_packages                     packages the installer needs
 #   aap_install_user                account that runs the installer and the
 #                                   AAP containers
 #   autodeploy_ca_cert              shared AutoDeploy CA certificate
 
-- name: Add the VM to this run
+- name: Add the AAP VM to this run
   hosts: autodeploy_target
-  become: true
   gather_facts: false
   tasks:
-    - name: Add the AAP VM to this run
-      ansible.builtin.import_tasks: tasks/aap-vm-host-add.yml
-
-- name: Take the cold snapshot before the install
-  hosts: autodeploy_target
-  become: true
-  gather_facts: false
-  tasks:
-    - name: Snapshot the VM
-      ansible.builtin.import_tasks: tasks/vm-cold-snapshot.yml
-      vars:
-        vm_snapshot: "{{ vm_snapshot_names.before_install }}"
+    - name: Add the AAP VM with its address and connection values
+      ansible.builtin.add_host:
+        name: "{{ vm_name }}"
+        ansible_host: "{{ vm_address }}"
+        ansible_fqdn: "{{ vm_connection.ansible_fqdn }}"
+        ansible_ssh_common_args: "{{ vm_connection.ansible_ssh_common_args }}"
 
 - name: Prepare the VM for the installer
   hosts: "aap*-{{ autodeploy_deployment_version }}"
@@ -73,7 +56,7 @@
       notify: Rebuild the trust store
 
     # Public DNS points the VM's name at the hypervisor; on the VM it must
-    # resolve to the VM itself, at the address the first play derived.
+    # resolve to the VM itself.
     - name: Resolve the VM's name to the VM
       ansible.builtin.lineinfile:
         path: /etc/hosts
@@ -92,11 +75,15 @@
         name: "{{ aap_install_user }}"
 
     - name: Allow the installer account passwordless sudo
-      community.general.sudoers:
-        name: "{{ aap_install_user }}"
-        user: "{{ aap_install_user }}"
-        commands: ALL
-        nopassword: true
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/{{ aap_install_user }}"
+        owner: root
+        group: root
+        mode: "0440"
+        content: |
+          # Managed by aap-autodeploy-configascode
+          {{ aap_install_user }} ALL=(ALL) NOPASSWD: ALL
+        validate: /usr/sbin/visudo -cf %s
 
     # The installer runs through become_user, without a login session; with
     # lingering the account's systemd user instance (rootless podman, the
