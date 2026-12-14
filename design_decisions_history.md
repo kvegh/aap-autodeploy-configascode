@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Comment headers shortened for the hypervisor rebuild stages — 2026-12-14 12:45 CET
+
+Implements the approved style (point 5) on the other stages. Imported
+unchanged from 4a433d7 (`c044993`): stages 14, 20, 21, `hypervisor/01-05, 07, 10`
+and the internal network template. Shortened (`d6d9e2e`): headers and inline
+comments of stages 10, 11, 13, 14, 21, 22, `hypervisor/01, 03, 04, 07, 09,
+10` and `tasks/rocky-mirror-pin.yml`; 141 comment lines removed, 69 added, no
+task changed. Stage 21 no longer claims that nginx does not run before the
+AAP deployment (follows the nginx start decision).
+Verified: YAML parse of all files; `--syntax-check` of all stages except
+stage 10 (community.hrobot not installed locally).
+
 ## Shorter comment headers; stage 12 as the approved example — 2026-12-14 12:43 CET
 
 User decision (2026-12-14 12:43 CET, in chat): approve review point 5 (necessity 5/10) and
