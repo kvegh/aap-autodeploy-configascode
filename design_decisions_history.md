@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Stage 30: counter file as YAML with live versions per hypervisor — 2026-12-14 18:59 CET
+
+User decisions (2026-12-14 18:59 CET, in chat): one live list per hypervisor
+(`autodeploy_deployment_instances_live: {ahv: [41, 42], ahv2: [43]}`), the
+file written as YAML data with filters, and the comments kept. No module in
+ansible.builtin or community.general edits YAML values (module list checked),
+and the file lives in GitHub, so stage 30 uses `from_yaml`, `combine` and
+`to_nice_yaml` behind a fixed comment block (`counter_file_comment`).
+Imported unchanged from 4a433d7 (`ffa55ec`); changed (`a539ee5`): the play runs
+on the hypervisor selected by the launch limit (API calls delegated to
+localhost; the host name is the hypervisor key), the two regular expressions
+and their format checks are gone, a rerun version must be live on that
+hypervisor. Agent choice: the checks "counter >= 1" and "next number not in
+the live list" were dropped with the format checks; they only guarded
+against manual edits of the file.
+Verified: syntax check; the write expression rendered locally against a
+sample file for an existing and a new hypervisor. Pending: job template 30
+with the launch limit and the CaC repository credential; migration of the
+live counter file (old flat list) at the swap.
+
 ## Design for more than one hypervisor, each with more than one AAP — 2026-12-14 18:51 CET
 
 User decision (2026-12-14 18:51 CET, in chat): approve the design.
