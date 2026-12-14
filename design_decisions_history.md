@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Stage 52: simpler Lightspeed registration fix — 2026-12-14 23:33 CET
+
+User decision (2026-12-14 23:33 CET, in chat): reduce `tasks/aap-lightspeed-registration.yml`
+(88 lines) to the fix itself, about 35 lines: read the chatbot
+configuration, look for the inference model entry, add it if missing and
+restart the chatbot. Dropped: the regular-file check (slurp fails on a
+missing file), the registry/provider structure check and the conflict check.
+Accepted risk: a future bundle with a changed file structure fails with a
+module error instead of a check message. Not implemented yet.
+
 ## Stage 52: per-deployment Lightspeed override removed — 2026-12-14 23:29 CET
 
 User decision (2026-12-14 23:29 CET, in chat): remove `tasks/aap-lightspeed-profile.yml` and
