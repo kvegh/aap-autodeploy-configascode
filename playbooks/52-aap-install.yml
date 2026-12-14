@@ -1,0 +1,249 @@
+---
+# Install AAP on the prepared VM of a deployment version and publish it
+# through the hypervisor's nginx.
+#
+# Order: unpack the setup bundle (copied into the VM when the VM create stage
+# built it), run the containerized installer from it with an inventory
+# rendered from this repository, prove the Gateway answers on the VM; cold
+# snapshot after the install; write the AAP vhost on the hypervisor and prove
+# the public URL answers through it. Ran before: the VM create stage
+# (registration, root filesystem, update, bundle copy) and the VM OS
+# configuration (snapshot before the install, CA trust, installer account,
+# packages).
+#
+# The VM's plays target its in-memory host aap<AAP version>-<deployment
+# version>, which the first hypervisor play adds with the address derived as
+# in the VM create stage (tasks/aap-vm-host-add.yml); the AAP inventory holds
+# no host for it. The hypervisor's plays target autodeploy_target. The installer
+# secrets come from the private repository's vault file, downloaded at run
+# time and decrypted with the vault credential. The download stays in the
+# execution environment's scratch directory, which goes away with the job.
+#
+# Rerunnable: the installer is designed to be rerun; an existing snapshot is
+# kept and the VM is not shut down for it again.
+#
+# Credentials: the hypervisor's machine credential (both SSH hops),
+# "AutoDeploy - CaC repository" (counter_git_username, counter_git_token) and
+# the vault credential of the private repository.
+#
+# Required variables, from the job template, the workflow or the CaC inventory:
+#   autodeploy_deployment_version   deployment version, for example v29
+#   cac_repository, cac_repository_ref, cac_usecase
+#                                   private repository, ref and use case whose
+#                                   env_variables.yml holds the vault values
+#   vm_name, vm_fqdn                VM / in-memory host name and AAP name
+#   vm_network, vm_connection       VM address (its reservation) and connection,
+#                                   see tasks/aap-vm-host-add.yml
+#   vm_snapshot_names               dict: before_install, after_install
+#   vm_shutdown_timeout             seconds the guest may take to power off
+#   aap_install_user                owner of the setup bundle, runs the installer
+#   aap_installer_bundle            setup bundle archive (its name in the VM)
+#   aap_installer_sources_dir       directory in the VM holding the archive,
+#                                   unpacked there
+#   aap_installer_dir               the unpacked setup bundle directory
+#   aap_installer_timeout           seconds the installer may run
+#   aap_installer_postgresql_admin_username, aap_installer_redis_mode,
+#   aap_installer_hub_seed_collections,
+#   aap_installer_container_run_options,
+#   aap_installer_controller_percent_memory_capacity,
+#   aap_installer_gateway_extra_settings,
+#   aap_installer_mcp_allow_write_operations, aap_installer_mcp_extra_settings,
+#   aap_installer_lightspeed_chatbot_default_provider,
+#   aap_installer_lightspeed_chatbot_model_url,
+#   aap_installer_lightspeed_chatbot_model_id,
+#   aap_installer_lightspeed_mcp_controller_enabled,
+#   aap_installer_lightspeed_mcp_lightspeed_enabled
+#                                   installer inventory values
+#   autodeploy_ca_cert              shared AutoDeploy CA certificate
+#   aap_nginx_login_zone, aap_nginx_login_rate, aap_nginx_login_burst
+#                                   AAP login rate limit
+#   aap_public_ping_retries         10 s tries of the public Gateway ping
+#   host_web_edge_https_port        nginx TLS port
+# From the vault (env_variables.yml): vaulted_autodeploy_ca_key and
+# vaulted_aap_installer (dict keyed by installer inventory variable name).
+
+- name: Download the private repository with the vault values
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Download the private repository
+      ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+- name: Add the VM to this run
+  hosts: autodeploy_target
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Add the AAP VM to this run
+      ansible.builtin.import_tasks: tasks/aap-vm-host-add.yml
+
+- name: Install AAP
+  hosts: "aap*-{{ autodeploy_deployment_version }}"
+  become: true
+  become_user: "{{ aap_install_user }}"
+  gather_facts: false
+  vars:
+    aap_installer_ca_cert: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
+    aap_installer_ca_key: "{{ aap_installer_dir }}/autodeploy-ca.key"
+  handlers:
+    - name: Restart repaired Lightspeed chatbot
+      ansible.builtin.systemd_service:
+        name: ansible-lightspeed-chatbot.service
+        scope: user
+        state: restarted
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[aap_install_user][1] }}"
+      no_log: true
+  tasks:
+    - name: Load the vault values
+      ansible.builtin.include_vars:
+        file: "{{ hostvars['localhost'].cac_scratch.path }}/usecases/{{ cac_usecase }}/env_variables.yml"
+      no_log: true
+
+    - name: Select deployment-specific native Lightspeed inputs
+      ansible.builtin.import_tasks: tasks/aap-lightspeed-profile.yml
+
+    # The bundle is unpacked once; a newer bundle comes with a new VM.
+    - name: Unpack the setup bundle
+      ansible.builtin.unarchive:
+        src: "{{ aap_installer_sources_dir }}/{{ aap_installer_bundle | basename }}"
+        dest: "{{ aap_installer_sources_dir }}"
+        remote_src: true
+        owner: "{{ aap_install_user }}"
+        group: "{{ aap_install_user }}"
+        creates: "{{ aap_installer_dir }}"
+      become_user: root
+
+    - name: Give the installer the shared AutoDeploy CA key
+      ansible.builtin.copy:
+        content: "{{ vaulted_autodeploy_ca_key }}"
+        dest: "{{ aap_installer_ca_key }}"
+        mode: "0600"
+      no_log: true
+
+    - name: Write the installer inventory
+      ansible.builtin.template:
+        src: templates/aap-installer-inventory.j2
+        dest: "{{ aap_installer_dir }}/inventory"
+        mode: "0600"
+      no_log: true
+
+    # The installer is an Ansible collection in the bundle; no module runs it.
+    # Workaround for vendor behaviour, one automatic retry (user decision
+    # 2026-12-12): on a rerun the installer can recreate the gateway containers
+    # (changed redis ACL file and gateway redis URL secret) and start them
+    # outside systemd; systemd rejects the PID (result "protocol") and the
+    # installer aborts, although systemd restarts the services a second later.
+    # Evidence: Job 5897 failed this way, its immediate rerun Job 5900 passed.
+    # The retry wraps the whole async run (start and polling); the installer is
+    # rerunnable. If it still fails after the retry, investigate deeper.
+    - name: Run the AAP installer
+      ansible.builtin.command:
+        argv: [ansible-playbook, -i, inventory, ansible.containerized_installer.install]
+        chdir: "{{ aap_installer_dir }}"
+      async: "{{ aap_installer_timeout }}"
+      poll: 30
+      register: _aap_installer_run
+      until: _aap_installer_run is succeeded
+      retries: 1
+      delay: 30
+      changed_when: true
+      no_log: true
+
+    - name: Repair missing non-RHOAI inference registration
+      when: _aap_installer_lightspeed.lightspeed_chatbot_default_provider in ['openai', 'azure']
+      no_log: true
+      block:
+        - name: Read the installer account home and user-service identity
+          ansible.builtin.getent:
+            database: passwd
+            key: "{{ aap_install_user }}"
+
+        - name: Register the missing native Lightspeed model
+          ansible.builtin.import_tasks: tasks/aap-lightspeed-registration.yml
+          vars:
+            _aap_installer_lightspeed_config_path: "{{ ansible_facts.getent_passwd[aap_install_user][4] }}/aap/lightspeed/etc/chatbot/ansible-chatbot-run.yaml"
+
+        - name: Apply the changed chatbot configuration before acceptance checks
+          ansible.builtin.meta: flush_handlers
+
+    - name: Prove the Gateway answers on the VM with the shared AutoDeploy CA
+      ansible.builtin.uri:
+        url: "https://{{ vm_fqdn }}/api/gateway/v1/ping/"
+        ca_path: "{{ aap_installer_ca_cert }}"
+
+- name: Snapshot the installed AAP and publish it on the hypervisor
+  hosts: autodeploy_target
+  become: true
+  gather_facts: false
+  vars:
+    aap_nginx_ca_file: /etc/nginx/autodeploy-ca.crt
+  handlers:
+    # Handlers run in the order listed here: a failed test stops the reload.
+    - name: Check the nginx configuration
+      ansible.builtin.command:
+        argv: [nginx, -t]
+      changed_when: false
+
+    - name: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+  tasks:
+    - name: Snapshot the VM
+      ansible.builtin.import_tasks: tasks/vm-cold-snapshot.yml
+      vars:
+        vm_snapshot: "{{ vm_snapshot_names.after_install }}"
+
+    - name: Install the shared AutoDeploy CA for upstream verification
+      ansible.builtin.copy:
+        content: "{{ autodeploy_ca_cert }}"
+        dest: "{{ aap_nginx_ca_file }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Check the nginx configuration
+        - Reload nginx
+
+    # Shared by the vhosts of all AAPs on the hypervisor, so not in a vhost.
+    - name: Define the AAP login rate limit
+      ansible.builtin.copy:
+        content: |
+          # Managed by aap-autodeploy-configascode
+          limit_req_zone $binary_remote_addr zone={{ aap_nginx_login_zone }}:10m rate={{ aap_nginx_login_rate }};
+        dest: /etc/nginx/conf.d/aap-login-limit.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Check the nginx configuration
+        - Reload nginx
+
+    - name: Write the AAP vhost
+      ansible.builtin.template:
+        src: templates/aap-vhost.conf.j2
+        dest: "/etc/nginx/conf.d/{{ vm_fqdn }}.conf"
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Check the nginx configuration
+        - Reload nginx
+
+# AAP starts again after the snapshot's reboot; the ping retries meanwhile.
+- name: Prove the public AAP URL answers through the hypervisor
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Ping the Gateway at its public URL
+      ansible.builtin.uri:
+        url: "https://{{ vm_fqdn }}/api/gateway/v1/ping/"
+      register: aap_install_public_ping
+      until: aap_install_public_ping.status == 200
+      retries: "{{ aap_public_ping_retries }}"
+      delay: 10

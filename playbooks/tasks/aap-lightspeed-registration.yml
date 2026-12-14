@@ -1,0 +1,88 @@
+---
+# Bundle 2.7-12.5 omits non-RHOAI inference registration. The vendor role has
+# no registration override; use native YAML data operations, not a vendor patch.
+# Rationale and acceptance limits: README.md#lightspeed-model-registration
+- name: Inspect the generated chatbot configuration
+  ansible.builtin.stat:
+    path: "{{ _aap_installer_lightspeed_config_path }}"
+    follow: false
+    get_checksum: false
+  register: _lightspeed_config_file
+  no_log: true
+
+- name: Require the existing regular chatbot configuration
+  ansible.builtin.assert:
+    that:
+      - _lightspeed_config_file.stat.exists
+      - _lightspeed_config_file.stat.isreg
+      - not _lightspeed_config_file.stat.islnk
+    fail_msg: The installer must first create a regular chatbot configuration file.
+  no_log: true
+
+- name: Read the generated chatbot configuration
+  ansible.builtin.slurp:
+    src: "{{ _aap_installer_lightspeed_config_path }}"
+  register: _lightspeed_config_content
+  no_log: true
+
+- name: Parse the generated chatbot configuration
+  ansible.builtin.set_fact:
+    _lightspeed_config: "{{ _lightspeed_config_content.content | b64decode | from_yaml }}"
+    _lightspeed_provider: "{{ _aap_installer_lightspeed.lightspeed_chatbot_default_provider }}"
+    _lightspeed_model: "{{ _aap_installer_lightspeed.lightspeed_chatbot_model_id }}"
+  no_log: true
+
+- name: Require the expected native model registry and provider
+  ansible.builtin.assert:
+    that:
+      - _lightspeed_config is mapping
+      - _lightspeed_config.registered_resources is mapping
+      - _lightspeed_config.registered_resources.models is sequence
+      - _lightspeed_config.registered_resources.models is not string
+      - _lightspeed_config.providers.inference is sequence
+      - _lightspeed_config.providers.inference | selectattr('provider_id', 'equalto', _lightspeed_provider) | list | length == 1
+      - (_lightspeed_config.providers.inference | selectattr('provider_id', 'equalto', _lightspeed_provider) | first).provider_type == 'remote::' ~ _lightspeed_provider
+    fail_msg: The generated chatbot registry or provider differs from the selected native inputs; no repair was made.
+  no_log: true
+
+- name: Find an existing registration for the selected inference model
+  ansible.builtin.set_fact:
+    _lightspeed_matching_models: >-
+      {{ _lightspeed_config.registered_resources.models
+         | selectattr('model_id', 'in', [_lightspeed_model, _lightspeed_provider ~ '/' ~ _lightspeed_model,
+             _lightspeed_provider ~ '/${env.INFERENCE_MODEL}']) | list }}
+  no_log: true
+
+- name: Preserve valid registration and reject conflicting model definitions
+  ansible.builtin.assert:
+    that:
+      - _lightspeed_matching_models | length <= 1
+      - >-
+        _lightspeed_matching_models | length == 0 or
+        (_lightspeed_matching_models[0].model_id != _lightspeed_model and
+         _lightspeed_matching_models[0].provider_id == _lightspeed_provider and
+         _lightspeed_matching_models[0].provider_model_id in [_lightspeed_model, '${env.INFERENCE_MODEL}'] and
+         _lightspeed_matching_models[0].get('model_type', 'llm') == 'llm')
+    fail_msg: The selected inference model has a conflicting registration; no configuration was changed.
+  no_log: true
+
+- name: Add only the missing native inference model registration
+  ansible.builtin.copy:
+    dest: "{{ _aap_installer_lightspeed_config_path }}"
+    content: >-
+      {{ _lightspeed_config | combine({'registered_resources':
+         _lightspeed_config.registered_resources | combine({'models':
+           _lightspeed_config.registered_resources.models + [_lightspeed_registration]})})
+         | to_nice_yaml(indent=2, sort_keys=false) }}
+    mode: "{{ _lightspeed_config_file.stat.mode }}"
+  vars:
+    _lightspeed_registration:
+      metadata: {}
+      model_id: "{{ _lightspeed_provider }}/{{ _lightspeed_model }}"
+      provider_id: "{{ _lightspeed_provider }}"
+      provider_model_id: "{{ _lightspeed_model }}"
+      model_type: llm
+  when: _lightspeed_matching_models | length == 0
+  notify: Restart repaired Lightspeed chatbot
+  diff: false
+  no_log: true
