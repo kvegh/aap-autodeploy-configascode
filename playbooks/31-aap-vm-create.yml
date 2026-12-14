@@ -1,0 +1,231 @@
+---
+# Create the AAP VM of a deployment version on the hypervisor and set it up.
+#
+# The VM is built by the shared role rhel_vm (playbooks/roles/rhel_vm) from
+# the plain RHEL 9.9 KVM guest image (user decision 2026-12-08, option A:
+# no golden image): DHCP host entry, copy of the image grown to the
+# configured size, first-boot preparation with virt-customize (the FQDN
+# vm_fqdn as host name, the automation account with exactly its declared keys
+# and passwordless sudo, empty machine-id, no registration, no cloud-init,
+# SELinux relabel) and the AAP setup bundle copied in from the hypervisor to
+# aap_installer_sources_dir (unpacked by the install stage), then
+# virt-install with autostart. Only when the VM was created in this run, the
+# role's setup registers it with Red Hat, grows the root filesystem, updates
+# all packages and reboots if needed. A rerun with the VM defined touches
+# neither the VM nor its disk and does not update or reboot it. An explicit
+# aap_vm_resume_setup=true retries setup on the validated selected existing VM
+# after an interrupted first run, without recreating it (see README).
+#
+# Every AAP VM gets a fixed address (user decision 2026-12-04): the lowest
+# address of the CaC range net_internal.aap_address_range that no DHCP
+# reservation or current IPv4 DHCP lease of the network holds, with a MAC
+# generated from vm_name and the hypervisor (the same on a rerun, so a run
+# that failed after writing the reservation finds its own address again).
+# The range lies outside the DHCP pool. The role writes the reservation, named vm_name; the instance retire
+# job removes it.
+#
+# The VM is not recorded anywhere: the AAP inventory holds only Git values.
+# This run adds it to its in-memory inventory (tasks/aap-vm-host-add.yml: the
+# reserved address, plus the CaC connection values, SSH through the
+# hypervisor as jump host) and proves login and sudo; every later stage that
+# reaches the VM derives it the same way.
+#
+# Runs as the automation account on the managed port (ansible_port of the
+# CaC host). The machine credential logs in on both hops, the hypervisor and
+# the VM.
+#
+# Credentials: the hypervisor's machine credential and "AutoDeploy - Red Hat
+# Subscription" (rhsm_org_id, rhsm_activation_key).
+#
+# Optional launch-only retry inputs: aap_vm_resume_setup (boolean, false),
+# aap_vm_resume_expected_uuid (required when retrying, verified existing UUID).
+#
+# Required variables, from the CaC inventory unless noted:
+#   autodeploy_deployment_version   from the deployment version stage, for example v29
+#   vm_name                VM, short host and reservation name, for example aap27-v29
+#   vm_fqdn                host name set in the VM, for example aap27.v29.example.com
+#   vm_image               base image on the hypervisor (RHEL 9.9 KVM guest image)
+#   vm_dir                 directory of the VM disks (the vms pool)
+#   vm_disk_size           disk size as qemu-img takes it, for example 60G
+#   vm_vcpus               virtual CPUs
+#   vm_memory_mib          memory in MiB
+#   vm_network             libvirt network
+#   vm_connection          host variables of the VM besides its address:
+#                          ansible_fqdn, ansible_ssh_common_args (jump through
+#                          the hypervisor)
+#   net_internal           internal network: aap_address_range {start, end}
+#                          (same first three octets, the last one counts up)
+#   aap_installer_bundle   setup bundle on the hypervisor (image download stage)
+#   aap_installer_sources_dir   directory in the VM the bundle is copied to
+#   host_automation_user   automation account, the user of the AAP machine credential
+#   host_authorized_keys   dict user name -> list of public keys
+
+- name: Create the AAP VM
+  hosts: autodeploy_target
+  become: true
+  gather_facts: false
+  vars:
+    aap_vm_resume_setup: false
+    vm_mac: "{{ '52:54:00' | community.general.random_mac(seed=inventory_hostname ~ vm_name) }}"
+    vm_reservations: "{{ vm_network_hosts.matches | default([]) | map(attribute='host') | list }}"
+    vm_reservation_own: "{{ vm_reservations | selectattr('mac', 'equalto', vm_mac) | first | default({}) }}"
+    vm_address_prefix: "{{ net_internal.aap_address_range.start | regex_replace('[.][0-9]+$', '') }}"
+    vm_address_range: >-
+      {{ range(net_internal.aap_address_range.start.split('.')[-1] | int,
+               net_internal.aap_address_range.end.split('.')[-1] | int + 1)
+         | map('string') | map('regex_replace', '^', vm_address_prefix ~ '.') | list }}
+    vm_leased_addresses: >-
+      {{ vm_network_leases.stdout | default('') | regex_findall('ipv4 +([0-9.]+)/') }}
+    vm_address: >-
+      {{ vm_reservation_own.ip if vm_reservation_own
+         else vm_address_range
+         | reject('in', vm_reservations | map(attribute='ip'))
+         | reject('in', vm_leased_addresses) | first | default('') }}
+    aap_vm_profile:
+      name: "{{ vm_name }}"
+      mac: "{{ vm_mac }}"
+      ip: "{{ vm_address }}"
+      fqdn: "{{ vm_fqdn }}"
+      vcpus: "{{ vm_vcpus }}"
+      memory_mib: "{{ vm_memory_mib }}"
+      disk_size: "{{ vm_disk_size }}"
+      copy_in:
+        - src: "{{ aap_installer_bundle }}"
+          dest: "{{ aap_installer_sources_dir }}"
+  tasks:
+    - name: Require an explicit boolean setup-resume option
+      ansible.builtin.assert:
+        that: aap_vm_resume_setup is boolean
+        fail_msg: aap_vm_resume_setup must be a boolean launch input.
+      no_log: true
+
+    - name: Read the AAP VMs' network
+      community.libvirt.virt_net:
+        name: "{{ vm_network }}"
+        command: get_xml
+      register: vm_network_definition
+
+    # The xml module fails on an xpath without a match: a network without
+    # reservations is fine.
+    - name: Read the network's DHCP reservations
+      community.general.xml:
+        xmlstring: "{{ vm_network_definition.get_xml }}"
+        xpath: /network/ip/dhcp/host
+        content: attribute
+      register: vm_network_hosts
+      failed_when: >-
+        vm_network_hosts.failed | default(false)
+        and 'does not reference a node' not in vm_network_hosts.msg | default('')
+
+    # virt_net has no lease query. Libvirt filters expired leases from this
+    # read-only view; existing reservations keep their address without this read.
+    # Rationale: ../README.md#aap-vm-address-checks.
+    - name: Read current DHCP leases before allocating a new AAP address
+      ansible.builtin.command:
+        argv: [virsh, --connect, 'qemu:///system', net-dhcp-leases, '{{ vm_network }}']
+      environment:
+        LC_ALL: C
+      register: vm_network_leases
+      changed_when: false
+      check_mode: false
+      timeout: 30
+      no_log: true
+      when: vm_reservation_own | length == 0
+
+    # A defined VM holds its own reservation (same generated MAC), so this
+    # fails only for a new VM when the range is reserved or still leased.
+    - name: Require a free address for the AAP VM
+      ansible.builtin.assert:
+        that: vm_address | length > 0
+        fail_msg: >-
+          No free address left in {{ net_internal.aap_address_range.start }} -
+          {{ net_internal.aap_address_range.end }}: all addresses are reserved or still leased.
+
+    # Resume is caller-selected, never inferred from an existing domain. Validate
+    # before the provisioning role, so a mistyped target cannot create a guest.
+    # Rationale: ../README.md#aap-vm-address-checks.
+    - name: Validate the existing AAP VM before resuming setup
+      when: aap_vm_resume_setup
+      no_log: true
+      block:
+        - name: Require the caller's expected AAP domain UUID
+          ansible.builtin.assert:
+            that:
+              - aap_vm_resume_expected_uuid | default('') is match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+            fail_msg: Setup resume requires the selected domain UUID as a launch input.
+
+        - name: Read the selected existing AAP domain
+          community.libvirt.virt:
+            name: "{{ vm_name }}"
+            command: get_xml
+          register: aap_vm_resume_domain
+
+        - name: Check the selected AAP domain identity
+          community.general.xml:
+            xmlstring: "{{ aap_vm_resume_domain.get_xml }}"
+            xpath: "{{ item }}"
+            count: true
+          loop:
+            - "/domain/name[text()='{{ vm_name }}']"
+            - "/domain/uuid[text()='{{ aap_vm_resume_expected_uuid }}']"
+            - "/domain/devices/disk[@device='disk']"
+            - "/domain/devices/disk[@device='disk']/source[@file='{{ vm_dir }}/{{ vm_name }}.qcow2']"
+            - "/domain/devices/interface[@type='network'][source/@network='{{ vm_network }}']/mac[@address='{{ vm_mac }}']"
+          register: aap_vm_resume_identity
+
+        - name: Require the selected domain UUID, disk, MAC and reservation
+          ansible.builtin.assert:
+            that:
+              - aap_vm_resume_identity.results | map(attribute='count') | reject('equalto', 1) | list | length == 0
+              - vm_reservation_own.name | default('') == vm_name
+              - vm_reservation_own.ip | default('') == vm_address
+            fail_msg: Setup resume requires the exact existing AAP domain UUID, disk, network MAC and named reservation.
+
+    - name: Create the AAP VM if it is not defined
+      ansible.builtin.include_role:
+        name: rhel_vm
+      vars:
+        rhel_vm_image: "{{ vm_image }}"
+        rhel_vm_dir: "{{ vm_dir }}"
+        rhel_vm_network: "{{ vm_network }}"
+        rhel_vm_user: "{{ host_automation_user }}"
+        rhel_vm_user_keys: "{{ host_authorized_keys[host_automation_user] }}"
+        rhel_vm_list: ["{{ aap_vm_profile }}"]
+
+    - name: Add only the selected existing AAP VM to the setup group
+      ansible.builtin.add_host:
+        name: "{{ aap_vm_profile.name }}"
+        groups: rhel_vm_created
+        ansible_host: "{{ aap_vm_profile.ip }}"
+        rhel_vm: "{{ aap_vm_profile }}"
+      when: aap_vm_resume_setup
+      no_log: true
+
+    - name: Add the AAP VM to this run
+      ansible.builtin.import_tasks: tasks/aap-vm-host-add.yml
+
+# The group contains the newly created VM or the explicitly validated existing
+# target of a caller-selected setup retry. Default existing-guest runs skip it.
+- name: Set up the new AAP VM
+  hosts: rhel_vm_created
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Register, grow and update the new VM
+      ansible.builtin.include_role:
+        name: rhel_vm
+        tasks_from: setup
+      vars:
+        rhel_vm_rhsm_org: "{{ rhsm_org_id }}"
+        rhel_vm_rhsm_activation_key: "{{ rhsm_activation_key }}"
+
+- name: Prove login and sudo on the AAP VM
+  hosts: "aap*-{{ autodeploy_deployment_version }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Wait until the AAP VM accepts SSH logins through the hypervisor
+      ansible.builtin.wait_for_connection:
+
+    - name: Prove login and sudo
+      ansible.builtin.ping:
