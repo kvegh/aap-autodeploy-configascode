@@ -1,18 +1,13 @@
 ---
-# Start nginx on the hypervisor and obtain the Let's Encrypt certificate of
-# the AAP name, for example aap27.v29.<zone>.
+# Obtain the Let's Encrypt certificate of the AAP name, for example
+# aap27.v43.<zone>, on the hypervisor. The AAP DNS job runs first, so public
+# DNS already points the name at the hypervisor; the web edge stage runs nginx
+# with the ACME webroot /var/lib/letsencrypt. The AAP vhost that uses the
+# certificate is written after the AAP install. Rerunnable: certbot is skipped
+# once the certificate exists.
 #
-# The AAP DNS job (11-dns-record-publish.yml with the AAP name) runs first, so
-# public DNS already points the name at the hypervisor. The host setup's web
-# edge stage installed nginx and certbot, created the webroot
-# /var/lib/letsencrypt and enabled the renewal timer, but left nginx stopped.
-# The AAP vhost that uses the certificate is written after the AAP install.
-#
-# Rerunnable: nginx is left running, and certbot is skipped once the
-# certificate exists.
-#
-# Runs as the automation account on the managed port (the CaC host's
-# ansible_port, derived from host_ssh_port).
+# Inventory: run with the AAP launch limit set to one hypervisor of group
+# autodeploy_target, as the automation account on the managed port.
 #
 # Required variables, from the CaC inventory:
 #   vm_fqdn          AAP name, for example aap27.v29.example.com
@@ -23,12 +18,6 @@
   become: true
   gather_facts: false
   tasks:
-    - name: Start nginx now and at boot
-      ansible.builtin.systemd_service:
-        name: nginx
-        enabled: true
-        state: started
-
     # certbot is the hypervisor's ACME client (web edge stage); no module
     # drives it. --webroot leaves the nginx configuration untouched.
     - name: Obtain the Let's Encrypt certificate of the AAP name

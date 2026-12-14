@@ -15,6 +15,9 @@
 #   robot_install_distribution       exact provider image name for Rocky Linux 9
 #   robot_install_language           installer language, for example en
 #
+# Inventory: run with the AAP launch limit set to one hypervisor of group
+# autodeploy_target; the play runs locally with that host's values.
+#
 # Credentials: the provider API credential.
 #
 # Required confirmations, supplied by the job template survey:
@@ -23,7 +26,7 @@
 #   robot_confirm_erase              must be "ERASE <robot_server_number>"
 
 - name: Reinstall the confirmed provider server with Rocky Linux 9
-  hosts: localhost
+  hosts: autodeploy_target
   connection: local
   gather_facts: false
   become: false

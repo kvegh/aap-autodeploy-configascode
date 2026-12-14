@@ -27,6 +27,7 @@
 
 - name: Assign the next deployment version
   hosts: autodeploy_target
+  connection: local
   gather_facts: false
   become: false
   vars:
@@ -51,7 +52,6 @@
         status_code: 200
         timeout: 30
       register: counter_file
-      delegate_to: localhost
       check_mode: false
       no_log: true
 
@@ -95,7 +95,6 @@
         timeout: 30
       changed_when: true
       when: counter_rerun_number == ''
-      delegate_to: localhost
       no_log: true
 
     # Published only after the write succeeded, so a failed write never hands

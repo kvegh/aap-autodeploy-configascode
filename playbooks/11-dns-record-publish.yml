@@ -4,6 +4,9 @@
 # use older names. No maintained collection has a GoDaddy DNS module, so
 # ansible.builtin.uri calls the GoDaddy v3 API.
 #
+# Inventory: run with the AAP launch limit set to one hypervisor of group
+# autodeploy_target; the play runs locally with that host's values.
+#
 # Required variables, from the DNS credential, the CaC inventory and the job
 # template:
 #   dns_godaddy_token               GoDaddy API token for the zone
@@ -15,7 +18,7 @@
 #   dns_ttl                         TTL of the A record in seconds
 
 - name: Publish the host DNS name of this deployment
-  hosts: localhost
+  hosts: autodeploy_target
   connection: local
   gather_facts: false
   become: false
