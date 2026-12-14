@@ -1,0 +1,234 @@
+---
+# Create the automation and personal accounts, turn off root login and move SSH
+# to the managed port, minutes after the reinstall.
+#
+# The host is exposed to the internet from the moment the provider has
+# installed it, with root login by key on port 22. The previous implementation
+# ran as root through most of its run. This stage runs first: it creates the
+# automation account (host_automation_user), the user of the AAP machine
+# credential, proves its login and sudo, and only then turns off root,
+# password and keyboard-interactive login. Every later stage runs as the
+# automation account on the managed port.
+#
+# The sudo rules come from the CaC: passwordless sudo for the automation
+# account (it logs in by key only, so a sudo password would add little and
+# would have to be stored and injected as one more secret) and for wheel, the
+# group of the admins among the personal accounts (host_users), which are
+# created here too, with their keys. AllowUsers is part of the SSH settings from the first change on, so
+# the login proof on the managed port runs with it in force.
+#
+# All SSH configuration of the hypervisor lives here. The move to the managed
+# port happens still on Rocky Linux, so the conversion, update and setup
+# stages already run on it. The conversion is in place and keeps the setting.
+# sshd first listens on the public address on port 22 and on the managed port;
+# the run switches to the managed port and proves login plus sudo. Only after
+# that does sshd drop the public port 22 and the firewall close it on the
+# public zone. If the proof fails, port 22 still works and the host can be
+# fixed without a reinstall. Later jobs find the managed port in the CaC: the
+# host's ansible_port is derived from host_ssh_port. Nothing is written into
+# the AAP inventory.
+#
+# sshd also listens on the internal libvirt bridge address on port 22, where
+# the VMs reach the hypervisor. The bridge only appears when the host setup
+# creates the libvirt network, and at boot sshd may start before the public
+# address or the bridge is up, so net.ipv4.ip_nonlocal_bind is set first and
+# sshd binds both addresses regardless. The bridge goes into firewalld's
+# libvirt zone, which allows ssh; the public zone never opens port 22 for it.
+#
+# SELinux enforces on the provider's Rocky Linux, so the sshd role labels the
+# managed port ssh_port_t before sshd binds it. firewalld may be missing or
+# stopped on the provider's image; the firewall role installs, enables and
+# starts it, with the managed port open to everyone (the user logs in from
+# changing addresses; key-only login and fail2ban protect it). Its default
+# public zone keeps the ssh service open until the proof.
+#
+# Required inventory: the host in group autodeploy_target. Its CaC
+# ansible_port is the managed port; this play starts on host_bootstrap_port
+# instead (port 22 of the fresh installation) and switches itself.
+#
+# The machine credential's SSH key must be one of the keys the reinstall stage
+# installed for root (robot_ssh_keys) and one of the keys listed for the
+# automation account.
+#
+# Required variables, all from the CaC inventory:
+#   host_automation_user   automation account, the user of the AAP machine
+#                          credential
+#   host_automation_sudo_rule  sudoers rule of the automation account, written
+#                          to /etc/sudoers.d/<host_automation_user>
+#   host_wheel_sudo_rule   sudoers rule for wheel, written to
+#                          /etc/sudoers.d/wheel-nopasswd
+#   host_authorized_keys   dict user name -> list of public keys, for the
+#                          automation account and every account in host_users
+#   host_users             personal accounts, list of {name, groups};
+#                          admins include wheel
+#   host_ssh_allow_users   accounts allowed to log in: the automation account
+#                          and the accounts in host_users
+#   host_ssh_port          managed SSH port
+#   dns_host_ipv4          public IPv4 of the host, as for the host DNS stage
+#   net_internal           the internal network; its address is the bridge's
+#   host_ssh_internal_port port sshd listens on at the bridge address
+#   host_sshd_config_file  sshd drop-in file the sshd role writes as a whole
+#   host_sshd_hardening    sshd settings, for example PermitRootLogin; Port,
+#                          ListenAddress and AllowUsers are added here
+#   host_bootstrap_user    login of the fresh installation, root
+#   host_bootstrap_port    SSH port of the fresh installation, 22
+#                          To rerun this stage once root login is off and
+#                          port 22 is closed, set both to the automation
+#                          account and the managed port.
+#
+# Credentials: the machine credential.
+
+- name: Create the accounts, turn off root login and move SSH to the managed port
+  hosts: autodeploy_target
+  become: true
+  # The machine credential logs in as the automation account, which does not
+  # exist yet on a fresh installation, and the CaC host's ansible_port is the
+  # managed port, not open yet. Play variables override both, so this play
+  # alone starts as root on port 22; the tasks below switch it to the
+  # automation account and the managed port.
+  vars:
+    ansible_user: "{{ host_bootstrap_user }}"
+    ansible_port: "{{ host_bootstrap_port | int }}"
+    host_sshd_bootstrap_settings: >-
+      {{ host_sshd_hardening | combine({'Port': host_ssh_port | int,
+      'AllowUsers': host_ssh_allow_users | join(' ')}) }}
+    host_sshd_final_listen: ["{{ dns_host_ipv4 }}:{{ host_ssh_port }}", "{{ net_internal.address }}:{{ host_ssh_internal_port }}"]
+  tasks:
+    - name: Take the Rocky Linux packages from the pinned mirror
+      ansible.builtin.import_tasks: tasks/rocky-mirror-pin.yml
+
+    - name: Create the automation account
+      ansible.builtin.user:
+        name: "{{ host_automation_user }}"
+        state: present
+
+    - name: Allow exactly the declared SSH keys for the automation account
+      ansible.posix.authorized_key:
+        user: "{{ host_automation_user }}"
+        key: "{{ host_authorized_keys[host_automation_user] | join('\n') }}"
+        exclusive: true
+        state: present
+
+    - name: Write the sudo rule of the automation account
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/{{ host_automation_user }}"
+        owner: root
+        group: root
+        mode: "0440"
+        content: |
+          # Managed by aap-autodeploy-configascode
+          {{ host_automation_sudo_rule }}
+        validate: /usr/sbin/visudo -cf %s
+
+    - name: Create the personal accounts with exact groups
+      ansible.builtin.user:
+        name: "{{ item.name }}"
+        groups: "{{ item.groups | default([]) }}"
+        append: false
+        state: present
+      loop: "{{ host_users }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Allow exactly the declared SSH keys for the personal accounts
+      ansible.posix.authorized_key:
+        user: "{{ item.name }}"
+        key: "{{ host_authorized_keys[item.name] | join('\n') }}"
+        exclusive: true
+        state: present
+      loop: "{{ host_users }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Write the sudo rule for wheel
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/wheel-nopasswd
+        owner: root
+        group: root
+        mode: "0440"
+        content: |
+          # Managed by aap-autodeploy-configascode
+          {{ host_wheel_sudo_rule }}
+        validate: /usr/sbin/visudo -cf %s
+
+    - name: Switch this run to the automation account
+      ansible.builtin.set_fact:
+        ansible_user: "{{ host_automation_user }}"
+
+    - name: Reconnect as the automation account
+      ansible.builtin.meta: reset_connection
+
+    # Root login is turned off next; without this proof the host could be
+    # left with no working login.
+    - name: Prove the automation account's login and sudo
+      ansible.builtin.ping:
+
+    - name: Run firewalld with the managed SSH port open
+      ansible.builtin.include_role:
+        name: redhat.rhel_system_roles.firewall
+      vars:
+        firewall:
+          - zone: public
+            interface: "{{ ansible_facts['default_ipv4']['interface'] }}"
+            state: enabled
+            permanent: true
+            runtime: true
+          - zone: public
+            port: "{{ host_ssh_port }}/tcp"
+            state: enabled
+            permanent: true
+            runtime: true
+
+    # sshd binds the public and bridge addresses even when they are not up
+    # yet: at boot, and the bridge until the host setup creates it.
+    - name: Let sshd bind addresses that are not up yet
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_nonlocal_bind
+        value: "1"
+        sysctl_file: /etc/sysctl.d/80-sshd-nonlocal-bind.conf
+        sysctl_set: true
+        reload: true
+
+    # Port is only read by the role to label the managed port ssh_port_t in
+    # SELinux; each ListenAddress carries its own port.
+    - name: Turn off root and password login, allow the declared accounts, add the managed port
+      ansible.builtin.include_role:
+        name: redhat.rhel_system_roles.sshd
+      vars:
+        sshd_config_file: "{{ host_sshd_config_file }}"
+        sshd_manage_selinux: true
+        sshd_config: >-
+          {{ host_sshd_bootstrap_settings | combine({'ListenAddress':
+          [dns_host_ipv4 ~ ':22'] + host_sshd_final_listen}) }}
+
+    - name: Apply the transitional SSH configuration now
+      ansible.builtin.meta: flush_handlers
+
+    - name: Switch this run to the managed port
+      ansible.builtin.set_fact:
+        ansible_port: "{{ host_ssh_port | int }}"
+
+    - name: Reconnect on the managed port
+      ansible.builtin.meta: reset_connection
+
+    - name: Prove login and sudo on the managed port
+      ansible.builtin.ping:
+
+    - name: Listen on the public managed port and the bridge only
+      ansible.builtin.include_role:
+        name: redhat.rhel_system_roles.sshd
+      vars:
+        sshd_config_file: "{{ host_sshd_config_file }}"
+        sshd_manage_selinux: true
+        sshd_config: "{{ host_sshd_bootstrap_settings | combine({'ListenAddress': host_sshd_final_listen}) }}"
+
+    - name: Apply the final SSH configuration now
+      ansible.builtin.meta: flush_handlers
+
+    - name: Close port 22 on the public zone
+      ansible.posix.firewalld:
+        service: ssh
+        zone: public
+        state: disabled
+        permanent: true
+        immediate: true
