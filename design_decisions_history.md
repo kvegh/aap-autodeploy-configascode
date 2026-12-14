@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Stage 52 implemented — 2026-12-15 00:04 CET
+
+Implements the approved stage 52 decisions (imported unchanged from 4a433d7
+as `cd483c8`: playbook, Lightspeed registration task, private repository
+download task, installer inventory and vhost templates; changed in `5c97dee`).
+The download and the public Gateway check run on the hypervisor selected by
+the launch limit (finding: Ansible skips every `hosts: localhost` play when
+a launch limit selects a hypervisor; checked locally with an explicit and an
+implicit localhost); the download path reaches the VM play as a host value
+of the added VM. Removed: snapshot play, VM-local Gateway ping,
+`tasks/aap-lightspeed-profile.yml`. The installer inventory reads the six
+shared Lightspeed values directly. The registration fix is read, add if
+missing, restart (tested locally twice: first run adds the entry and
+notifies, second run changes nothing). Accepted narrowing: the fix matches
+only the model id `<provider>/<model>`. The vhost proxies to `vm_address`.
+Kept: the installer retry (user decision 2026-12-12), the download. Verified:
+syntax check. Not verified live.
+
 ## Stage 52 keeps the private repository download — 2026-12-15 00:02 CET
 
 User decision (2026-12-15 00:02 CET, in chat): keep the run-time download of the private
