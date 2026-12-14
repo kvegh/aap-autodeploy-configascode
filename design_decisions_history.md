@@ -1,5 +1,14 @@
 # Design decisions history
 
+## AAP VM address rule .100 + XY — 2026-12-14 22:41 CET
+
+User decision (2026-12-14 22:41 CET, in chat): each AAP VM's address is `.100 + XY` of the
+internal network, for example v43 -> `192.168.42.143`. Nothing searches for
+or stores AAP addresses: stage 31 no longer reads DHCP reservations and
+leases, and stages 40 and 52 calculate the address instead of reading the
+reservation (`tasks/aap-vm-host-add.yml` goes). Rerun-safe: the same version
+gives the same address. Not implemented yet.
+
 ## AAP address range .100-.199 — 2026-12-14 20:03 CET
 
 User decision (2026-12-14 20:03 CET, in chat): the AAP VM address range of the internal
