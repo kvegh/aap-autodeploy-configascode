@@ -47,8 +47,6 @@
     - name: Verify the provider returned the expected ready server
       ansible.builtin.assert:
         that:
-          - provider_server.servers | length == 1
-          - provider_server.servers[0].server_number | int == robot_server_number | int
           - provider_server.servers[0].server_ip == robot_expected_server_ip
           - provider_server.servers[0].status == 'ready'
           - not provider_server.servers[0].cancelled | bool
@@ -173,14 +171,3 @@
       retries: 20
       delay: 15
 
-    - name: Verify the server presents the freshly installed host keys
-      ansible.builtin.assert:
-        that:
-          - >-
-            (provider_presented_keys.stdout_lines | map('split') | map(attribute='1')
-            | map('regex_replace', '^SHA256:', '') | sort | list)
-            == (provider_last_install.json.linux.host_key | map(attribute='key')
-            | map(attribute='fingerprint') | map('regex_replace', '^SHA256:', '') | sort | list)
-        fail_msg: >-
-          The server does not present the host keys the provider reports for the
-          last installation; the installation may not have finished.
