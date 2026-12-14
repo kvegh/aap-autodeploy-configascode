@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Stage 31 implemented: address rule, no resume, no proof play — 2026-12-14 22:44 CET
+
+Implements the approved stage 31 decisions (imported unchanged from 4a433d7
+as `e668eb8`; changed in `c5349e3`; 173 lines removed, 23 added). The address is
+`net_internal.aap_address_range.start` plus the version number (checked
+locally: v43 -> 192.168.42.143, v07 -> .107). Removed: the reservation and
+lease reads, the free-address search and assert, the resume path with its
+validation and the proof play. The play targets the hypervisor selected by
+the launch limit. Verified: YAML parse and syntax check. Pending: the shared
+role `rhel_vm` is not ported yet (VM area review), and stages 40 and 52 must
+calculate the address instead of importing `tasks/aap-vm-host-add.yml`.
+
 ## Stage 31: proof play dropped — 2026-12-14 22:43 CET
 
 User decision (2026-12-14 22:43 CET, in chat): drop the final play that waited for SSH and
