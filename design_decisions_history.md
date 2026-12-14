@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Repository names at the swap — 2026-12-14 15:35 CET
+
+User decision (2026-12-14 15:35 CET, in chat): "old goes to ${oldname}-legacy and -next moves
+then to $oldname". At the swap, `aap-autodeploy-configascode-secrets` becomes
+`aap-autodeploy-configascode-secrets-legacy` (archived, private) and
+`aap-autodeploy-configascode-next-secrets` becomes
+`aap-autodeploy-configascode-secrets`. The wording is general; the agent
+reads it as also covering the public pair (`aap-autodeploy-configascode` ->
+`aap-autodeploy-configascode-legacy`, `-next` -> `aap-autodeploy-configascode`),
+which settles the earlier "name decided at the swap" point; the user was
+asked to object if this reading is wrong. Renaming, archiving and making
+private still happen only at the swap.
+
 ## Collection requirements of the ported stages — 2026-12-14 15:33 CET
 
 User decision (2026-12-14 15:33 CET, in chat): approve `collections/requirements.yml` with the
