@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Stage 22: free-space check kept — 2026-12-14 12:39 CET
+
+User decision (2026-12-14 12:39 CET, in chat): keep the free-space check if it runs in less
+than 30 seconds. Evidence: Job 5964 — 22 AutoDeploy - Images download
+(2026-12-12, all five images missing): the file presence check took 2.1 s;
+`df` and the assert are single short tasks (not measured separately). The
+check therefore stays; stage 22 imported unchanged from 4a433d7 (`bf8f631`).
+Background (review point 4, proposed necessity 4/10): EPEL 9 ships rclone
+1.75.2, which writes `<name>.XXXXXX.partial` and renames only on success
+(rclone docs, default since 1.63), so a failed download never keeps the final
+name; the check's value is an early failure before a long download.
+
 ## Web edge: nginx starts in the base setup — 2026-12-14 12:34 CET
 
 User decision (2026-12-14 12:34 CET, in chat): approve review point 6 (necessity 3/10). This
