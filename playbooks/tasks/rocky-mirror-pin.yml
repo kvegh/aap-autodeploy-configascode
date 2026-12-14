@@ -1,0 +1,23 @@
+---
+# Take the enabled Rocky Linux repositories from one pinned mirror instead of
+# the mirrorlist, so every repository comes from the same, current mirror.
+# The mirrorlist orders mirrors by the client's network; mixed or lagging
+# mirrors broke the depsolve of the update (design history 2026-12-08,
+# Rocky mirror pinned). Runs on the Rocky host with become, before any
+# package task; the conversion replaces these repositories.
+#
+# CaC values: host_rocky_mirror_baseurl, host_rocky_repos (name, file, path,
+# description), host_rocky_repo_gpgkey.
+
+- name: Take the Rocky Linux repositories from the pinned mirror
+  ansible.builtin.yum_repository:
+    name: "{{ item.name }}"
+    file: "{{ item.file }}"
+    description: "{{ item.description }}"
+    baseurl: "{{ host_rocky_mirror_baseurl }}/$releasever/{{ item.path }}/$basearch/os/"
+    gpgcheck: true
+    gpgkey: "{{ host_rocky_repo_gpgkey }}"
+    enabled: true
+  loop: "{{ host_rocky_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
