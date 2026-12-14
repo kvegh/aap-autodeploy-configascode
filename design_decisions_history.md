@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Local stages target the selected hypervisor; stage 51 without nginx start — 2026-12-14 22:56 CET
+
+Implements approved decisions. Stage 51 imported unchanged from 4a433d7
+(`184a213`); in `2b233c3` it no longer starts nginx (the web edge stage runs nginx,
+decision of 2026-12-14). Stages 10, 11 and 30 now run on `autodeploy_target`
+(one hypervisor selected by the launch limit, multi-hypervisor design) with
+a play-level `connection: local`, so the provider, DNS and GitHub calls run
+in the execution environment with the selected host's values. Agent choice:
+play-level `connection: local` instead of `delegate_to: localhost` on each
+task (same effect, fewer lines); stage 30 changed from per-task delegation
+accordingly. Verified: syntax checks of 11, 30, 51; YAML parse of 10
+(community.hrobot not installed locally). Not verified live: interpreter
+discovery in the execution environment for the hypervisor host with a local
+connection.
+
 ## Stage 40 implemented; sudo rule with ansible.builtin.copy — 2026-12-14 22:55 CET
 
 User decision (2026-12-14 22:55 CET, in chat): the installer account's sudo rule uses
