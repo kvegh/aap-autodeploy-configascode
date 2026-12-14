@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Public repository names at the swap confirmed — 2026-12-14 15:36 CET
+
+User confirmation (2026-12-14 15:36 CET, in chat): the public repository moves the same way as
+the private one: `aap-autodeploy-configascode` -> `aap-autodeploy-configascode-legacy`,
+`aap-autodeploy-configascode-next` -> `aap-autodeploy-configascode`. This turns
+the agent reading in the previous entry into a user decision.
+
 ## Repository names at the swap — 2026-12-14 15:35 CET
 
 User decision (2026-12-14 15:35 CET, in chat): "old goes to ${oldname}-legacy and -next moves
