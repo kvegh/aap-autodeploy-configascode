@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Stage 52: Gateway check on the VM removed — 2026-12-14 23:34 CET
+
+User decision (2026-12-14 23:34 CET, in chat): remove the Gateway ping on the VM after the
+installer (old 52-aap-install.yml:172-175). The public ping through the
+hypervisor's nginx stays; it covers the installer, nginx, the certificate
+and DNS. Not implemented yet.
+
 ## Stage 52: simpler Lightspeed registration fix — 2026-12-14 23:33 CET
 
 User decision (2026-12-14 23:33 CET, in chat): reduce `tasks/aap-lightspeed-registration.yml`
