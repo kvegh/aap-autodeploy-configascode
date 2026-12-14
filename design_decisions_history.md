@@ -1,5 +1,16 @@
 # Design decisions history
 
+## The rewrite supports more than one hypervisor — 2026-12-14 18:45 CET
+
+User decision (2026-12-14 18:45 CET, in chat): the rewrite supports more than one hypervisor.
+Found during the stage 30 review: the old live list
+(`autodeploy_deployment_instances_live`) does not record the hypervisor of a
+version, and the hypervisor workflow starts with "retire all", so the
+reinstall of one hypervisor would also retire AAP instances on another. The
+counter stays one counter for all hypervisors, because all AAP DNS names are
+in one zone. The concrete design (inventory layout, target selection, live
+list format) is a separate pending decision.
+
 ## Public repository names at the swap confirmed — 2026-12-14 15:36 CET
 
 User confirmation (2026-12-14 15:36 CET, in chat): the public repository moves the same way as
