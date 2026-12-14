@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Three layers: CaC configuration, cmdb.yml, live systems — 2026-12-14 19:34 CET
+
+User decision (2026-12-14 19:34 CET, in chat; `cmdb.yml` is experimental): separate three
+layers. CaC configuration (inventory, AAP objects) says how each thing is
+configured. `cmdb.yml` in the private repository says what should exist and
+where: hypervisors, their AAP instances (vXY) and each AAP's use cases, plus
+the counter that automation writes when it assigns a number. It is the single
+source of truth for what should exist. Live systems (libvirt, AAP, DNS) show
+what exists; a check job compares them with `cmdb.yml`, and deploy and retire
+jobs remove the differences. Values the code calculates (for example an
+address rule, if approved) are not stored. A crashed hypervisor can be
+rebuilt with its AAPs and use cases from `cmdb.yml`. This replaces the
+separate counter file and its live list (stage 30 follows). Open: the order
+of the CMDB change in a decommission, the address rule, and the effect on the
+2026-12-09 rule "retire all before the reinstall".
+
 ## Stage 30: counter file as YAML with live versions per hypervisor — 2026-12-14 18:59 CET
 
 User decisions (2026-12-14 18:59 CET, in chat): one live list per hypervisor
