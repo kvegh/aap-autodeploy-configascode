@@ -31,20 +31,9 @@
     convert2rhel_repo_url: https://cdn-public.redhat.com/content/public/repofiles/convert2rhel-for-rhel-9-x86_64.repo
     convert2rhel_gpg_key_url: https://security.access.redhat.com/data/fd431d51.txt
   tasks:
-    - name: Require Rocky Linux 9 or RHEL 9 on x86_64
-      ansible.builtin.assert:
-        that:
-          - ansible_facts['distribution'] in ['Rocky', 'RedHat']
-          - ansible_facts['distribution_major_version'] == '9'
-          - ansible_facts['architecture'] == 'x86_64'
-        fail_msg: This stage converts Rocky Linux 9 x86_64 to RHEL 9 only.
-
     - name: Stop on a host that already runs RHEL
       ansible.builtin.meta: end_host
       when: ansible_facts['distribution'] == 'RedHat'
-
-    - name: Take the Rocky Linux packages from the pinned mirror
-      ansible.builtin.import_tasks: tasks/rocky-mirror-pin.yml
 
     # convert2rhel refuses to run unless the latest packages are installed
     # and the newest kernel is running.
