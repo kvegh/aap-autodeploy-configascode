@@ -12,10 +12,6 @@ configuration as code, through AAP job templates and workflows.
 
 Quick overview: [TLDR.md](TLDR.md).
 
-A lean second rewrite is under review (2026-12-13): see the
-[review findings and decisions](design_decisions_history.md). Proposals there
-are not approved until marked as user decisions.
-
 Source **0.35.7** includes **Remove UseCase from AAP**: Plan → Infrastructure →
 AAP content → AAP configuration reversal → Verification. It tracks per-AAP object
 consumers and cross-AAP VM consumers in private encrypted CaC. Read the
