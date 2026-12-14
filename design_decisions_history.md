@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Stage 31: resume path dropped — 2026-12-14 22:42 CET
+
+User decision (2026-12-14 22:42 CET, in chat): drop `aap_vm_resume_setup` and its UUID, disk,
+MAC and reservation validation (old 31-aap-vm-create.yml:96-100, 147-202,
+about 45 lines). It was added by an agent on 2026-12-11 after one failed run;
+no explicit user decision for the mechanism was found. Recovery after an
+interrupted first run: retire the VM and deploy again with the same version
+(same name and address). Not implemented yet.
+
 ## AAP VM address rule .100 + XY — 2026-12-14 22:41 CET
 
 User decision (2026-12-14 22:41 CET, in chat): each AAP VM's address is `.100 + XY` of the
