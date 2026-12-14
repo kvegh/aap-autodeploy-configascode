@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Cold snapshots removed — 2026-12-14 22:51 CET
+
+User decision (2026-12-14 22:51 CET, in chat): remove the two cold snapshots per deployment
+(before the install in stage 40, after it in stage 52) and
+`tasks/vm-cold-snapshot.yml`. No job read them; they cost two shutdowns and
+starts per deployment and needed `virsh` plus a check on libvirt internals.
+Recovery after a failed install: retire the VM and deploy the same version
+again. The CaC values `vm_snapshot_names` and `vm_shutdown_timeout` go when
+they have no other user. Not implemented yet.
+
 ## Stage 31 implemented: address rule, no resume, no proof play — 2026-12-14 22:44 CET
 
 Implements the approved stage 31 decisions (imported unchanged from 4a433d7
