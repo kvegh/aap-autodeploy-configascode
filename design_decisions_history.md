@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Stage 52: per-deployment Lightspeed override removed — 2026-12-14 23:29 CET
+
+User decision (2026-12-14 23:29 CET, in chat): remove `tasks/aap-lightspeed-profile.yml` and
+the map `aap_installer_lightspeed_by_deployment`. History (old private CaC):
+the map bridged v37/v39 to the Red Hat MaaS model while the shared default was
+a Gemini key (2026-12-10); on 2026-12-12 MaaS became the shared default and
+the bridge entries and the empty map were removed by user decision. The
+installer inventory now reads the six shared values directly. The
+post-install registration repair (`tasks/aap-lightspeed-registration.yml`)
+stays: bundle 2.7-12.5 still omits the inference model registration for
+non-RHOAI providers (documented in the intelligent-assistant repository,
+issues/installer-bug-chatbot-openai-model-not-registered.md), so the
+configuration must be fixed after the installer. Note for that project: its
+README still calls the map the active installation contract (out of date).
+Not implemented yet.
+
 ## Local stages target the selected hypervisor; stage 51 without nginx start — 2026-12-14 22:56 CET
 
 Implements approved decisions. Stage 51 imported unchanged from 4a433d7
