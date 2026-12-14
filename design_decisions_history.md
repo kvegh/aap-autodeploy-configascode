@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Web edge: nginx starts in the base setup — 2026-12-14 12:34 CET
+
+User decision (2026-12-14 12:34 CET, in chat): approve review point 6 (necessity 3/10). This
+supersedes the 2026-11-18 decision "nginx installed but not started".
+Imported unchanged from 4a433d7 (`e16cbc7`): `hypervisor/09-web-edge.yml`, its
+templates and the shared dhparams file.
+Change (`20f0ff8`): nginx is started and enabled by the web edge stage through
+the CaC list `host_web_edge_services`, which must now contain `nginx` (agent
+choice: reuse the existing service list instead of a separate task; the
+post-reboot check then covers nginx too). The reload handler reloads nginx
+directly; the `service_facts` read and its condition are gone.
+Why safe: the firewall already opens 80/443; the catch-all server answers
+only ACME challenges on 80 and refuses TLS handshakes on 443
+(`ssl_reject_handshake`), so it needs no certificate.
+Pending when the related parts are ported: add `nginx` to
+`host_web_edge_services` in the private CaC; drop the nginx start in stage 51;
+update the stage 21 comment that says nginx does not run before the AAP
+deployment.
+Verified: `ansible-playbook --syntax-check`. Not verified live.
+
 ## Stage 11: kept unchanged — 2026-12-14 12:03 CET
 
 User decision (2026-12-14 12:03 CET, in chat): keep stage 11 (host DNS publish) unchanged
