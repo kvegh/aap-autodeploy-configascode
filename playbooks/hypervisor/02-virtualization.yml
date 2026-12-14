@@ -1,0 +1,46 @@
+---
+# KVM and libvirt with RHEL 9's default modular daemons.
+#
+# A fresh RHEL 9 uses the modular libvirt daemons, so the units are listed in
+# the CaC instead of detected. Their API sockets are derived from the names.
+# NTFS support (ntfs-3g, libguestfs-winsupport) belongs to the Windows use case.
+#
+# Required variables, from the CaC inventory:
+#   host_virtualization_packages   KVM, libvirt and image tool packages
+#   host_libvirt_daemons           modular libvirt daemons, e.g. virtqemud
+
+- name: Configure virtualization
+  hosts: autodeploy_target
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install KVM, libvirt and the image tools
+      ansible.builtin.dnf:
+        name: "{{ host_virtualization_packages }}"
+        state: present
+
+    - name: Enable the libvirt API sockets
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop: "{{ host_libvirt_daemons | product(['.socket', '-ro.socket', '-admin.socket']) | map('join') | list }}"
+
+    # VMs and networks set to autostart need the daemons running at boot, not
+    # only when a client first connects to a socket.
+    - name: Start the libvirt daemons at boot
+      ansible.builtin.systemd_service:
+        name: "{{ item }}.service"
+        enabled: true
+        state: started
+      loop: "{{ host_libvirt_daemons }}"
+
+    - name: Point virsh at the system VMs in every shell
+      ansible.builtin.copy:
+        dest: /etc/profile.d/libvirt-uri.sh
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by aap-autodeploy-configascode
+          export LIBVIRT_DEFAULT_URI=qemu:///system
