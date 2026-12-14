@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Collection requirements of the ported stages — 2026-12-14 15:33 CET
+
+User decision (2026-12-14 15:33 CET, in chat): approve `collections/requirements.yml` with the
+versions proven in the old repository (necessity 10/10: AAP installs the
+collections from it at project sync). Added (`403a266`): community.hrobot 2.8.0,
+redhat.rhel_system_roles 1.120.5, ansible.posix 2.2.2, community.general
+13.5.0, community.libvirt 2.4.0. Further collections are added with the
+stages that use them. No `.gitignore` yet: nothing generates ignorable files.
+
 ## Comment headers shortened for the hypervisor rebuild stages — 2026-12-14 12:45 CET
 
 Implements the approved style (point 5) on the other stages. Imported
