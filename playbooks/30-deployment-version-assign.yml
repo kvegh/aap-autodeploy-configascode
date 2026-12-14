@@ -1,45 +1,41 @@
 ---
-# Assign the next deployment version (vXY) and advance the counter, or take
-# the version given at launch.
+# Assign the next deployment version (vXY) to the selected hypervisor, or take
+# a live version of that hypervisor given at launch (rerun after a failure).
 #
-# The counter is a plaintext file in the private companion repository with two
-# fields: the next number and the list of live versions. This playbook reads
-# it, publishes the next number as the deployment version, and writes back the
-# number plus one with the assigned number added to the live list, on the
-# repository's default branch. Retiring an instance removes it from the list;
-# that is a separate job.
+# The counter file in the private repository holds one counter for all
+# hypervisors (all AAP DNS names are in one zone, so a number is never used
+# twice) and the live versions per hypervisor. The file is read as YAML,
+# changed with filters and written back with a fixed comment block through
+# the GitHub contents API; the API requires the read blob SHA for the update.
 #
-# A launch may name an existing deployment instead, for example to rerun a
-# deployment after a failure: if deployment_version is set, it must be on the
-# live list, is published as it is, and the counter is not changed.
+# Inventory: run with the AAP launch limit set to one hypervisor of group
+# autodeploy_target; that host's name is the hypervisor name in the file.
 #
-# Required variables, supplied by the job template, the CaC inventory and the
-# Git write credential:
+# Required variables, from the job template, the CaC inventory and the Git
+# write credential:
 #   counter_repository     private repository as owner/name
-#   counter_file_path      counter file in that repository, from the CaC inventory
+#   counter_file_path      counter file in that repository
 #   counter_git_username   GitHub account that owns the token
 #   counter_git_token      token with contents write access to that repository
 #
 # Optional launch variable:
-#   deployment_version     a live version to deploy on, for example v26 or 26;
-#                          empty assigns the next number
+#   deployment_version     a live version of this hypervisor, for example v26
+#                          or 26; empty assigns the next number
 #
 # Published for later workflow nodes:
 #   autodeploy_deployment_version   for example v26
-#
-# Rerunning after a successful write assigns the next number; a skipped number
-# is harmless. The write is sent with the file's blob SHA, so a concurrent
-# change makes GitHub reject it instead of losing an update.
 
 - name: Assign the next deployment version
-  hosts: localhost
-  connection: local
+  hosts: autodeploy_target
   gather_facts: false
   become: false
   vars:
     counter_api_url: "https://api.github.com/repos/{{ counter_repository }}/contents/{{ counter_file_path }}"
-    counter_next_pattern: '(?m)^autodeploy_deployment_counter_next: [0-9]+$'
-    counter_live_pattern: '(?m)^autodeploy_deployment_instances_live: \[[0-9, ]*\]$'
+    counter_file_comment: |
+      ---
+      # Written by automation. The next deployment version (vXY) and the live
+      # versions on each hypervisor. Never reset: a lower number reuses DNS names.
+    counter_rerun_number: "{{ deployment_version | default('', true) | string | regex_replace('^v', '') }}"
   tasks:
     - name: Read the counter file and its blob SHA
       ansible.builtin.uri:
@@ -55,31 +51,26 @@
         status_code: 200
         timeout: 30
       register: counter_file
+      delegate_to: localhost
       check_mode: false
       no_log: true
 
-    - name: Take the number to assign
+    - name: Take the counter and this hypervisor's live versions
       ansible.builtin.set_fact:
-        counter_text: "{{ counter_file.json.content | b64decode }}"
-        counter_number: "{{ (counter_file.json.content | b64decode | from_yaml).autodeploy_deployment_counter_next }}"
-        counter_live: "{{ (counter_file.json.content | b64decode | from_yaml).autodeploy_deployment_instances_live }}"
+        counter_data: "{{ counter_file.json.content | b64decode | from_yaml }}"
+        counter_live: >-
+          {{ (counter_file.json.content | b64decode | from_yaml).autodeploy_deployment_instances_live[inventory_hostname]
+          | default([]) | map('int') | list }}
 
-    # Two digits keep the vXY naming. The line checks make sure the write
-    # below replaces exactly the two fields and keeps the comments.
-    - name: Require a two-digit counter in the expected format
+    # Two digits keep the vXY naming.
+    - name: Require a two-digit counter and a live rerun version
       ansible.builtin.assert:
         that:
-          - counter_number | int >= 1
-          - counter_number | int <= 99
-          - counter_number | int not in counter_live | map('int')
-          - counter_text is ansible.builtin.regex(counter_next_pattern)
-          - counter_text is ansible.builtin.regex(counter_live_pattern)
-          - deployment_version | default('', true) == '' or deployment_version | regex_replace('^v', '') | int in counter_live | map('int')
-        fail_msg: >-
-          The counter file is missing, damaged, past v99, or already lists the next number as live,
-          or the given deployment version is not live.
+          - counter_data.autodeploy_deployment_counter_next | int <= 99
+          - counter_rerun_number == '' or counter_rerun_number | int in counter_live
+        fail_msg: The counter is past v99, or the given version is not live on {{ inventory_hostname }}.
 
-    - name: Write the next number against the read blob SHA
+    - name: Write the next number and the new live version
       ansible.builtin.uri:
         url: "{{ counter_api_url }}"
         method: PUT
@@ -91,20 +82,20 @@
           X-GitHub-Api-Version: "2022-11-28"
         body_format: json
         body:
-          message: "Assign deployment version v{{ '%02d' | format(counter_number | int) }}"
+          message: "Assign deployment version v{{ '%02d' | format(counter_data.autodeploy_deployment_counter_next | int) }} on {{ inventory_hostname }}"
           sha: "{{ counter_file.json.sha }}"
           content: >-
-            {{ counter_text
-            | regex_replace(counter_next_pattern,
-                            'autodeploy_deployment_counter_next: ' ~ (counter_number | int + 1))
-            | regex_replace(counter_live_pattern,
-                            'autodeploy_deployment_instances_live: '
-                            ~ (counter_live | map('int') | list + [counter_number | int]) | to_json)
-            | b64encode }}
+            {{ (counter_file_comment ~ (counter_data
+            | combine({'autodeploy_deployment_counter_next': counter_data.autodeploy_deployment_counter_next | int + 1,
+                       'autodeploy_deployment_instances_live': {inventory_hostname:
+                         counter_live + [counter_data.autodeploy_deployment_counter_next | int]}},
+                      recursive=true)
+            | to_nice_yaml(indent=2))) | b64encode }}
         status_code: 200
         timeout: 30
       changed_when: true
-      when: deployment_version | default('', true) == ''
+      when: counter_rerun_number == ''
+      delegate_to: localhost
       no_log: true
 
     # Published only after the write succeeded, so a failed write never hands
@@ -113,4 +104,4 @@
       ansible.builtin.set_stats:
         data:
           autodeploy_deployment_version: >-
-            v{{ '%02d' | format((deployment_version | default('', true) or counter_number) | string | regex_replace('^v', '') | int) }}
+            v{{ '%02d' | format((counter_rerun_number or counter_data.autodeploy_deployment_counter_next) | int) }}
