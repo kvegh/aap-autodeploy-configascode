@@ -1,0 +1,141 @@
+---
+# Download the VM images and installer files (for example the AAP setup
+# bundle, which the AAP VM create stage copies into the AAP VM) from Google
+# Drive and prove their pinned SHA-256 checksums.
+#
+# Images already present are not downloaded again; every run checks the
+# checksums of all images. The free-space check runs only when at least one
+# image is missing, so a rerun after a complete download does not fail on the
+# space the images use. The image directories, their virt_image_t label
+# and their owner come from the storage stage; new files inherit the label.
+# No owner or mode is set per file: root-owned 0644 files are readable by
+# qemu, and libvirt's dynamic ownership takes over the disks of a VM when it
+# starts.
+#
+# Runs as the automation account on the managed port (the CaC host's
+# ansible_port, derived from host_ssh_port).
+#
+# Required variables, from the CaC inventory unless noted:
+#   images_download            list of {remote, dest, sha256}, e.g.
+#                              {remote: 'drive:images/rhel9.qcow2', dest: /opt/vms/rhel9.qcow2, sha256: <64 hex>}
+#   images_rclone_conf         rclone configuration with the Drive remote,
+#                              supplied by the "AutoDeploy - Google Drive" credential
+#   images_download_timeout    seconds per image; must stay below the job
+#                              template timeout
+#   images_min_free_gib        free GiB required on /opt when an image is missing
+#   images_rclone_retries      rclone --retries, whole-transfer retries
+#   images_rclone_low_level_retries   rclone --low-level-retries
+
+- name: Download the VM images
+  hosts: autodeploy_target
+  become: true
+  gather_facts: false
+  vars:
+    images_rclone_config: /root/.config/rclone/rclone.conf
+    images_missing: >-
+      {{ images_download_present.results
+         | rejectattr('stat.exists') | list | length > 0 }}
+  tasks:
+    - name: Find which images are already present
+      ansible.builtin.stat:
+        path: "{{ item.dest }}"
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      loop: "{{ images_download }}"
+      loop_control:
+        label: "{{ item.dest }}"
+      register: images_download_present
+
+    # Checked before anything is downloaded, where the space is used, and only
+    # when something is still to be downloaded. df reports the filesystem that
+    # holds /opt, whichever mount point that is; -B1G prints whole GiB.
+    - name: Read the free space on /opt
+      ansible.builtin.command:
+        argv: [df, --output=avail, -B1G, /opt]
+      register: images_opt_free
+      changed_when: false
+      check_mode: false
+      when: images_missing
+
+    - name: Require enough free space on /opt
+      ansible.builtin.assert:
+        that:
+          - images_opt_free.stdout_lines[-1] | int >= images_min_free_gib | int
+        fail_msg: >-
+          /opt has {{ images_opt_free.stdout_lines[-1] | trim }} GiB free;
+          {{ images_min_free_gib }} GiB are required before downloading.
+      when: images_missing
+
+    # EPEL is enabled by the base stage.
+    - name: Install rclone
+      ansible.builtin.dnf:
+        name: rclone
+        state: present
+
+    - name: Create the rclone configuration directory
+      ansible.builtin.file:
+        path: "{{ images_rclone_config | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    # The same Drive access production uses, kept on purpose: this is a demo
+    # environment (decided 2026-11-18). Written every run; rclone may rewrite
+    # the file when it refreshes the access token.
+    - name: Write the Drive access configuration
+      ansible.builtin.copy:
+        content: "{{ images_rclone_conf }}"
+        dest: "{{ images_rclone_config }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      diff: false
+
+    # No rclone module exists. An existing file is not downloaded again; a
+    # broken one is caught by the checksum check below.
+    - name: Download each missing image
+      ansible.builtin.command:
+        argv:
+          - rclone
+          - --config
+          - "{{ images_rclone_config }}"
+          - copyto
+          - "{{ item.remote }}"
+          - "{{ item.dest }}"
+          - --retries
+          - "{{ images_rclone_retries }}"
+          - --low-level-retries
+          - "{{ images_rclone_low_level_retries }}"
+        creates: "{{ item.dest }}"
+      async: "{{ images_download_timeout }}"
+      poll: 30
+      loop: "{{ images_download }}"
+      loop_control:
+        label: "{{ item.dest }}"
+
+    - name: Compute the SHA-256 of each image
+      ansible.builtin.stat:
+        path: "{{ item.dest }}"
+        get_checksum: true
+        checksum_algorithm: sha256
+      loop: "{{ images_download }}"
+      loop_control:
+        label: "{{ item.dest }}"
+      register: images_download_stats
+
+    # A corrupt file is not deleted automatically. Because of creates above, a
+    # rerun would skip it, so it has to be removed by hand.
+    - name: Require the pinned checksums
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.checksum == item.item.sha256 | lower
+        fail_msg: >-
+          {{ item.item.dest }} does not match its pinned SHA-256. Delete the file
+          by hand and run this job again; a rerun skips files that exist.
+      loop: "{{ images_download_stats.results }}"
+      loop_control:
+        label: "{{ item.item.dest }}"
