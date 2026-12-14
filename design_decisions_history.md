@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Stage 10: repeated host key and server checks dropped — 2026-12-14 12:02 CET
+
+User decision (2026-12-14 12:02 CET, in chat): approve review point 3 (necessity 4/10), on the
+condition that the host key is still checked, in one check. Stage 10 was
+imported unchanged from aap-autodeploy-configascode 4a433d7 (`a152252`).
+Change (`5147962`): removed the final assert that repeated the `until`
+comparison of the presented and provider-reported host keys word for word,
+and the two provider-check lines "exactly one server" and "same server
+number". Kept: the single host key comparison (until, 20 x 15 s; an
+exhausted until fails the task), the address, ready and not-cancelled checks,
+the survey confirmations and the protected-address exclusion.
+Verified: YAML parse. Not verified: `--syntax-check` (community.hrobot is not
+installed locally) and a live reinstall.
+
 ## Stage 13: repeated entry check and mirror pin import dropped — 2026-12-14 11:08 CET
 
 User decision (2026-12-14 11:08 CET, in chat): approve review point 2 (necessity 4/10).
