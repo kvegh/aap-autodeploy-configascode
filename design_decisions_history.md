@@ -1,5 +1,18 @@
 # Design decisions history
 
+## CMDB first, then the jobs align — 2026-12-14 19:36 CET
+
+User decision (2026-12-14 19:36 CET, in chat): every intended change starts in `cmdb.yml`;
+the jobs then align the live systems. A failed retire leaves a correct CMDB,
+and the check job shows the leftovers. Cases: decommission (remove the
+hypervisor and its AAPs from the CMDB first, then retire); planned reinstall
+with the AAPs coming back and crash (CMDB unchanged; reinstall, then deploy
+the AAPs and use cases again from the CMDB); planned reinstall with the AAPs
+going away (remove them from the CMDB first). This supersedes the 2026-12-09
+rule "retire all instances before the reinstall": the retire removes only
+AAPs that the CMDB no longer lists. Stage 30 must move from the counter file
+to `cmdb.yml` (pending).
+
 ## Three layers: CaC configuration, cmdb.yml, live systems — 2026-12-14 19:34 CET
 
 User decision (2026-12-14 19:34 CET, in chat; `cmdb.yml` is experimental): separate three
