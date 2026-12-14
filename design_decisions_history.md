@@ -1,5 +1,11 @@
 # Design decisions history
 
+## Stage 31: proof play dropped — 2026-12-14 22:43 CET
+
+User decision (2026-12-14 22:43 CET, in chat): drop the final play that waited for SSH and
+pinged the AAP VM (old 31-aap-vm-create.yml:222-231). The VM setup of a new
+VM already logs in, and stage 40 logs in as its first step.
+
 ## Stage 31: resume path dropped — 2026-12-14 22:42 CET
 
 User decision (2026-12-14 22:42 CET, in chat): drop `aap_vm_resume_setup` and its UUID, disk,
