@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Stage 11: kept unchanged — 2026-12-14 12:03 CET
+
+User decision (2026-12-14 12:03 CET, in chat): keep stage 11 (host DNS publish) unchanged
+(necessity of change 1/10). Imported unchanged from 4a433d7 (`4f2350f`).
+Reasons: no maintained collection has a GoDaddy module, so
+`ansible.builtin.uri` is correct; read-then-write-if-different reports
+"changed" correctly; the public DNS wait is needed because later stages
+connect by name; names are never deleted (user decision 2026-11-17).
+User instruction: do not bring up stages without a proposed change.
+
 ## Stage 10: repeated host key and server checks dropped — 2026-12-14 12:02 CET
 
 User decision (2026-12-14 12:02 CET, in chat): approve review point 3 (necessity 4/10), on the
