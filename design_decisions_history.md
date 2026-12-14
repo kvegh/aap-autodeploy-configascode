@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Design for more than one hypervisor, each with more than one AAP — 2026-12-14 18:51 CET
+
+User decision (2026-12-14 18:51 CET, in chat): approve the design.
+- Inventory: each hypervisor is a host in group `autodeploy_target`; shared
+  values on the group, per-hypervisor values (provider server, address, DNS
+  label, internal network if different) on the host.
+- Each workflow run targets one hypervisor through AAP's native launch limit
+  (`ask_limit_on_launch`), passed to every node.
+- Stages 10 and 11 run on the selected hypervisor host with each task
+  delegated to localhost, so they read that host's values.
+- The live list keeps the live list (old option A) and maps version to
+  hypervisor, for example `{41: ahv, 42: ahv, 43: ahv2}`; a hypervisor
+  reinstall retires only its own versions. One counter for all hypervisors.
+- The AAP deploy workflow uses the same limit; stage 30 writes the version
+  with the hypervisor name. Several AAPs per hypervisor, each with its own VM,
+  DNS name, address and vhost; the address rule is decided at stage 31.
+Not implemented yet.
+
 ## The rewrite supports more than one hypervisor — 2026-12-14 18:45 CET
 
 User decision (2026-12-14 18:45 CET, in chat): the rewrite supports more than one hypervisor.
