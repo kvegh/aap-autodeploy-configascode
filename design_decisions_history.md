@@ -1,5 +1,13 @@
 # Design decisions history
 
+## CaC apply jobs read credentials/ — 2026-12-15 16:11 CET
+
+User confirmation (2026-12-15 16:11 CET, in chat): CaC apply jobs (for example stages 60 and
+70, the CaC apply, the use-case deployment) read `credentials/` with the
+Vault credential, because they create the AAP credentials and fill the
+configuration trees from these values. All other jobs get secrets only
+through AAP credentials.
+
 ## Stages follow the new data layout — 2026-12-15 10:57 CET
 
 Implements the restructure in the public code (`d7bd1ad`): every stage targets
