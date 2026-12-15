@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Internal network /19: role in the third octet, version in the last — 2026-12-15 17:58 CET
+
+User idea and decisions (2026-12-15 17:58 CET, in chat), in discussion:
+- The internal network becomes a `/19` (32 third-octet values; example
+  block `10.42.0.0/19`, avoiding Podman `10.88.0.0/16` and the AAP container
+  network `10.0.2.0/24`; block not chosen yet).
+- Address = third octet for the VM role (role table in the CaC) and last
+  octet for the deployment version (wraps at 99 back to 2; version numbers
+  themselves stay unique). Example: role AAP = 1 -> v43 at `x.x.1.43`.
+- VM host names carry the version, like the AAP VMs (for example
+  `zabbix-v43`), so several installations of a project can run on one
+  hypervisor. This lifts the limitation accepted earlier today.
+- This supersedes the AAP slot decision (`.80`-`.89`) of today.
+Open: the last octet for VMs that belong to no AAP version (shared VMs,
+ordered test VMs), the block, the role table, the hypervisor and DHCP pool
+octets. Not implemented yet.
+
 ## AAP VMs on fixed slot addresses .80-.89 — 2026-12-15 17:52 CET
 
 User decisions (2026-12-15 17:52 CET, in chat):
