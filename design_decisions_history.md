@@ -1,5 +1,21 @@
 # Design decisions history
 
+## One project label per project, added to every labelable object — 2026-12-15 16:24 CET
+
+User decisions (2026-12-15 16:24 CET, in chat): each project defines its label once in its own
+private CaC (`project_label`); every object that comes from that project and
+supports labels gets it; objects may carry further labels. Labelable types
+(checked in the AWX source, `awx/main/models`): job templates, workflow job
+templates, schedules (modules and CoP roles support labels) and inventories
+(no module option: direct API calls). Workflow nodes only carry launch-time
+labels and jobs inherit labels read-only; projects, inventory sources and
+system job templates expose no labels in the API. The CaC apply adds
+`project_label` to the job templates, workflows and schedules after
+`filetree_read` (existing labels kept; tested in the EE and locally with
+community.general 13.5.0) and associates it with the inventories through the
+API. Superseded: the run-time derivation of schedule labels and the per-object
+`labels:` lists.
+
 ## Stage 60 implemented with the creds file per AAP — 2026-12-15 16:12 CET
 
 Implements the approved decisions (imported unchanged as `c4e7fe1`; changed
