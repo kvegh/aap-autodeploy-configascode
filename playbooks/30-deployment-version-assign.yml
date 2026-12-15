@@ -20,6 +20,7 @@
 # Required variables, from the job template, the CaC inventory and the Git
 # write credential:
 #   cac_repository         private repository as owner/name
+#   cac_repository_ref     its branch, read and written
 #   cmdb_state_path        path of cmdb_state.yml in that repository
 #   cmdb_file_comment      fixed comment block written at the top of the file
 #   aap_version_short      AAP version in VM names, for example 27
@@ -40,6 +41,16 @@
   connection: local
   gather_facts: false
   become: false
+  # Every uri call of this play goes to the GitHub contents API.
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: "{{ counter_git_username }}"
+      url_password: "{{ counter_git_token }}"
+      force_basic_auth: true
+      headers:
+        Accept: application/vnd.github+json
+        X-GitHub-Api-Version: "2022-11-28"
+      timeout: 30
   vars:
     cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
     cmdb_rerun_number: "{{ deployment_version | default('', true) | string | regex_replace('^v', '') }}"
@@ -63,17 +74,7 @@
   tasks:
     - name: Read cmdb_state.yml and its blob SHA
       ansible.builtin.uri:
-        url: "{{ cmdb_api_url }}"
-        method: GET
-        url_username: "{{ counter_git_username }}"
-        url_password: "{{ counter_git_token }}"
-        force_basic_auth: true
-        headers:
-          Accept: application/vnd.github+json
-          X-GitHub-Api-Version: "2022-11-28"
-        return_content: true
-        status_code: 200
-        timeout: 30
+        url: "{{ cmdb_api_url }}?ref={{ cac_repository_ref }}"
       register: cmdb_file
       check_mode: false
       no_log: true
@@ -94,15 +95,10 @@
       ansible.builtin.uri:
         url: "{{ cmdb_api_url }}"
         method: PUT
-        url_username: "{{ counter_git_username }}"
-        url_password: "{{ counter_git_token }}"
-        force_basic_auth: true
-        headers:
-          Accept: application/vnd.github+json
-          X-GitHub-Api-Version: "2022-11-28"
         body_format: json
         body:
           message: "Assign {{ cmdb_vm_name }} on {{ inventory_hostname }}"
+          branch: "{{ cac_repository_ref }}"
           sha: "{{ cmdb_file.json.sha }}"
           content: >-
             {{ (cmdb_file_comment ~ (cmdb_data
@@ -111,24 +107,14 @@
                          cmdb_aap_vms | combine({cmdb_vm_name: {'roles': ['guest'], 'usecases': []}})}}},
                       recursive=true)
             | to_nice_yaml(indent=2))) | b64encode }}
-        status_code: 200
-        timeout: 30
       changed_when: true
       when: cmdb_rerun_number == ''
       no_log: true
 
     - name: Read the AAP VM's inventory file
       ansible.builtin.uri:
-        url: "{{ vm_file_api_url }}"
-        method: GET
-        url_username: "{{ counter_git_username }}"
-        url_password: "{{ counter_git_token }}"
-        force_basic_auth: true
-        headers:
-          Accept: application/vnd.github+json
-          X-GitHub-Api-Version: "2022-11-28"
+        url: "{{ vm_file_api_url }}?ref={{ cac_repository_ref }}"
         status_code: [200, 404]
-        timeout: 30
       register: vm_file
       check_mode: false
       no_log: true
@@ -137,18 +123,12 @@
       ansible.builtin.uri:
         url: "{{ vm_file_api_url }}"
         method: PUT
-        url_username: "{{ counter_git_username }}"
-        url_password: "{{ counter_git_token }}"
-        force_basic_auth: true
-        headers:
-          Accept: application/vnd.github+json
-          X-GitHub-Api-Version: "2022-11-28"
         body_format: json
         body:
           message: "Add {{ cmdb_vm_name }} to the inventory"
+          branch: "{{ cac_repository_ref }}"
           content: "{{ vm_file_content | b64encode }}"
         status_code: 201
-        timeout: 30
       changed_when: true
       when: vm_file.status == 404
       no_log: true

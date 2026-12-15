@@ -6,9 +6,9 @@
 # Runs on the hypervisor with become. VMs already off or not defined are
 # skipped, so a second run changes nothing.
 #
-# The guest step is delegated to the VM's inventory host, which the caller
-# adds with its connection variables (SSH with sudo for linux and rhel,
-# WinRM for windows). A failed login or command there must not stop the
+# The guest step is delegated to the VM's inventory host and its connection
+# variables (SSH with sudo for linux and rhel, WinRM for windows). A failed
+# login or command there must not stop the
 # escalation: the next step works from the hypervisor alone.
 
 - name: List the running VMs

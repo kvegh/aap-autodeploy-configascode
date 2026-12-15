@@ -145,8 +145,7 @@
         state: reloaded
       delegate_to: "{{ vm_hypervisor }}"
   tasks:
-    # Every task runs on the AAP VM's hypervisor; the public ping keeps its
-    # own delegation to the execution environment.
+    # Every task of the block runs on the AAP VM's hypervisor.
     - name: Publish on the hypervisor
       delegate_to: "{{ vm_hypervisor }}"
       block:
@@ -186,15 +185,15 @@
             - Check the nginx configuration
             - Reload nginx
 
-        - name: Apply the nginx changes before the public check
-          ansible.builtin.meta: flush_handlers
+    - name: Apply the nginx changes before the public check
+      ansible.builtin.meta: flush_handlers
 
-        - name: Ping the Gateway at its public URL
-          ansible.builtin.uri:
-            url: "https://{{ vm_fqdn }}/api/gateway/v1/ping/"
-          register: aap_install_public_ping
-          until: aap_install_public_ping.status == 200
-          retries: "{{ aap_public_ping_retries }}"
-          delay: 10
-          delegate_to: localhost
-          become: false
+    - name: Ping the Gateway at its public URL
+      ansible.builtin.uri:
+        url: "https://{{ vm_fqdn }}/api/gateway/v1/ping/"
+      register: aap_install_public_ping
+      until: aap_install_public_ping.status == 200
+      retries: "{{ aap_public_ping_retries }}"
+      delay: 10
+      delegate_to: localhost
+      become: false

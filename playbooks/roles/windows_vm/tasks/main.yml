@@ -12,9 +12,8 @@
 # in-memory group windows_vm_created; project steps such as the evaluation
 # rearm run on those only.
 #
-# The caller adds every VM of the list as inventory host (add_host, same
-# name) with its WinRM connection variables before this role runs; the wait
-# logs in with them.
+# Every VM of the list is an inventory host (same name) with its WinRM
+# connection variables (group windows_vms); the wait logs in with them.
 
 - name: List the defined VMs
   community.libvirt.virt:

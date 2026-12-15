@@ -23,7 +23,7 @@
     # and os (vm_os, from the VM's group).
     vm_entries: >-
       {%- set entries = [] -%}
-      {%- for host in groups['vms'] | default([]) if hostvars[host].vm_hypervisor == inventory_hostname -%}
+      {%- for host in groups['vms'] if hostvars[host].vm_hypervisor == inventory_hostname -%}
       {%- set _ = entries.append(hostvars[host].vm | combine({'name': host, 'os': hostvars[host].vm_os})) -%}
       {%- endfor -%}
       {{ entries }}

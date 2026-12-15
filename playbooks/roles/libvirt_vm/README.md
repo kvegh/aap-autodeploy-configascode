@@ -11,7 +11,9 @@ Collections: `community.libvirt`; `ansible.windows` for the WinRM shutdown.
 
 ## Entry points
 
-Both run in a play on the hypervisor with `become: true`.
+Both run on the hypervisor with `become: true`: the callers run a play on
+the VM's inventory host and include the role with `apply: delegate_to` its
+hypervisor (`vm_hypervisor`).
 
 1. `tasks/shutdown.yml` (`tasks_from: shutdown`): for the running VMs of
    the list, escalating, each wait ending as soon as all are off:
@@ -62,8 +64,8 @@ are ignored) plus `os`:
 | `mac` | str | without `nics`: MAC of the one NIC on `libvirt_vm_network` |
 | `nics` | list of dict | `windows_vm` format: `{network, mac, ip}` per NIC |
 
-For `tasks_from: shutdown` the caller adds every VM as inventory host (same
-`name`) with its connection variables: SSH with sudo for `rhel`/`linux`,
+For `tasks_from: shutdown` every VM is an inventory host (same `name`) with
+its connection variables from its group: SSH with sudo for `rhel`/`linux`,
 WinRM for `windows`.
 
 ## Idempotency and limits

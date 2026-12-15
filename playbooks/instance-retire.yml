@@ -22,8 +22,11 @@
 #   dns_zone                           DNS zone of the AAP names
 #   vm_fqdn, aap_vm_version            from group_vars/aap_vms
 
+# serial: one AAP VM at a time through this play, so each read-modify-write
+# of cmdb_state.yml uses the current blob SHA.
 - name: Remove the AAP VMs from cmdb_state.yml
   hosts: "{{ vm_names }}"
+  serial: 1
   gather_facts: false
   vars:
     cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
@@ -38,11 +41,8 @@
         fail_msg: "{{ inventory_hostname }} is not in group aap_vms."
         quiet: true
 
-    # throttle: one AAP VM at a time, so parallel GitHub commits on the same
-    # branch do not conflict.
     - name: Remove the AAP VM from its hypervisor in cmdb_state.yml
       delegate_to: localhost
-      throttle: 1
       module_defaults: &github
         ansible.builtin.uri:
           url_username: "{{ counter_git_username }}"
@@ -55,7 +55,7 @@
       block:
         - name: Read cmdb_state.yml and its blob SHA
           ansible.builtin.uri:
-            url: "{{ cmdb_api_url }}"
+            url: "{{ cmdb_api_url }}?ref={{ cac_repository_ref }}"
           register: cmdb_file
           check_mode: false
           no_log: true
@@ -72,6 +72,7 @@
             body_format: json
             body:
               message: "Retire {{ inventory_hostname }}"
+              branch: "{{ cac_repository_ref }}"
               sha: "{{ cmdb_file.json.sha }}"
               content: >-
                 {{ (cmdb_file_comment ~ (cmdb_data | combine({'hypervisors': cmdb_data.hypervisors
@@ -148,7 +149,8 @@
           changed_when: true
           no_log: true
 
-    # One AAP VM at a time (see the first play).
+    # throttle: one AAP VM at a time, so two commits never run at the same
+    # time on the branch.
     - name: Remove the creds file and, last, the inventory file
       delegate_to: localhost
       throttle: 1
@@ -178,7 +180,7 @@
         # Last: a rerun before this point still finds the VM and its hypervisor.
         - name: Read the inventory file
           ansible.builtin.uri:
-            url: "{{ vm_file_api_url }}"
+            url: "{{ vm_file_api_url }}?ref={{ cac_repository_ref }}"
             status_code: [200, 404]
           register: vm_file
           check_mode: false
@@ -191,6 +193,7 @@
             body_format: json
             body:
               message: "Retire {{ inventory_hostname }}: delete its inventory file"
+              branch: "{{ cac_repository_ref }}"
               sha: "{{ vm_file.json.sha }}"
           changed_when: true
           when: vm_file.status == 200

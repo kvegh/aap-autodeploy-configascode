@@ -29,8 +29,9 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
    `subscription-manager clean`, cloud-init removed, `copy_in` files, SELinux
    relabel), `community.libvirt.virt_install` (import, OS type `rhel9.0`,
    virtio, one NIC on `rhel_vm_network` with the MAC, started, autostart).
-2. `tasks/setup.yml` (`tasks_from: setup`), in a play on the group
-   `rhel_vm_created` with `become: true`, `gather_facts: false`: wait for
+2. `tasks/setup.yml` (`tasks_from: setup`), in a play on the VM's inventory
+   host with `become: true`, `gather_facts: false` and `rhel_vm` = its list
+   entry (`vm-setup-rhel.yml`): wait for
    the SSH login, register with Red Hat (`redhat.rhel_system_roles.rhc`),
    grow the root partition and filesystem when `disk_size` is set, update all
    packages, reboot only if `dnf needs-restarting -r` asks for it. With
@@ -74,15 +75,6 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
 | `repositories` | list of dict | `[]` | passed to rhc as `rhc_repositories`, for example `[{name: <repo id>, state: enabled}]` |
 | `copy_in` | list of dict | `[]` | files copied from the hypervisor into the image before the first boot: `{src: <hypervisor path>, dest: <directory in the VM>}` (directory created) |
 
-## What the role exposes
-
-- In-memory group `rhel_vm_created`: every VM created in this run (all
-  calls), each with `ansible_host` = `ip` and the host variable `rhel_vm` =
-  its list entry. The caller adds the connection variables to the same host
-  names (`add_host` before or after the role, or group variables):
-  `ansible_user`, key, `ansible_ssh_common_args`. Project steps that must run
-  only on new VMs target this group.
-
 ## Example
 
     - name: Create the VMs
@@ -99,8 +91,8 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
             rhel_vm_user_keys: "{{ myproject_user_keys }}"
             rhel_vm_domain: demo.internal
 
-    - name: Set up the new VMs
-      hosts: rhel_vm_created
+    - name: Set up the new VMs (separate job, on their inventory hosts)
+      hosts: testserver1
       become: true
       gather_facts: false
       tasks:
@@ -109,6 +101,7 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
             name: rhel_vm
             tasks_from: setup
           vars:
+            rhel_vm: "{{ vm }}"
             rhel_vm_rhsm_org: "{{ my_org_id }}"
             rhel_vm_rhsm_activation_key: "{{ my_activation_key }}"
 
@@ -132,12 +125,12 @@ VM list entries (private configuration of the project):
 ## Idempotency and limits
 
 A second run with the VMs defined changes nothing: every step after the VM
-list is restricted to undefined VMs, and the setup play has no hosts. A run
+list is restricted to undefined VMs. A run
 that failed before `virt_install` copies a fresh disk and prepares it again.
 Values changed later in the list (size, memory, address) are not applied to
 existing VMs: rebuild the VM. Removal (registration, destroy, DHCP entry)
 is the generic job template "AutoDeploy - Retire VMs" (role `libvirt_vm`). The setup entry point is not idempotent by design
-(update and possible reboot): run it only on `rhel_vm_created`.
+(update and possible reboot): run it on new VMs.
 
 The root filesystem device comes from the mount facts (no LVM support; the
 RHEL KVM guest images use a plain partition). `copy_in` files must fit into

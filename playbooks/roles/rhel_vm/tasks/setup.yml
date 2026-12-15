@@ -1,7 +1,8 @@
 ---
-# Set up a VM the main entry point created in this run: run with
-# tasks_from: setup in a play on the group rhel_vm_created, with become.
-# Never run it on existing VMs: it registers, updates and may reboot.
+# Set up a new VM: run with tasks_from: setup in a play on the VM's
+# inventory host, with become, after the main entry point created it
+# (vm-setup-rhel.yml). A rerun registers nothing new and grows nothing, but
+# installs newer updates and may reboot.
 #
 # Order: wait for the SSH login; register with Red Hat (rhc, organization and
 # activation key); grow the root partition and filesystem to the disk when the
@@ -9,8 +10,7 @@
 # says so. A VM with register: false is only waited for and grown: no
 # registration, no update (no repositories to update from).
 #
-# Reads the host variable rhel_vm (the list entry, set by the main entry
-# point) and the role variables rhel_vm_wait_timeout, rhel_vm_rhsm_org and
+# Reads rhel_vm (the VM's list entry, passed by the caller) and the role variables rhel_vm_wait_timeout, rhel_vm_rhsm_org and
 # rhel_vm_rhsm_activation_key.
 
 - name: Wait until the VM accepts the SSH login

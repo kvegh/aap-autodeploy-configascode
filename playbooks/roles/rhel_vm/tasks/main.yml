@@ -6,9 +6,8 @@
 # For each new VM: DHCP host entry on rhel_vm_network (MAC, address, name),
 # copy of its image to <rhel_vm_dir>/<name>.qcow2, resize to disk_size,
 # first-boot preparation with virt-customize, virt-install (import, started,
-# autostart). The new VMs are published as the in-memory group
-# rhel_vm_created; the caller then runs
-# tasks_from: setup on that group (registration, root growth, update).
+# autostart). The operating system is set up afterwards by a separate job
+# on the VM's inventory host (tasks_from: setup).
 #
 # Rerun after a failure before the VM was defined: the disk is copied fresh
 # (the customized leftover differs from the image) and prepared again.
@@ -112,20 +111,6 @@
         mac:
           address: "{{ item.mac }}"
     autostart: true
-  loop: "{{ rhel_vm_new }}"
-  loop_control:
-    label: "{{ item.name }}"
-
-# The group collects every VM created in this run. The list entry goes along
-# as host variable rhel_vm, which the setup entry point reads. The caller adds
-# the connection variables (ansible_user, key, SSH arguments) to the same host
-# names.
-- name: Add the created VMs to the group rhel_vm_created
-  ansible.builtin.add_host:
-    name: "{{ item.name }}"
-    groups: rhel_vm_created
-    ansible_host: "{{ item.ip }}"
-    rhel_vm: "{{ item }}"
   loop: "{{ rhel_vm_new }}"
   loop_control:
     label: "{{ item.name }}"

@@ -5,11 +5,11 @@
 collections:
   - name: community.hrobot          # stage 10
     version: 2.8.0
-  - name: redhat.rhel_system_roles  # stages 12, hypervisor/03, hypervisor/07
+  - name: redhat.rhel_system_roles  # stages 12, hypervisor/03, hypervisor/07, rhc in rhel_vm setup and vm-retire
     version: 1.120.5
   - name: ansible.posix             # stages 10, 12, hypervisor/07
     version: 2.2.2
-  - name: community.general         # hypervisor/01, hypervisor/04
+  - name: community.general         # hypervisor/01, hypervisor/04, rhel_vm (filesystem), AAP VM MAC (random_mac)
     version: 13.5.0
   - name: community.libvirt         # hypervisor/04, hypervisor/05, stage 21, VM roles
     version: 2.4.0
