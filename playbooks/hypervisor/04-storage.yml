@@ -1,8 +1,9 @@
 ---
 # VM image directories and their libvirt storage pools.
 #
-# The directories get the virt_image_t label directly; they are empty on a
-# fresh host, so no relabelling is needed. /opt/images is a plain directory,
+# The directories get the virt_image_t label directly; the SELinux stage
+# records the matching label rule. They are empty on a fresh host, so no
+# relabelling is needed. /opt/images is a plain directory,
 # not a pool. community.libvirt.virt_pool takes one action per call, so
 # define, start and autostart are three tasks; an existing pool is never
 # redefined.
@@ -18,15 +19,6 @@
   become: true
   gather_facts: false
   tasks:
-    - name: Record the SELinux label rule for the image directories
-      community.general.sefcontext:
-        target: "{{ item.path }}(/.*)?"
-        setype: virt_image_t
-        state: present
-      loop: "{{ host_storage_pools + host_storage_plain_dirs }}"
-      loop_control:
-        label: "{{ item.path }}"
-
     - name: Create the image directories with their label
       ansible.builtin.file:
         path: "{{ item.path }}"

@@ -16,7 +16,7 @@
 #                           nat_port_start, nat_port_end, dhcp_start, dhcp_end,
 #                           uuid (optional). DHCP host entries of VMs are added
 #                           to the running network by whoever creates the VM
-#                           (stage 31, roles rhel_vm and windows_vm).
+#                           (vm-deploy.yml, roles rhel_vm and windows_vm).
 
 - name: Configure the libvirt networks
   hosts: hypervisors

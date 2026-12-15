@@ -59,7 +59,7 @@
   vars:
     ansible_user: "{{ host_bootstrap_user }}"
     ansible_port: "{{ host_bootstrap_port | int }}"
-    host_sshd_bootstrap_settings: >-
+    host_sshd_settings: >-
       {{ host_sshd_hardening | combine({'Port': host_ssh_port | int,
       'AllowUsers': host_ssh_allow_users | join(' ')}) }}
     host_sshd_final_listen: ["{{ dns_host_ipv4 }}:{{ host_ssh_port }}", "{{ net_internal.address }}:{{ host_ssh_internal_port }}"]
@@ -168,7 +168,7 @@
         sshd_config_file: "{{ host_sshd_config_file }}"
         sshd_manage_selinux: true
         sshd_config: >-
-          {{ host_sshd_bootstrap_settings | combine({'ListenAddress':
+          {{ host_sshd_settings | combine({'ListenAddress':
           [dns_host_ipv4 ~ ':22'] + host_sshd_final_listen}) }}
 
     - name: Apply the transitional SSH configuration now
@@ -190,7 +190,7 @@
       vars:
         sshd_config_file: "{{ host_sshd_config_file }}"
         sshd_manage_selinux: true
-        sshd_config: "{{ host_sshd_bootstrap_settings | combine({'ListenAddress': host_sshd_final_listen}) }}"
+        sshd_config: "{{ host_sshd_settings | combine({'ListenAddress': host_sshd_final_listen}) }}"
 
     - name: Apply the final SSH configuration now
       ansible.builtin.meta: flush_handlers

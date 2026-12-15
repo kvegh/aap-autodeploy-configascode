@@ -9,8 +9,9 @@
 # Inventory: run with the AAP launch limit set to one hypervisor of group
 # hypervisors, as the automation account on the managed port.
 #
-# Required variables, from the CaC inventory:
-#   vm_fqdn          AAP name, for example aap27.v29.example.com
+# Required variables, from the job template, the workflow or the CaC inventory:
+#   autodeploy_deployment_version   deployment version, for example v43
+#   vm_fqdn          AAP name, derived from it, for example aap27.v29.example.com
 #   host_certbot_email   contact address of the Let's Encrypt account
 
 - name: Obtain the AAP certificate on the hypervisor
@@ -18,8 +19,9 @@
   become: true
   gather_facts: false
   tasks:
-    # certbot is the hypervisor's ACME client (web edge stage); no module
-    # drives it. --webroot leaves the nginx configuration untouched.
+    # certbot is the hypervisor's ACME client (web edge stage); its renew
+    # timer renews the certificate, which an Ansible ACME module would not.
+    # --webroot leaves the nginx configuration untouched.
     - name: Obtain the Let's Encrypt certificate of the AAP name
       ansible.builtin.command:
         argv:

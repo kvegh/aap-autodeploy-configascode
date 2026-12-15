@@ -1,5 +1,6 @@
 ---
-# SELinux mode and booleans.
+# SELinux mode, booleans and the virt_image_t label rule of the VM image
+# directories (created by the storage stage).
 #
 # The CaC sets permissive on purpose (demo environment). Booleans and labels
 # are still set, so enforcing later only means changing host_selinux_state.
@@ -8,15 +9,22 @@
 #   host_selinux_state      enforcing, permissive or disabled
 #   host_selinux_policy     e.g. targeted
 #   host_selinux_booleans   list of {name, state, persistent}
+#   host_storage_pools, host_storage_plain_dirs   as for the storage stage
 
 - name: Configure SELinux
   hosts: hypervisors
   become: true
   tasks:
-    - name: Set the SELinux mode and booleans
+    - name: Set the SELinux mode, booleans and image directory label rules
       ansible.builtin.include_role:
         name: redhat.rhel_system_roles.selinux
       vars:
         selinux_policy: "{{ host_selinux_policy }}"
         selinux_state: "{{ host_selinux_state }}"
         selinux_booleans: "{{ host_selinux_booleans }}"
+        selinux_fcontexts: >-
+          {%- set rules = [] -%}
+          {%- for dir in host_storage_pools + host_storage_plain_dirs -%}
+          {%- set _ = rules.append({'target': dir.path ~ '(/.*)?', 'setype': 'virt_image_t', 'state': 'present'}) -%}
+          {%- endfor -%}
+          {{ rules }}

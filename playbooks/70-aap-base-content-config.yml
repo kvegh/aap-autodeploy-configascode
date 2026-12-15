@@ -17,18 +17,18 @@
 # the registry these repositories sync from. As a CaC apply, this stage reads
 # credentials/ from the private repository with the Vault credential. Every
 # job template, workflow, schedule and inventory of the deployer tree gets the
-# project label (project_label). Neither tree may live under
-# usecases/: the CaC apply job
-# would apply it to the deploying AAP. The deployer tree is a sibling of the
+# project label (project_label). Neither tree may live under usecases/,
+# because the CaC apply job would apply it to the deploying AAP. The deployer
+# tree is a sibling of the
 # content tree, not inside it: filetree_read searches recursively and would
 # apply the deployer project before its collections are synced. The second
 # filetree_read keeps the facts of the first, so only the deployer's object
 # types are applied. The download stays in the execution environment's
 # scratch directory, which goes away with the job.
 #
-# Native image-free bootstrap applies conditional private definitions and skips
-# custom image synchronization/default changes. Normal AAP-driven runs retain
-# their existing behavior when aap_bootstrap_image_free is absent or false.
+# With aap_bootstrap_image_free true (bootstrap from scratch), the stage
+# requires a private tree without custom EE definitions and skips the EE sync
+# and the default EE change. Without it, the stage does both.
 #
 # Rerunnable: everything converges.
 #
@@ -111,7 +111,6 @@
         fail_msg: Image-free bootstrap requires the matching private CaC without custom EE repository, image or registry credential definitions.
         quiet: true
       when: aap_bootstrap_image_free | default(false) | bool
-      no_log: true
 
     - name: Apply the base content tree
       ansible.builtin.include_role:
@@ -167,7 +166,6 @@
         fail_msg: Image-free bootstrap requires project and job bindings to the explicitly selected existing vendor EE.
         quiet: true
       when: aap_bootstrap_image_free | default(false) | bool
-      no_log: true
 
     - name: Add the project label to the deployer's objects
       ansible.builtin.import_tasks: tasks/project-label-add.yml

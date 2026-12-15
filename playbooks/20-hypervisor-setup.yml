@@ -3,6 +3,8 @@
 #
 # One job: the stages below run in this order. Each stage is also a playbook of
 # its own in playbooks/hypervisor/ and can be run alone on a finished hypervisor.
+# The numbers come unchanged from the old repository, which has no 06 and 08
+# either; the reason for the gaps is not recorded.
 #
 # Inventory: the host in group hypervisors, reached as the automation
 # account on the managed port (the CaC host's ansible_port, derived from

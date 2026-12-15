@@ -32,6 +32,9 @@
 # vaulted_redhat_subscription_client_id and _secret, vaulted_cac_vault_password
 # (to encrypt the tokens) and the secrets the tree refers to.
 # Given to the tree: aap_base_tokens (hub), cac_scratch (the download).
+# Optional, for the image-free bootstrap from scratch: aap_base_password and
+# aap_cac_vault_secret (replace the vault values above) and
+# aap_bootstrap_image_free (no origin EE registry).
 
 - name: Configure the platform of the new AAP
   hosts: hypervisors
@@ -181,7 +184,6 @@
         fail_msg: Image-free bootstrap requires the matching private CaC without an origin EE registry.
         quiet: true
       when: aap_bootstrap_image_free | default(false) | bool
-      no_log: true
 
     - name: Apply the platform tree
       ansible.builtin.include_role:

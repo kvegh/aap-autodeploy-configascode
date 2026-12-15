@@ -1,12 +1,12 @@
 ---
 # Install AAP on the prepared VM of a deployment version and publish it
-# through the hypervisor's nginx: unpack the setup bundle (copied in by stage
-# 31), run the containerized installer with an inventory rendered from this
+# through the hypervisor's nginx: unpack the setup bundle (copied in by vm-deploy
+# through vm.copy_in), run the containerized installer with an inventory rendered from this
 # repository, add the inference model registration the installer omits, write
 # the AAP vhost on the hypervisor and prove the public URL answers.
 #
-# The installer secrets come from the private repository's env_variables.yml,
-# downloaded into the execution environment's scratch directory at run time
+# The installer secrets come from the private repository's
+# credentials/all_creds.yml, downloaded into the execution environment's scratch directory at run time
 # and decrypted with the vault credential. The AAP VM is a host of the CaC
 # inventory (inventory/vms/<vm_name>.yml, written by stage 30), reached
 # through its hypervisor; the vhost tasks run on that hypervisor
@@ -19,9 +19,8 @@
 #
 # Required variables, from the job template, the workflow or the CaC inventory:
 #   vm_names                        the AAP VM's inventory host, from stage 30
-#   cac_repository, cac_repository_ref, cac_usecase
-#                                   private repository, ref and use case whose
-#                                   env_variables.yml holds the vault values
+#   cac_repository, cac_repository_ref
+#                                   private repository and ref
 #   vm_fqdn                         AAP name
 #   aap_install_user                owner of the setup bundle, runs the installer
 #   aap_installer_bundle            setup bundle archive (its name in the VM)
@@ -34,7 +33,7 @@
 #                                   AAP login rate limit
 #   aap_public_ping_retries         10 s tries of the public Gateway ping
 #   host_web_edge_https_port        nginx TLS port
-# From the vault (env_variables.yml): vaulted_autodeploy_ca_key and
+# From credentials/all_creds.yml: vaulted_autodeploy_ca_key and
 # vaulted_aap_installer (dict keyed by installer inventory variable name).
 
 - name: Download the private repository
@@ -61,11 +60,10 @@
         state: restarted
       environment:
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[aap_install_user][1] }}"
-      no_log: true
   tasks:
     - name: Load the vault values
       ansible.builtin.include_vars:
-        file: "{{ cac_scratch.path }}/usecases/{{ cac_usecase }}/env_variables.yml"
+        file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
       no_log: true
 
     # The bundle is unpacked once; a newer bundle comes with a new VM.
@@ -97,7 +95,9 @@
     # One automatic retry for vendor behaviour: on a rerun the installer can
     # start recreated gateway containers outside systemd, which rejects the PID
     # and aborts the installer although the services recover a second later.
-    # If it still fails after the retry, investigate deeper.
+    # If it still fails after the retry, investigate deeper. no_log: the
+    # installer output can echo inventory secrets; its log is in the VM at
+    # <aap_installer_dir>/aap_install.log.
     - name: Run the AAP installer
       ansible.builtin.command:
         argv: [ansible-playbook, -i, inventory, ansible.containerized_installer.install]
@@ -113,7 +113,6 @@
 
     - name: Add the inference model registration the installer omits
       when: aap_installer_lightspeed_chatbot_default_provider in ['openai', 'azure']
-      no_log: true
       block:
         - name: Read the installer account's home and user ID
           ansible.builtin.getent:

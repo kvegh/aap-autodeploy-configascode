@@ -11,6 +11,9 @@
 # Required variables, injected by the "AutoDeploy - Red Hat Subscription" credential:
 #   rhsm_org_id           Red Hat subscription organization ID
 #   rhsm_activation_key   activation key that registers the host
+# From the CaC inventory:
+#   convert2rhel_repo_url, convert2rhel_gpg_key_url   convert2rhel repository
+#                         file and its signing key
 
 - name: Convert Rocky Linux 9 to RHEL 9
   hosts: hypervisors
@@ -19,9 +22,6 @@
     - name: Reboot into the updated Rocky Linux kernel
       ansible.builtin.reboot:
         reboot_timeout: 1200
-  vars:
-    convert2rhel_repo_url: https://cdn-public.redhat.com/content/public/repofiles/convert2rhel-for-rhel-9-x86_64.repo
-    convert2rhel_gpg_key_url: https://security.access.redhat.com/data/fd431d51.txt
   tasks:
     - name: Stop on a host that already runs RHEL
       ansible.builtin.meta: end_host

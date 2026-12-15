@@ -9,7 +9,7 @@ collections:
     version: 1.120.5
   - name: ansible.posix             # stages 10, 12, hypervisor/07
     version: 2.2.2
-  - name: community.general         # hypervisor/01, hypervisor/04, rhel_vm (filesystem), AAP VM MAC (random_mac)
+  - name: community.general         # hypervisor/01, rhel_vm (filesystem), AAP VM MAC (random_mac), project label (dict_kv)
     version: 13.5.0
   - name: community.libvirt         # hypervisor/04, hypervisor/05, stage 21, VM roles
     version: 2.4.0

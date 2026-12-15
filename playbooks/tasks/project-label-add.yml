@@ -2,7 +2,8 @@
 # Add the project's label (project_label, defined once in the project's
 # private CaC) to every job template, workflow and schedule that
 # filetree_read loaded. Existing labels stay. Inventories get it through
-# tasks/project-label-inventories.yml after dispatch.
+# tasks/project-label-inventories.yml after dispatch. The label itself must
+# exist: the tree defines it in controller_labels as "{{ project_label }}".
 - name: Add the project label to the job templates, workflows and schedules
   ansible.builtin.set_fact:
     controller_templates: "{{ controller_templates | default([]) | zip(controller_templates | default([]) | map(attribute='labels', default=[]) | map('union', [project_label]) | map('community.general.dict_kv', 'labels')) | map('combine') | list }}"
