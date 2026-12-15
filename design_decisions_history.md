@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Stage 70 implemented with credentials/ and the project label — 2026-12-15 16:25 CET
+
+Imported unchanged as `1b984a2` (playbook and both old label task files);
+changed in `a7da15a` (358 lines removed, 76 added): the play targets
+`hypervisors` with a local connection; it loads `credentials/all_creds.yml`
+and `credentials/<vm_name>-creds.yml`; the tokens come from the run fact
+(standalone) or the creds file. `tasks/project-label-add.yml` adds
+`project_label` to the deployer's job templates, workflows and schedules
+before dispatch; `tasks/project-label-inventories.yml` reads the label and
+the declared inventories with the certified `ansible.controller.controller_api`
+lookup and associates the label through the API where it is missing.
+Removed: `tasks/aap-content-labels.yml` and `tasks/aap-project-label-object.yml`
+(exact reconciliation, organization and response checks, run-time schedule
+label derivation). Kept: direct EE and collection syncs (CoP sync role waits
+only about 50 s), the default EE setting, the image-free checks (reviewed with
+the standalone playbook). Verified: YAML parse; the label-add expression in
+the EE and locally. Not verified: the inventory label task and the stage
+against a live AAP (`ansible.controller` is not installed locally, so no
+syntax check).
+
 ## One project label per project, added to every labelable object — 2026-12-15 16:24 CET
 
 User decisions (2026-12-15 16:24 CET, in chat): each project defines its label once in its own
