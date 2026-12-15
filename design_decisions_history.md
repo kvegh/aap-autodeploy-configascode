@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Stage 60 implemented with the creds file per AAP — 2026-12-15 16:12 CET
+
+Implements the approved decisions (imported unchanged as `c4e7fe1`; changed
+in `f47d03b`; 160 lines removed, 68 added): tokens created only when
+`credentials/<vm_name>-creds.yml` does not exist in the download; the file is
+created with one GitHub PUT without `sha` (status 201 required, shown without
+exposing the request) and copied into the local path in local mode; existing
+tokens are loaded from the file (`vaulted_<vm name>_hub_token`,
+`_mcp_token`). Shared secrets come from `credentials/all_creds.yml`. Removed:
+the temporary copy, lineinfile/blockinfile edit, read-back, local-copy
+comparisons and the cleanup. The play targets `hypervisors` with a local
+connection (launch-limit finding). Kept: subscription, platform tree apply,
+`aap_token: ""`, the async_dir workaround, the image-free check (reviewed with
+the standalone playbook). Verified: YAML parse; the creds file round trip in
+the EE (ansible-core 2.20.10, test password): written file contains no plain
+text and loads back to the same token values. Not verified live.
+
 ## CaC apply jobs read credentials/ — 2026-12-15 16:11 CET
 
 User confirmation (2026-12-15 16:11 CET, in chat): CaC apply jobs (for example stages 60 and
