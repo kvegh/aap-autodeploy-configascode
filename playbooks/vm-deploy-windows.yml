@@ -1,0 +1,44 @@
+---
+# Create Windows VMs of one use case (job template "AutoDeploy - Deploy
+# Windows VMs", on every AAP from the base content; user decisions
+# 2026-12-08 and 2026-12-09): the shared role windows_vm creates the chosen
+# VMs of the use case's windows lists that are not defined yet (an existing
+# VM is left as it is) and waits for their WinRM login. Only the bare VM:
+# evaluation rearm, domain setup and other guest steps stay in the use
+# case's deployer infra node and jobs.
+#
+# Inputs, credentials and the VM lists: tasks/usecase-vms-load.yml (the
+# WinRM login: Administrator with the base image password).
+
+- name: Load the use case's VMs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    usecase: "{{ usecase_catalog[usecase_name] }}"
+  tasks:
+    - name: Load the VMs and the hypervisor
+      ansible.builtin.import_tasks: tasks/usecase-vms-load.yml
+
+- name: Create the VMs on the hypervisor
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Create the VMs that are not defined
+      ansible.builtin.include_role:
+        name: windows_vm
+      vars:
+        windows_vm_list: "{{ hostvars['localhost'].usecase_vms | selectattr('os', 'equalto', 'windows') | list }}"
+
+- name: Clean up
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Remove the SSH private key file
+      ansible.builtin.file:
+        path: "{{ usecase_vm_ssh_key.path }}"
+        state: absent

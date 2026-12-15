@@ -1,0 +1,46 @@
+---
+# Shut VMs of one use case down (job template "AutoDeploy - Shutdown VMs",
+# on every AAP from the base content). OS-independent, escalating (user
+# decision 2026-12-09): from inside the guest (Linux: SSH shutdown with
+# sudo, Windows: WinRM shutdown.exe), at most one minute; still running:
+# ACPI power button, at most one minute; still running: power off. A failed
+# guest login does not stop the escalation. Keeps VM, disk and DHCP entry;
+# start the VMs again with virsh start or the use case's own jobs. VMs
+# already off are skipped.
+#
+# Inputs, credentials and the VM lists: tasks/usecase-vms-load.yml.
+# Logic: role libvirt_vm, tasks_from shutdown.
+
+- name: Load the use case's VMs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    usecase: "{{ usecase_catalog[usecase_name] }}"
+  tasks:
+    - name: Load the VMs and the hypervisor
+      ansible.builtin.import_tasks: tasks/usecase-vms-load.yml
+
+- name: Shut the VMs down
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Shut the VMs down, escalating
+      ansible.builtin.include_role:
+        name: libvirt_vm
+        tasks_from: shutdown
+      vars:
+        libvirt_vm_list: "{{ hostvars['localhost'].usecase_vms }}"
+
+- name: Clean up
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Remove the SSH private key file
+      ansible.builtin.file:
+        path: "{{ usecase_vm_ssh_key.path }}"
+        state: absent
