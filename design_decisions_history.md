@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Lead sources and installer credential granularity — 2026-12-15 09:53 CET
+
+User decisions (2026-12-15 09:53 CET, in chat):
+- `cmdb_state.yml` leads on what should exist. The inventory and the host
+  credential files lead on how an existing thing is configured. The VM to
+  hypervisor mapping is in both.
+- Installer secrets: one custom credential for each value (about 15), where
+  no native credential type exists.
+
 ## Structure critique answered — 2026-12-15 09:51 CET
 
 User decisions (2026-12-15 09:51 CET, in chat), on the agent's critique of the structure
