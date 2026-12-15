@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Stage 52 follows the credential rule — 2026-12-15 09:42 CET
+
+User decision (2026-12-15 09:42 CET, in chat): stage 52 gets the installer secrets through an
+AAP credential (custom type), not through the run-time download of the
+private repository. This supersedes the 2026-12-14 decision to keep the
+download in stage 52. Not implemented yet.
+
 ## Secrets: credentials/ directory in the CaC, delivered as AAP credentials — 2026-12-15 09:40 CET
 
 User decisions (2026-12-15 09:40 CET, in chat), following CoP §14.5 (AAP credential objects:
