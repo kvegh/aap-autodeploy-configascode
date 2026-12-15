@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Stages follow the new data layout — 2026-12-15 10:57 CET
+
+Implements the restructure in the public code (`d7bd1ad`): every stage targets
+the inventory group `hypervisors` (was `autodeploy_target`). Stage 30 reads
+and writes `cmdb_state.yml` (variables `cmdb_repository`, `cmdb_state_path`):
+it adds `aap<version>-vXY` with `roles: [guest]` and `usecases: []` to the
+selected hypervisor's `aap_vms` and advances the shared counter; a rerun
+version must exist there. Agent choice: new AAP VMs start with the role
+`guest`. Verified: syntax check; the write expression rendered in the EE
+(ansible-core 2.20.10) for an existing and a new hypervisor. README stage 30
+section updated. Pending: job template 30 with `cmdb_repository` and the
+CaC repository credential.
+
 ## Data layout names adjusted — 2026-12-15 10:52 CET
 
 User decisions (2026-12-15 10:52 CET, in chat): the AAP VM inventory group is `aap_vms`
