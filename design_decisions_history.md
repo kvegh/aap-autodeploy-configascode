@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Ordered test VMs get fixed addresses in .80-.89 — 2026-12-15 18:12 CET
+
+User decision (2026-12-15 18:12 CET, in chat): ordered test VMs get fixed addresses in the
+range `.80`-`.89` of the internal network (ten per hypervisor) instead of a
+DHCP pool address. This supersedes "address from the DHCP pool by default"
+of the test VM order decision and removes the need to read DHCP leases. The
+free block becomes `.90`-`.99`. Open: who chooses the address (the order
+playbook or the person). Not implemented yet.
+
 ## AAP address rule .100 + version stays — 2026-12-15 18:11 CET
 
 User decision (2026-12-15 18:11 CET, in chat): the AAP slot rule `.80`-`.89` does not apply,
