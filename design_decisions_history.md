@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Test VM order as one workflow — 2026-12-15 17:26 CET
+
+User agreement (2026-12-15 17:26 CET, in chat) to the agent's proposal: the test VM order is
+one AAP workflow with two nodes, "define the VM" (adds the host to
+`inventory/inventory.yml`, writes `inventory/host_vars/<hostname>/` and adds
+the VM to `cmdb_state.yml`) and "deploy the VM" (its inventory sync loads the
+new host, then the VM is built). The earlier concern about automation writing
+files that people maintain is dropped by the user. Not implemented yet.
+
 ## New playbook: order a test VM (define in CaC, then build) — 2026-12-15 16:52 CET
 
 User decisions (2026-12-15 16:52 CET, in chat):
