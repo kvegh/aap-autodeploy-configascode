@@ -19,7 +19,7 @@
 #
 # Required variables, from the job template, the CaC inventory and the Git
 # write credential:
-#   cmdb_repository        private repository as owner/name
+#   cac_repository         private repository as owner/name
 #   cmdb_state_path        path of cmdb_state.yml in that repository
 #   cmdb_file_comment      fixed comment block written at the top of the file
 #   aap_version_short      AAP version in VM names, for example 27
@@ -41,12 +41,12 @@
   gather_facts: false
   become: false
   vars:
-    cmdb_api_url: "https://api.github.com/repos/{{ cmdb_repository }}/contents/{{ cmdb_state_path }}"
+    cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
     cmdb_rerun_number: "{{ deployment_version | default('', true) | string | regex_replace('^v', '') }}"
     cmdb_number: "{{ (cmdb_rerun_number or cmdb_data.autodeploy_deployment_counter_next) | int }}"
     cmdb_vm_name: "aap{{ aap_version_short }}-v{{ '%02d' | format(cmdb_number | int) }}"
     cmdb_aap_vms: "{{ cmdb_data.hypervisors[inventory_hostname].aap_vms | default({}, true) }}"
-    vm_file_api_url: "https://api.github.com/repos/{{ cmdb_repository }}/contents/inventory/vms/{{ cmdb_vm_name }}.yml"
+    vm_file_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/inventory/vms/{{ cmdb_vm_name }}.yml"
     vm_file_content: |
       ---
       # Written by stage 30. The AAP VM {{ cmdb_vm_name }}; its values come from

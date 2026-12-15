@@ -17,9 +17,8 @@
 # and the DNS credential (dns_godaddy_token).
 #
 # Required variables, from the job template or the CaC inventory:
-#   cmdb_repository, cmdb_state_path   private repository and cmdb_state.yml
-#   cmdb_file_comment                  fixed comment block of cmdb_state.yml
 #   cac_repository, cac_repository_ref private repository and its branch
+#   cmdb_state_path, cmdb_file_comment cmdb_state.yml and its fixed comment
 #   dns_zone                           DNS zone of the AAP names
 #   vm_fqdn, aap_vm_version            from group_vars/aap_vms
 
@@ -27,38 +26,36 @@
   hosts: "{{ vm_names }}"
   gather_facts: false
   vars:
-    cmdb_api_url: "https://api.github.com/repos/{{ cmdb_repository }}/contents/{{ cmdb_state_path }}"
-    # Every hypervisor's aap_vms without the AAP VMs of this run.
-    cmdb_hypervisors: >-
-      {%- set hypervisors = {} -%}
-      {%- for name, hypervisor in cmdb_data.hypervisors.items() -%}
-      {%- set aap_vms = hypervisor.aap_vms | default({}, true) | dict2items
-                        | rejectattr('key', 'in', ansible_play_hosts) | items2dict -%}
-      {%- set _ = hypervisors.update({name: hypervisor | combine({'aap_vms': aap_vms})}) -%}
-      {%- endfor -%}
-      {{ hypervisors }}
+    cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
+    # This VM's hypervisor entry in cmdb_state.yml, before and after.
+    cmdb_hypervisor: "{{ cmdb_data.hypervisors[vm_hypervisor] | default({}) }}"
+    cmdb_aap_vms: "{{ cmdb_hypervisor.aap_vms | default({}, true) }}"
+    cmdb_aap_vms_after: "{{ cmdb_aap_vms | dict2items | rejectattr('key', 'equalto', inventory_hostname) | items2dict }}"
   tasks:
-    - name: Check that every name is an AAP VM
+    - name: Check that the name is an AAP VM
       ansible.builtin.assert:
         that: "'aap_vms' in group_names"
         fail_msg: "{{ inventory_hostname }} is not in group aap_vms."
         quiet: true
 
-    # One read and one write for all AAP VMs of this run.
-    - name: Remove the AAP VMs from cmdb_state.yml
+    # throttle: one AAP VM at a time, so parallel GitHub commits on the same
+    # branch do not conflict.
+    - name: Remove the AAP VM from its hypervisor in cmdb_state.yml
       delegate_to: localhost
-      run_once: true
+      throttle: 1
+      module_defaults: &github
+        ansible.builtin.uri:
+          url_username: "{{ counter_git_username }}"
+          url_password: "{{ counter_git_token }}"
+          force_basic_auth: true
+          headers:
+            Accept: application/vnd.github+json
+            X-GitHub-Api-Version: "2022-11-28"
+          timeout: 30
       block:
         - name: Read cmdb_state.yml and its blob SHA
           ansible.builtin.uri:
             url: "{{ cmdb_api_url }}"
-            url_username: "{{ counter_git_username }}"
-            url_password: "{{ counter_git_token }}"
-            force_basic_auth: true
-            headers:
-              Accept: application/vnd.github+json
-              X-GitHub-Api-Version: "2022-11-28"
-            timeout: 30
           register: cmdb_file
           check_mode: false
           no_log: true
@@ -67,27 +64,21 @@
           ansible.builtin.set_fact:
             cmdb_data: "{{ cmdb_file.json.content | b64decode | from_yaml }}"
 
-        # Skipped on a rerun when the AAP VMs are already gone from the file.
-        - name: Write cmdb_state.yml without the AAP VMs
+        # Skipped on a rerun when the AAP VM is already gone from the file.
+        - name: Write cmdb_state.yml without the AAP VM
           ansible.builtin.uri:
             url: "{{ cmdb_api_url }}"
             method: PUT
-            url_username: "{{ counter_git_username }}"
-            url_password: "{{ counter_git_token }}"
-            force_basic_auth: true
-            headers:
-              Accept: application/vnd.github+json
-              X-GitHub-Api-Version: "2022-11-28"
             body_format: json
             body:
-              message: "Retire {{ ansible_play_hosts | join(', ') }}"
+              message: "Retire {{ inventory_hostname }}"
               sha: "{{ cmdb_file.json.sha }}"
               content: >-
-                {{ (cmdb_file_comment ~ (cmdb_data | combine({'hypervisors': cmdb_hypervisors})
+                {{ (cmdb_file_comment ~ (cmdb_data | combine({'hypervisors': cmdb_data.hypervisors
+                | combine({vm_hypervisor: cmdb_hypervisor | combine({'aap_vms': cmdb_aap_vms_after})})})
                 | to_nice_yaml(indent=2))) | b64encode }}
-            timeout: 30
           changed_when: true
-          when: cmdb_hypervisors != cmdb_data.hypervisors
+          when: inventory_hostname in cmdb_aap_vms
           no_log: true
 
 - name: Unregister and remove the AAP VMs
@@ -97,11 +88,8 @@
   hosts: "{{ vm_names }}"
   gather_facts: false
   vars:
-    github_headers:
-      Accept: application/vnd.github+json
-      X-GitHub-Api-Version: "2022-11-28"
     creds_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/credentials/{{ inventory_hostname }}-creds.yml"
-    vm_file_api_url: "https://api.github.com/repos/{{ cmdb_repository }}/contents/inventory/vms/{{ inventory_hostname }}.yml"
+    vm_file_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/inventory/vms/{{ inventory_hostname }}.yml"
     dns_api_base: https://api.godaddy.com
   handlers:
     - name: Reload nginx
@@ -128,11 +116,8 @@
             argv: [certbot, delete, --cert-name, "{{ vm_fqdn }}", --non-interactive]
             removes: "/etc/letsencrypt/live/{{ vm_fqdn }}"
 
-    # throttle: one AAP VM at a time, so parallel GitHub commits on the same
-    # branch do not conflict.
-    - name: Remove the DNS names and the files in the private repository
+    - name: Remove the DNS names
       delegate_to: localhost
-      throttle: 1
       block:
         # Fails on more than one page, so no name of the version is missed.
         - name: Read all A records of the zone
@@ -163,15 +148,16 @@
           changed_when: true
           no_log: true
 
+    # One AAP VM at a time (see the first play).
+    - name: Remove the creds file and, last, the inventory file
+      delegate_to: localhost
+      throttle: 1
+      module_defaults: *github
+      block:
         - name: Read the creds file
           ansible.builtin.uri:
             url: "{{ creds_api_url }}?ref={{ cac_repository_ref }}"
-            url_username: "{{ counter_git_username }}"
-            url_password: "{{ counter_git_token }}"
-            force_basic_auth: true
-            headers: "{{ github_headers }}"
             status_code: [200, 404]
-            timeout: 30
           register: creds_file
           check_mode: false
           no_log: true
@@ -180,16 +166,11 @@
           ansible.builtin.uri:
             url: "{{ creds_api_url }}"
             method: DELETE
-            url_username: "{{ counter_git_username }}"
-            url_password: "{{ counter_git_token }}"
-            force_basic_auth: true
-            headers: "{{ github_headers }}"
             body_format: json
             body:
               message: "Retire {{ inventory_hostname }}: delete its creds file"
               branch: "{{ cac_repository_ref }}"
               sha: "{{ creds_file.json.sha }}"
-            timeout: 30
           changed_when: true
           when: creds_file.status == 200
           no_log: true
@@ -198,12 +179,7 @@
         - name: Read the inventory file
           ansible.builtin.uri:
             url: "{{ vm_file_api_url }}"
-            url_username: "{{ counter_git_username }}"
-            url_password: "{{ counter_git_token }}"
-            force_basic_auth: true
-            headers: "{{ github_headers }}"
             status_code: [200, 404]
-            timeout: 30
           register: vm_file
           check_mode: false
           no_log: true
@@ -212,15 +188,10 @@
           ansible.builtin.uri:
             url: "{{ vm_file_api_url }}"
             method: DELETE
-            url_username: "{{ counter_git_username }}"
-            url_password: "{{ counter_git_token }}"
-            force_basic_auth: true
-            headers: "{{ github_headers }}"
             body_format: json
             body:
               message: "Retire {{ inventory_hostname }}: delete its inventory file"
               sha: "{{ vm_file.json.sha }}"
-            timeout: 30
           changed_when: true
           when: vm_file.status == 200
           no_log: true
