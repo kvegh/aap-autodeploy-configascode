@@ -7,14 +7,14 @@
 # once the certificate exists.
 #
 # Inventory: run with the AAP launch limit set to one hypervisor of group
-# autodeploy_target, as the automation account on the managed port.
+# hypervisors, as the automation account on the managed port.
 #
 # Required variables, from the CaC inventory:
 #   vm_fqdn          AAP name, for example aap27.v29.example.com
 #   host_certbot_email   contact address of the Let's Encrypt account
 
 - name: Obtain the AAP certificate on the hypervisor
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   tasks:

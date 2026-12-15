@@ -27,7 +27,7 @@
 # log file.
 
 - name: Configure the web edge
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   handlers:

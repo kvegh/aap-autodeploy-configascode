@@ -13,7 +13,7 @@
 # first run, retire the VM and deploy the same version again.
 #
 # Inventory: run with the AAP launch limit set to one hypervisor of group
-# autodeploy_target, as the automation account on the managed port.
+# hypervisors, as the automation account on the managed port.
 #
 # Credentials: the hypervisor's machine credential and "AutoDeploy - Red Hat
 # Subscription" (rhsm_org_id, rhsm_activation_key).
@@ -35,7 +35,7 @@
 #   host_authorized_keys   dict user name -> list of public keys
 
 - name: Create the AAP VM
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   vars:

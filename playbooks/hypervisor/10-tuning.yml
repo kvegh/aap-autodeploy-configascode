@@ -11,7 +11,7 @@
 #   host_ksm_settings     list of {path, value} under /sys/kernel/mm/ksm
 
 - name: Tune the hypervisor
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   handlers:

@@ -19,7 +19,7 @@
 #                           (stage 31, roles rhel_vm and windows_vm).
 
 - name: Configure the libvirt networks
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   tasks:

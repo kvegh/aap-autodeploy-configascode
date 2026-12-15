@@ -23,7 +23,7 @@
 # missing key.
 
 - name: Reboot the hypervisor and verify the host setup after the boot
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   vars:

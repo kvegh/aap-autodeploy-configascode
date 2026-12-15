@@ -12,7 +12,7 @@
 # by pattern, because a play's hosts cannot read inventory variables.
 #
 # Inventory: run with the AAP launch limit set to one hypervisor of group
-# autodeploy_target. Credentials: the hypervisor's machine credential (both
+# hypervisors. Credentials: the hypervisor's machine credential (both
 # SSH hops).
 #
 # Required variables, from the workflow or the CaC inventory:
@@ -25,7 +25,7 @@
 #   autodeploy_ca_cert              shared AutoDeploy CA certificate
 
 - name: Add the AAP VM to this run
-  hosts: autodeploy_target
+  hosts: hypervisors
   gather_facts: false
   tasks:
     - name: Add the AAP VM with its address and connection values

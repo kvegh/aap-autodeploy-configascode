@@ -5,7 +5,7 @@
 # ansible.builtin.uri calls the GoDaddy v3 API.
 #
 # Inventory: run with the AAP launch limit set to one hypervisor of group
-# autodeploy_target; the play runs locally with that host's values.
+# hypervisors; the play runs locally with that host's values.
 #
 # Required variables, from the DNS credential, the CaC inventory and the job
 # template:
@@ -18,7 +18,7 @@
 #   dns_ttl                         TTL of the A record in seconds
 
 - name: Publish the host DNS name of this deployment
-  hosts: autodeploy_target
+  hosts: hypervisors
   connection: local
   gather_facts: false
   become: false

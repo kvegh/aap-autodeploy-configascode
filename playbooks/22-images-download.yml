@@ -19,7 +19,7 @@
 #   images_rclone_low_level_retries   rclone --low-level-retries
 
 - name: Download the VM images
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   vars:

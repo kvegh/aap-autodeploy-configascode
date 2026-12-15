@@ -5,7 +5,7 @@
 # any change if one fails. The infra.convert2rhel collection is not used: its
 # 1.2.1 release selects only EL7 and EL8 repositories.
 #
-# Required inventory: the rebuilt host in group autodeploy_target, reachable
+# Required inventory: the rebuilt host in group hypervisors, reachable
 # over SSH as the automation account the host access bootstrap created.
 #
 # Required variables, injected by the "AutoDeploy - Red Hat Subscription" credential:
@@ -13,7 +13,7 @@
 #   rhsm_activation_key   activation key that registers the host
 
 - name: Convert Rocky Linux 9 to RHEL 9
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   handlers:
     - name: Reboot into the updated Rocky Linux kernel

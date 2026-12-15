@@ -10,7 +10,7 @@
 #   host_selinux_booleans   list of {name, state, persistent}
 
 - name: Configure SELinux
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   tasks:
     - name: Set the SELinux mode and booleans

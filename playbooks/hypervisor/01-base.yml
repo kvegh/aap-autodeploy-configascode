@@ -14,7 +14,7 @@
 #   host_base_services              units to start and enable
 
 - name: Configure the hypervisor base
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   vars:

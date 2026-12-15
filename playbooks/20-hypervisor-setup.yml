@@ -4,7 +4,7 @@
 # One job: the stages below run in this order. Each stage is also a playbook of
 # its own in playbooks/hypervisor/ and can be run alone on a finished hypervisor.
 #
-# Inventory: the host in group autodeploy_target, reached as the automation
+# Inventory: the host in group hypervisors, reached as the automation
 # account on the managed port (the CaC host's ansible_port, derived from
 # host_ssh_port). Variables are listed in each stage's
 # header; all configuration comes from the CaC inventory, secrets from

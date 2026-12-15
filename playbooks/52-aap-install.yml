@@ -12,7 +12,7 @@
 # Rerunnable: the installer is designed to be rerun.
 #
 # Inventory: run with the AAP launch limit set to one hypervisor of group
-# autodeploy_target. Credentials: the hypervisor's machine credential (both
+# hypervisors. Credentials: the hypervisor's machine credential (both
 # SSH hops), "AutoDeploy - CaC repository" (counter_git_username,
 # counter_git_token) and the vault credential of the private repository.
 #
@@ -38,7 +38,7 @@
 # vaulted_aap_installer (dict keyed by installer inventory variable name).
 
 - name: Download the private repository and add the AAP VM to this run
-  hosts: autodeploy_target
+  hosts: hypervisors
   gather_facts: false
   tasks:
     - name: Download the private repository into the execution environment
@@ -134,7 +134,7 @@
             _aap_installer_lightspeed_config_path: "{{ ansible_facts.getent_passwd[aap_install_user][4] }}/aap/lightspeed/etc/chatbot/ansible-chatbot-run.yaml"
 
 - name: Publish the AAP on the hypervisor
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   vars:

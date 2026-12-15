@@ -2,11 +2,11 @@
 # Update a RHEL 9 host to the latest packages and reboot if anything changed.
 # Also usable as a plain update job.
 #
-# Required inventory: the host in group autodeploy_target, reachable over SSH
+# Required inventory: the host in group hypervisors, reachable over SSH
 # as the automation account, registered to Red Hat repositories.
 
 - name: Update RHEL to the latest packages
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   handlers:
     - name: Reboot into the updated RHEL installation

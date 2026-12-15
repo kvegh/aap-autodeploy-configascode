@@ -11,7 +11,7 @@
 #   host_ssh_port                   managed SSH port, the only port allowed there
 
 - name: Configure the firewall
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   tasks:
     - name: Open the web services and the managed SSH port on the public zone

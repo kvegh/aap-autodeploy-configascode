@@ -20,7 +20,7 @@
 # has passwordless sudo: it logs in by key only, and a sudo password would be
 # one more secret to store and inject.
 #
-# Inventory: the host in group autodeploy_target. This play starts as
+# Inventory: the host in group hypervisors. This play starts as
 # host_bootstrap_user on host_bootstrap_port and switches itself; to rerun it
 # after the lockdown, set both to the automation account and the managed port.
 # The machine credential's key must be one of robot_ssh_keys and one of the
@@ -52,7 +52,7 @@
 # Credentials: the machine credential.
 
 - name: Create the accounts, turn off root login and move SSH to the managed port
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   # The automation account and the managed port do not exist yet, so this
   # play starts as the bootstrap user on the bootstrap port.

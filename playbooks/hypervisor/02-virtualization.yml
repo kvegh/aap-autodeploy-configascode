@@ -10,7 +10,7 @@
 #   host_libvirt_daemons           modular libvirt daemons, e.g. virtqemud
 
 - name: Configure virtualization
-  hosts: autodeploy_target
+  hosts: hypervisors
   become: true
   gather_facts: false
   tasks:
