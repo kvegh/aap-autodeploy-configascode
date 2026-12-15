@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Instance retire flow — 2026-12-15 16:38 CET
+
+User decision (2026-12-15 16:38 CET, in chat): the retire job takes the versions to retire
+as input, removes these AAPs from `cmdb_state.yml` first, then removes each
+AAP's parts: the VM, its DHCP entry, the vhost and the certificate, the DNS
+names and `credentials/<vm_name>-creds.yml`. After a failure the job is
+started again with the same versions; it accepts versions that are no longer
+in `cmdb_state.yml` and removes the remaining parts. Follows from earlier
+decisions: no snapshot deletion (snapshots removed), no token text edit (the
+creds file is deleted), no live list (replaced by `cmdb_state.yml`). Still to
+decide with the VM area: reuse the shared VM retire role instead of the own
+VM teardown, which also unregisters the RHEL guest from Red Hat. Not
+implemented yet.
+
 ## Stage 70 implemented with credentials/ and the project label — 2026-12-15 16:25 CET
 
 Imported unchanged as `1b984a2` (playbook and both old label task files);
