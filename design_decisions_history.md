@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Instance retire simplified — 2026-12-15 21:51 CET
+
+User question "would you say after the rewrite that it is now KISS?"; the
+agent named three points that were not, the user answered "yes" to fixing
+them (`9886544`, 230 -> 197 lines): `module_defaults` states the GitHub login,
+headers and timeout once per block (not on the GoDaddy calls, so the GitHub
+token never goes to the DNS API); one variable `cac_repository` for the
+private repository instead of also `cmdb_repository` (stage 30 changed
+too); each AAP VM is removed from its own hypervisor's `aap_vms` in
+`cmdb_state.yml` (one commit per VM, `throttle: 1`) instead of a Jinja loop
+over all hypervisors. Verified: syntax checks; local test of the CMDB
+expression (removed from its hypervisor only; no write when already gone).
+Not live-tested.
+
 ## Instance retire rewritten — 2026-12-15 21:47 CET
 
 Implements the instance retire flow (user decision 2026-12-15 16:38 CET)
