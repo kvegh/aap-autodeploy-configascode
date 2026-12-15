@@ -1,0 +1,23 @@
+---
+# Wait until none of libvirt_vm_still_running runs any more, at most
+# libvirt_vm_shutdown_wait seconds, then set libvirt_vm_still_running to the
+# VMs that still run. Included twice by shutdown.yml.
+
+# A VM still running after the wait is the next step's input, not an
+# error: Ansible marks exhausted retries as failed, so the failure is
+# ignored here and the list below decides.
+- name: Wait until the VMs are off
+  community.libvirt.virt:
+    command: list_vms
+    state: running
+  register: libvirt_vm_running_now
+  until: libvirt_vm_running_now.list_vms | intersect(libvirt_vm_still_running) | length == 0
+  retries: "{{ (libvirt_vm_shutdown_wait / 5) | int }}"
+  delay: 5
+  ignore_errors: true
+  when: libvirt_vm_still_running | length > 0
+
+- name: Note the VMs still running
+  ansible.builtin.set_fact:
+    libvirt_vm_still_running: "{{ libvirt_vm_running_now.list_vms | intersect(libvirt_vm_still_running) }}"
+  when: libvirt_vm_still_running | length > 0
