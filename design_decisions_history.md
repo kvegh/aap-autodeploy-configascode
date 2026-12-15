@@ -1,5 +1,21 @@
 # Design decisions history
 
+## AAP VMs on fixed slot addresses .80-.89 — 2026-12-15 17:52 CET
+
+User decisions (2026-12-15 17:52 CET, in chat):
+- AAP VMs move to fixed slot addresses in `.80`-`.89` of the internal network
+  (ten slots per hypervisor). This supersedes the rule `.100 + XY` and the
+  range `.100`-`.199` (decided 2026-12-14/15). Reason: all other VMs have
+  recorded fixed addresses in their CaC anyway, so one method for all VMs is
+  simpler, and the range stays small.
+- Stage 30 gives a new AAP a free slot, records it in `cmdb_state.yml` and
+  adds the AAP as a host of group `aap_vms` with its slot address as
+  `ansible_host` (as the test VM order does), so stages 40 and 52 no longer
+  need `add_host`.
+- Accepted limitation: one installation of a project with fixed VMs per
+  hypervisor (fixed VM names and addresses would collide).
+Not implemented yet: stages 30, 31, 40, 52 and the CaC change again.
+
 ## Test VM order as one workflow — 2026-12-15 17:26 CET
 
 User agreement (2026-12-15 17:26 CET, in chat) to the agent's proposal: the test VM order is
