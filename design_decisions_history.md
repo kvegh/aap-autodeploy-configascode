@@ -1,5 +1,33 @@
 # Design decisions history
 
+## AAP VM as inventory host, one inventory file per VM — 2026-12-15 21:44 CET
+
+User decisions (2026-12-15, in chat): "it should be the same job that deploys
+any rhel VM on any hypervisor. Whether it will be tra or aap or testserver";
+one inventory file per VM, written by jobs, after discussion ("okay, I'm
+convinced"): static `inventory/inventory.yml` and `group_vars/` stay
+human-written with their comments; jobs only create or delete their own VM
+file `inventory/vms/<name>.yml`, with a fixed comment, so no shared file is
+rewritten and parallel jobs do not overwrite each other. Evidence that an
+SCM inventory source path may be a directory: upstream AWX
+`docs/inventory/scm_inventory.md` (docs.redhat.com returned HTTP 403, so
+the official AAP documentation was not checked; to verify at the first sync).
+
+Implementation: private `1ab8246` (group_vars/aap_vms derives all AAP VM
+values from the host name; `aap_vm_version` keeps an AAP VM's values
+independent of the workflow's `autodeploy_deployment_version`; all VMs are
+reached through their hypervisor; the inventory source reads `inventory/`;
+`vm_connection` removed). Public `3a226fd`: stage 30 creates the VM file and
+publishes `vm_names`; stage 31 removed; stages 40 and 52 target the
+inventory host (no `add_host`, fixes `bead-wd-0jax` for them), the stage 52
+vhost tasks run on `vm_hypervisor`. Agent choices: `aap_vm_version` with a
+group override instead of storing values; the MAC seed keeps the old value
+(hypervisor + VM name); the jump through the hypervisor for all SSH guests.
+Verified: syntax checks; local tests of the VM file as inventory and of
+the AAP VM values under an extra `autodeploy_deployment_version`. Pending:
+workflow nodes (inventory sync after stage 30, vm-deploy, vm-setup-rhel),
+instance retire. Not live-tested.
+
 ## One standard for all VMs, including AAP VMs — 2026-12-15 21:29 CET
 
 Finding (agent, tested): a play on hosts added at runtime (`add_host`) does
