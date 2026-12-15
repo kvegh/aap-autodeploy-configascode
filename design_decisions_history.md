@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Shared credentials: calculated at removal, base credentials on every AAP — 2026-12-15 10:10 CET
+
+User decisions (2026-12-15 10:10 CET, in chat):
+- No stored `shared_by` list (the old ledger approach). The use-case removal
+  calculates shared credentials from the sources of truth: it takes the
+  credentials of the removed use case, keeps those that another use case on
+  the same AAP (per `cmdb_state.yml`) still lists in its CaC, and removes the
+  rest. Nothing is stored, so nothing can drift. No CoP rule on shared
+  credentials was found (the CoP secrets sections cover storage only).
+- Credentials that every AAP needs belong to the base configuration of every
+  AAP, not to a use case, and a use-case removal never touches them: the
+  hypervisor SSH credentials, the GitHub tokens and the Red Hat subscription.
+
 ## Use-case deployment updates the CMDB and brings its credentials — 2026-12-15 10:04 CET
 
 User decision (2026-12-15 10:04 CET, in chat): deploying a use case to an AAP means (a)
