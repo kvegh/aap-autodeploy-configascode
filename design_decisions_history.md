@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Use-case deployment updates the CMDB and brings its credentials — 2026-12-15 10:04 CET
+
+User decision (2026-12-15 10:04 CET, in chat): deploying a use case to an AAP means (a)
+`cmdb_state.yml` is updated (first, per the CMDB-first rule) and (b) the
+credentials the use case's jobs need are deployed through that use-case
+deployment. Open: credentials that several use cases on the same AAP need
+(for example GitHub tokens, the subscription) and their removal.
+
 ## Credentials follow the use cases — 2026-12-15 10:02 CET
 
 User decision (2026-12-15 10:02 CET, in chat): an AAP gets the credentials of the use cases
