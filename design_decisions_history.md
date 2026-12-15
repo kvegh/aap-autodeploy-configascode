@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Secrets: credentials/ directory in the CaC, delivered as AAP credentials — 2026-12-15 09:40 CET
+
+User decisions (2026-12-15 09:40 CET, in chat), following CoP §14.5 (AAP credential objects:
+encrypted at rest, RBAC, audited) and §10.5 (secrets in CaC only encrypted):
+- The private CaC keeps all secret values in a `credentials/` directory:
+  `all_creds.yml` for shared secrets and `<hostname>-creds.yml` for the
+  secrets of one host. Values are inline-encrypted (vault ID `cac`); inline is
+  preferred.
+- The inventory holds no secrets. This supersedes the earlier point "secrets
+  inline-encrypted in group_vars and host_vars": inventory variables reach
+  every job and every user who can read the inventory, which works against
+  the RBAC reason.
+- The CaC apply creates and updates AAP credentials from these files; jobs
+  get secrets only through AAP credentials (built-in types where they exist,
+  custom types otherwise).
+- Stage 60 writes `<hostname>-creds.yml` for a new AAP (its generated hub and
+  MCP tokens) and creates the matching credentials (hub token on the target,
+  MCP token on the source).
+- The use-case projects must align their private repositories with this
+  layout (cross-project follow-up, not started).
+Consequence to review: the stage 52 decision to keep the run-time download
+for the installer secrets (2026-12-14) conflicts with "jobs get secrets only
+through AAP credentials". Not implemented yet.
+
 ## CaC as a CoP inventory; state in cmdb_state.yml — 2026-12-15 09:16 CET
 
 User decisions (2026-12-15 09:16 CET, in chat):
