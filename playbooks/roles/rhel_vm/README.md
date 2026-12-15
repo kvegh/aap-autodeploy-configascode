@@ -76,14 +76,12 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
 
 ## What the role exposes
 
-- Fact `rhel_vm_created` on the hypervisor host: names of the VMs this call
-  created (empty when all existed). Each call overwrites it.
 - In-memory group `rhel_vm_created`: every VM created in this run (all
   calls), each with `ansible_host` = `ip` and the host variable `rhel_vm` =
   its list entry. The caller adds the connection variables to the same host
   names (`add_host` before or after the role, or group variables):
   `ansible_user`, key, `ansible_ssh_common_args`. Project steps that must run
-  only on new VMs target this group or test the fact.
+  only on new VMs target this group.
 
 ## Example
 
