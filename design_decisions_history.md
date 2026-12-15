@@ -1,5 +1,22 @@
 # Design decisions history
 
+## One standard for all VMs, including AAP VMs — 2026-12-15 21:29 CET
+
+Finding (agent, tested): a play on hosts added at runtime (`add_host`) does
+not run when the job has a launch limit ("no hosts matched"; ansible-core
+2.20.10 in the EE `localhost/ee-proj-aap-cac:2.0.0`, also 2.16). Stage 31
+runs with the hypervisor as launch limit, so its OS setup play for the new
+AAP VM (`hosts: rhel_vm_created`) never runs; the instance retire would hit
+the same problem when it unregisters the AAP VM. Beads `bead-wd-0jax`.
+
+User decision (2026-12-15, in chat: "yes, one standard"): the AAP VM follows
+the same rule as the other VMs: it is a host in the CaC inventory (written
+by stage 30), one job creates it, a separate job configures its operating
+system, and these VM jobs use no launch limit. This replaces the
+2026-12-14 limit decision for the AAP VM stages. Agent reading: the
+hypervisor stages (10-22) keep the launch limit, because they act on one
+hypervisor (stage 10 reinstalls it). Not implemented yet.
+
 ## VM playbooks read the VMs from the CaC inventory — 2026-12-15 19:56 CET
 
 Implements the user decisions of 2026-12-15 (VMs defined in the CaC
