@@ -49,7 +49,7 @@ calculates (for example `vm_address`) are not stored.
 | `cmdb_state.yml` | what should exist | people; stage 30 for the counter and new AAPs | none (not a secret store) |
 
 **Inventory** (CoP rule 7.3): `inventory/inventory.yml` lists hosts and groups
-only. Group `hypervisors` holds the hypervisors, group `aaps` the AAP VMs.
+only. Group `hypervisors` holds the hypervisors, group `aap_vms` the AAP VMs.
 Variables are in `inventory/group_vars/<group>/` and
 `inventory/host_vars/<host>/`, files named after the stage or role that reads
 them.
@@ -68,17 +68,23 @@ can be loaded together, for example
 autodeploy_deployment_counter_next: 44
 hypervisors:
   ahv:
-    aaps:
+    aap_vms:
       aap27-v41:
-        role: primary
-        usecases: [aiops, tra_dev]
+        roles:
+          - primary
+        usecases:
+          - autodeploy
+          - aiops
       aap27-v42:
-        role: guest
-        usecases: []
+        roles:
+          - guest
+        usecases:
+          - windows_patching
 ```
 
-The AAP key is its VM name, the same as its inventory host name. `role` is
-`primary` or `guest`. The version comes from the name.
+The AAP key is its VM name, the same as its inventory host name. `roles` is a
+list (today `primary` or `guest`), so further roles can be added. The version
+comes from the name. The file is written in block style (`to_nice_yaml`).
 
 **Use-case credentials:** each use-case repository lists the AAP credentials
 its jobs need in `needed_shared_creds.yml`:

@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Data layout names adjusted — 2026-12-15 10:52 CET
+
+User decisions (2026-12-15 10:52 CET, in chat): the AAP VM inventory group is `aap_vms`
+(not `aaps`); in `cmdb_state.yml` each AAP has a `roles` list (so further
+roles can be added) and a `usecases` list, written in block style with
+indented entries. Supersedes the agent choices `aaps` and a single `role`.
+
 ## Names of the data layout (agent choices) — 2026-12-15 10:14 CET
 
 The user left the names to the agent (2026-12-15 10:14 CET, in chat: "find sane names").
