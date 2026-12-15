@@ -1,0 +1,88 @@
+---
+# Set up a VM the main entry point created in this run: run with
+# tasks_from: setup in a play on the group rhel_vm_created, with become.
+# Never run it on existing VMs: it registers, updates and may reboot.
+#
+# Order: wait for the SSH login; register with Red Hat (rhc, organization and
+# activation key); grow the root partition and filesystem to the disk when the
+# disk was resized; update all packages; reboot only when needs-restarting
+# says so. A VM with register: false is only waited for and grown: no
+# registration, no update (no repositories to update from).
+#
+# Reads the host variable rhel_vm (the list entry, set by the main entry
+# point) and the role variables rhel_vm_wait_timeout, rhel_vm_rhsm_org and
+# rhel_vm_rhsm_activation_key.
+
+- name: Wait until the VM accepts the SSH login
+  ansible.builtin.wait_for_connection:
+    timeout: "{{ rhel_vm_wait_timeout }}"
+
+- name: Register the VM with Red Hat
+  ansible.builtin.include_role:
+    name: redhat.rhel_system_roles.rhc
+  vars:
+    rhc_organization: "{{ rhel_vm_rhsm_org }}"
+    rhc_auth:
+      activation_keys:
+        keys:
+          - "{{ rhel_vm_rhsm_activation_key }}"
+    rhc_repositories: "{{ rhel_vm.repositories | default([]) }}"
+  no_log: true  # the rhc role receives the activation key
+  when: rhel_vm.register | default(true)
+
+# The root filesystem's device (for example /dev/vda4) comes from the mount
+# facts, so no image layout is configured. A root on LVM is not supported
+# (the RHEL KVM guest images have none).
+- name: Read the root filesystem's device
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', mounts]
+  when: rhel_vm.disk_size is defined
+
+- name: Grow the root partition and filesystem to the disk
+  when: rhel_vm.disk_size is defined
+  vars:
+    rhel_vm_root: "{{ ansible_facts.mounts | selectattr('mount', 'equalto', '/') | first }}"
+    rhel_vm_root_disk: "{{ rhel_vm_root.device | regex_replace('[0-9]+$', '') }}"
+    rhel_vm_root_partition: "{{ rhel_vm_root.device | regex_search('[0-9]+$') }}"
+  block:
+    # No module grows a partition. growpart answers NOCHANGE with rc 1 when
+    # the partition already fills the disk.
+    - name: Grow the root partition to the end of the disk
+      ansible.builtin.command:
+        argv: [growpart, "{{ rhel_vm_root_disk }}", "{{ rhel_vm_root_partition }}"]
+      register: rhel_vm_growpart
+      changed_when: rhel_vm_growpart.rc == 0
+      failed_when: rhel_vm_growpart.rc != 0 and 'NOCHANGE' not in rhel_vm_growpart.stdout
+
+    - name: Grow the root filesystem to the partition
+      community.general.filesystem:
+        dev: "{{ rhel_vm_root.device }}"
+        fstype: "{{ rhel_vm_root.fstype }}"
+        resizefs: true
+
+- name: Update and reboot if needed
+  when: rhel_vm.register | default(true)
+  block:
+    - name: Update all packages from fresh repository metadata
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest  # noqa package-latest
+        update_cache: true
+
+    - name: Install dnf needs-restarting
+      ansible.builtin.dnf:
+        name: dnf-plugins-core
+        state: present
+
+    # No module reports whether a reboot is needed; rc 1 means it is.
+    - name: Ask whether the update needs a reboot
+      ansible.builtin.command:
+        argv: [dnf, needs-restarting, -r]
+      register: rhel_vm_needs_restarting
+      changed_when: false
+      failed_when: rhel_vm_needs_restarting.rc not in [0, 1]
+
+    - name: Reboot into the updated system
+      ansible.builtin.reboot:
+        reboot_timeout: "{{ rhel_vm_wait_timeout }}"
+      when: rhel_vm_needs_restarting.rc == 1

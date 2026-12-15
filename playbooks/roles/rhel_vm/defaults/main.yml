@@ -1,0 +1,18 @@
+---
+# Generic defaults; every caller passes its own values from its private
+# configuration where they differ. Parameters without a default are listed in
+# README.md (rhel_vm_list, rhel_vm_user, rhel_vm_user_keys, rhel_vm_domain,
+# rhel_vm_rhsm_org, rhel_vm_rhsm_activation_key).
+
+# Base image of a VM without its own `image`: the official RHEL 9.9 KVM guest
+# image the image download stage puts on the hypervisor.
+rhel_vm_image: /opt/images/rhel-9.9-x86_64-kvm.qcow2
+
+# Directory of the VM disks, <rhel_vm_dir>/<VM name>.qcow2 (the vms pool).
+rhel_vm_dir: /opt/vms
+
+# libvirt network of the VMs and of their DHCP host entries.
+rhel_vm_network: internal
+
+# Seconds a new VM may take until it accepts the SSH login (setup entry point).
+rhel_vm_wait_timeout: 900
