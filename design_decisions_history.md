@@ -1,5 +1,42 @@
 # Design decisions history
 
+## VM playbooks read the VMs from the CaC inventory — 2026-12-15 19:56 CET
+
+Implements the user decisions of 2026-12-15 (VMs defined in the CaC
+inventory; "the hypervisor deploys", then "a different job to configure the
+operating system" on the new VM as an existing inventory host; a job writes
+the CaC for a new VM first). The old playbooks were imported unchanged
+(`895e0fa`), then rewritten (`ec52d96`):
+
+- `vm-deploy.yml` replaces `vm-deploy-rhel.yml` and `vm-deploy-windows.yml`:
+  it runs on all hypervisors without a limit or input; each creates the
+  inventory VMs (host variable `vm_hypervisor`) that it does not have yet.
+- `vm-setup-rhel.yml` (new): the RHEL OS setup (registration, root growth,
+  update) as its own job on the named VM hosts, after an inventory sync.
+- `vm-shutdown.yml`, `vm-retire.yml`: act on the named VMs (`vm_names`),
+  delegated to each VM's hypervisor; the retire unregisters reachable RHEL
+  guests first.
+- Removed: the loader `tasks/usecase-vms-load.yml` (use case catalog,
+  runtime download of the use case repository, receipts, temporary SSH key
+  file), the explicit `rhel_vm_parameters` path, `vm-verify-references.yml`,
+  and the deletion of AAP inventory hosts (the inventory comes from the CaC
+  source; removing the definition and syncing removes the host).
+
+The selection rule was discussed: the agent first proposed a launch limit
+for the hypervisor and VM names as a survey; the user questioned the need,
+and the VM jobs run without a limit. Agent choices: one deploy playbook for
+RHEL and Windows; `hosts: "{{ vm_names }}"` (required survey, so an empty
+input never selects all VMs) with `include_role` `apply: delegate_to` the
+hypervisor; the VM entry is `vm` without name (the host name is the name)
+and the OS comes from the group (`vm_os`); the check that `vm-setup-rhel.yml`
+runs only on RHEL VMs. Pending: removal of the definition from the CaC (test
+VM order workflow), the Windows password credential, the job templates.
+
+Verification: syntax checks of the four playbooks passed; a local test with
+a sample inventory confirmed the per-hypervisor selection, the per-VM
+entries and that a role's own task delegation wins over `apply`. Not
+live-tested.
+
 ## VMs are defined in the CaC inventory — 2026-12-15 19:02 CET
 
 User decision (2026-12-15, in chat: "where else would we define VMs? The inventory
