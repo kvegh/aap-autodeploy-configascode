@@ -1,0 +1,35 @@
+---
+# Associate the project's label with every inventory that filetree_read
+# loaded. The certified inventory module has no labels option, so the label
+# association uses the controller API. Runs after dispatch, which created the
+# label (controller_labels) and the inventories.
+- name: Read the project label and the declared inventories
+  ansible.builtin.set_fact:
+    _project_label_id: >-
+      {{ query('ansible.controller.controller_api', 'labels', host=aap_hostname, username=aap_username,
+               password=aap_password, verify_ssl=aap_validate_certs,
+               query_params={'name': project_label}) | map(attribute='id') | first }}
+    _project_label_inventories: >-
+      {{ query('ansible.controller.controller_api', 'inventories', host=aap_hostname, username=aap_username,
+               password=aap_password, verify_ssl=aap_validate_certs, return_all=true)
+         | selectattr('name', 'in', controller_inventories | default([]) | map(attribute='name')) | list }}
+  no_log: true
+
+- name: Associate the project label with the inventories that lack it
+  ansible.builtin.uri:
+    url: "{{ aap_hostname }}/api/controller/v2/inventories/{{ item.id }}/labels/"
+    method: POST
+    url_username: "{{ aap_username }}"
+    url_password: "{{ aap_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ aap_validate_certs }}"
+    body_format: json
+    body:
+      id: "{{ _project_label_id }}"
+    status_code: 204
+  loop: "{{ _project_label_inventories }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: _project_label_id | int not in item.summary_fields.labels.results | map(attribute='id') | list
+  changed_when: true
+  no_log: true

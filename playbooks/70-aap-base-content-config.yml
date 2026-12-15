@@ -13,8 +13,11 @@
 # inventory, project, job templates and workflows.
 #
 # The platform configuration (60-aap-platform-config.yml) ran before: it
-# stored this AAP's tokens in the vault and created the hub remotes and the
-# registry these repositories sync from. Neither tree may live under
+# stored this AAP's tokens in its creds file and created the hub remotes and
+# the registry these repositories sync from. As a CaC apply, this stage reads
+# credentials/ from the private repository with the Vault credential. Every
+# job template, workflow, schedule and inventory of the deployer tree gets the
+# project label (project_label). Neither tree may live under
 # usecases/: the CaC apply job
 # would apply it to the deploying AAP. The deployer tree is a sibling of the
 # content tree, not inside it: filetree_read searches recursively and would
@@ -33,25 +36,27 @@
 # counter_git_token) and the vault credential of the private repository. No
 # AAP credential: every task logs in to the new AAP.
 #
+# Inventory: run with the AAP launch limit set to one host of group
+# hypervisors; the play runs locally.
+#
 # Required variables, from the job template, the workflow or the CaC inventory:
-#   autodeploy_deployment_version   deployment version, for example v29
-#   cac_repository, cac_repository_ref, cac_usecase
-#                                   private repository, ref and use case whose
-#                                   env_variables.yml is the vault file
+#   autodeploy_deployment_version   deployment version, for example v43
+#   cac_repository, cac_repository_ref
+#                                   private repository and ref
+#   project_label                   AutoDeploy's project label
 #   aap_content_cac_dir             base content tree (part 7) in the private
 #                                   repository
 #   aap_deployer_cac_dir            use case deployer tree in the private
 #                                   repository
-#   vm_name, vm_fqdn                AAP VM name (the vault key) and AAP name
+#   vm_name, vm_fqdn                AAP VM name (its creds file) and AAP name
 #   aap_base_user                   login; its password is the installer's
 #                                   admin password
-# From the vault (env_variables.yml): vaulted_aap_installer
-# (gateway_admin_password), vaulted_aap_instance_tokens (this AAP's tokens,
-# written by the platform configuration) and the secrets the trees refer to.
+# From credentials/: vaulted_aap_installer.gateway_admin_password, this AAP's
+# tokens (credentials/<vm_name>-creds.yml) and the secrets the trees refer to.
 # Given to the trees: aap_base_tokens (mcp).
 
 - name: Configure the base content of the new AAP
-  hosts: localhost
+  hosts: hypervisors
   connection: local
   gather_facts: false
   become: false
@@ -64,7 +69,11 @@
     aap_configuration_async_dir: /tmp/.ansible_async  # empty default broke async_status ("could not find job") on ansible-core 2.20
     controller_configuration_filetree_read_layout: create
     dir_orgs_vars: "{{ cac_scratch.path }}/{{ aap_content_cac_dir }}"
-    aap_base_tokens: "{{ aap_platform_current_tokens if aap_platform_current_tokens is defined else vaulted_aap_instance_tokens[vm_name] }}"
+    aap_base_token_prefix: "vaulted_{{ vm_name | replace('-', '_') }}"
+    aap_base_tokens: >-
+      {{ aap_platform_current_tokens if aap_platform_current_tokens is defined
+         else {'hub': lookup('ansible.builtin.vars', aap_base_token_prefix ~ '_hub_token'),
+               'mcp': lookup('ansible.builtin.vars', aap_base_token_prefix ~ '_mcp_token')} }}
   module_defaults:
     # Defaults cover direct calls only; CoP roles supply their own login.
     ansible.controller.execution_environment: &aap_login
@@ -81,9 +90,12 @@
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
 
-    - name: Load the vault values
+    - name: Load the shared secrets and this AAP's tokens
       ansible.builtin.include_vars:
-        file: "{{ cac_scratch.path }}/usecases/{{ cac_usecase }}/env_variables.yml"
+        file: "{{ cac_scratch.path }}/credentials/{{ item }}"
+      loop:
+        - all_creds.yml
+        - "{{ vm_name }}-creds.yml"
       no_log: true
 
     - name: Read the base content tree
@@ -157,6 +169,9 @@
       when: aap_bootstrap_image_free | default(false) | bool
       no_log: true
 
+    - name: Add the project label to the deployer's objects
+      ansible.builtin.import_tasks: tasks/project-label-add.yml
+
     # The project's first sync installs its collections (about 6 min on v30,
     # 14 min on v31); the CoP wait (50 polls) at 30 s per poll covers 1500 s.
     - name: Apply the use case deployer tree
@@ -171,5 +186,5 @@
           - {role: controller_job_templates, var: controller_templates, tags: job_templates}
           - {role: controller_workflow_job_templates, var: controller_workflows, tags: workflow_job_templates}
 
-    - name: Apply declared inventory and existing schedule label associations
-      ansible.builtin.import_tasks: tasks/aap-content-labels.yml
+    - name: Associate the project label with the deployer's inventories
+      ansible.builtin.import_tasks: tasks/project-label-inventories.yml
