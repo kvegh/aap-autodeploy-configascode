@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Internal network block 10.42.0.0/19 — 2026-12-15 18:00 CET
+
+User decision (2026-12-15 18:00 CET, in chat): the internal network is `10.42.0.0/19`
+(netmask `255.255.224.0`, third octet 0-31), addresses `10.42.<role>.<xy>`.
+Rejected: `192.168.122.0/19` (not on a /19 boundary; overlaps libvirt's
+default network `192.168.122.0/24`). No conflict with Podman `10.88.0.0/16`
+or the AAP container network `10.0.2.0/24`.
+
 ## Internal network /19: role in the third octet, version in the last — 2026-12-15 17:58 CET
 
 User idea and decisions (2026-12-15 17:58 CET, in chat), in discussion:
