@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Correction: 10.51 is for the isolated Windows network — 2026-12-15 18:08 CET
+
+Correction of the previous entry "Internal network block 10.51.0.0/19",
+which recorded an agent misunderstanding. User clarification (2026-12-15 18:08 CET, in chat):
+the internal network stays `10.42.0.0/19` (`10.42.<role>.<version>`, entry
+"Internal network block 10.42.0.0/19"). The isolated Windows network of the
+disconnected Windows patching project (`windows-isolated`, today
+`10.0.42.0/24` in that project's private CaC) moves to
+`10.51.<role>.<version>`. That change belongs to the disconnected Windows
+patching project and is done when that project is aligned (not started).
+Avoided second octets stay as recorded: 88, 14, 18, 28.
+
 ## Internal network block 10.51.0.0/19 — 2026-12-15 18:06 CET
 
 User decision (2026-12-15 18:06 CET, in chat): the internal network is `10.51.0.0/19`
