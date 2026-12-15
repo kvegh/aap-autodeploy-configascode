@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Credentials follow the use cases — 2026-12-15 10:02 CET
+
+User decision (2026-12-15 10:02 CET, in chat): an AAP gets the credentials of the use cases
+deployed on it. AutoDeploy is itself an AAP use case, so every AAP that has
+the AutoDeploy use case gets its credentials (for example Hetzner and
+GoDaddy). Every AAP gets the Red Hat subscription, the hypervisor SSH
+credentials (one per hypervisor) and the GitHub tokens. Only an AAP itself
+gets its own hub token. The MCP credential of any AAP can exist on any AAP
+whose deployed use cases need it. This replaces the agent's earlier proposal
+of a primary set and a minimal guest set.
+
 ## Lead sources and installer credential granularity — 2026-12-15 09:53 CET
 
 User decisions (2026-12-15 09:53 CET, in chat):
