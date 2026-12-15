@@ -1,5 +1,23 @@
 # Design decisions history
 
+## New playbook: order a test VM (define in CaC, then build) — 2026-12-15 16:52 CET
+
+User decisions (2026-12-15 16:52 CET, in chat):
+- A new playbook creates a VM definition in the CaC so that test VMs can be
+  ordered. It asks for: OS (RHEL or Windows), hypervisor, CPU (default 2),
+  RAM (default 4G), disk (default 20G), hostname and the owning project
+  (default `autodeploy`; only `autodeploy` is supported until the other
+  projects are aligned).
+- Windows VMs use Windows Server 2025. RHEL VMs use the current RHEL image.
+- Address: from the DHCP pool by default (no reservation); a fixed address
+  can be set later.
+- Define and build: after writing the definition, the VM deploy runs.
+- Removal: the VM retire removes the VM and then its definition from the CaC
+  and from `cmdb_state.yml`.
+- `cmdb_state.yml` gets a second list per hypervisor for additional VMs,
+  with the owning project of each VM.
+Not implemented yet.
+
 ## Instance retire flow — 2026-12-15 16:38 CET
 
 User decision (2026-12-15 16:38 CET, in chat): the retire job takes the versions to retire
