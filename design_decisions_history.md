@@ -1,5 +1,27 @@
 # Design decisions history
 
+## CaC as a CoP inventory; state in cmdb_state.yml — 2026-12-15 09:16 CET
+
+User decisions (2026-12-15 09:16 CET, in chat):
+- The CaC moves into an Ansible inventory (`inventory.yml`) laid out per the
+  CoP good practices (rule 7.3): an inventory directory, a hosts file without
+  variables, variables in `group_vars/<group>/` and `host_vars/<host>/`.
+- Secrets stay inline-encrypted (vault ID `cac`) inside these files. Evidence:
+  the AWX source refuses Vault credentials on scm inventory sources
+  (`awx/main/models/inventory.py`: "Credentials of type insights and vault are
+  disallowed for scm inventory sources"), so whole-file encrypted variable
+  files would stop the sync; inline values pass through encrypted and the job
+  decrypts them with the job template's Vault credential (tested locally in
+  the EE with ansible-core 2.20.10; not yet tested on the live AAP).
+- State goes into `cmdb_state.yml`: the AAPs per hypervisor (vXY mapping),
+  the primary and guest AAP roles, the use cases deployed on each AAP and the
+  vXY counter. The user wants the roles, the hypervisor mapping and the use
+  cases there even where the inventory duplicates them.
+This supersedes the file name `cmdb.yml` of the three-layer decision. Not
+implemented yet. Agent error recorded for traceability: the agent first
+claimed that inline-encrypted values do not work with the AAP inventory sync;
+that was wrong.
+
 ## Standalone entry point stays — 2026-12-15 00:07 CET
 
 User decision (2026-12-15 00:07 CET, in chat): keep `configure-aap-from-scratch.yml` and the
