@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Structure critique answered — 2026-12-15 09:51 CET
+
+User decisions (2026-12-15 09:51 CET, in chat), on the agent's critique of the structure
+(inventory, `credentials/`, `cmdb_state.yml`):
+- Drift between the inventory and `cmdb_state.yml` (both list the AAPs per
+  hypervisor) is accepted for now.
+- An AAP that is built again with the same name must first be decommissioned,
+  planned or unplanned, and its credentials removed (its
+  `<hostname>-creds.yml` and its AAP credentials). The new build then creates
+  new tokens and credentials.
+- Bootstrap of a fresh AAP stays as today: the source AAP provides the Vault
+  credential.
+- Installer secrets become separate custom credentials wherever no native
+  credential type exists.
+
 ## Stage 52 follows the credential rule — 2026-12-15 09:42 CET
 
 User decision (2026-12-15 09:42 CET, in chat): stage 52 gets the installer secrets through an
