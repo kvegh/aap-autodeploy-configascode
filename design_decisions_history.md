@@ -1,5 +1,49 @@
 # Design decisions history
 
+## Post-rewrite review of the hypervisor and AAP stages — 2026-12-15 22:04 CET
+
+Continues the user's review request (2026-12-15, in chat). Two independent
+read-only review agents checked stages 10-22 with `hypervisor/*`, and
+stages 51/52/60/70 with the shared tasks and templates. Fixed (`4305852`,
+private `3760c0a`):
+- Defect: stage 52 loaded `usecases/<cac_usecase>/env_variables.yml`, which
+  does not exist (`cac_usecase` is undefined); it now loads
+  `credentials/all_creds.yml`, like stages 60 and 70.
+- `no_log` removed where no secret passes: three image-free `assert` tasks
+  (60, 70; their `fail_msg` was hidden), the chatbot restart handler and the
+  block around the Lightspeed tasks (52; those tasks keep their own
+  `no_log`). The installer task keeps `no_log` with a comment: its output
+  can echo inventory secrets; the log is `<aap_installer_dir>/aap_install.log`
+  (verified in the bundle's `ansible.cfg`, `log_path = ./aap_install.log`).
+- Certified content first: the virt_image_t label rules of the image
+  directories moved from `community.general.sefcontext` (stage 04) to the
+  certified `redhat.rhel_system_roles.selinux` role (`selinux_fcontexts`,
+  stage 03).
+- Configuration out of public code: the EPEL key and release URLs (01) and
+  the convert2rhel repository and key URLs (13) moved to the private CaC.
+  Agent choice: fixed vendor API endpoints (GitHub, GoDaddy, Robot, the
+  dns.google check) stay in the code as part of the API calls; the rclone
+  configuration path stays, it is the play's own working file.
+- Stale comments: stage 31 references, the installer template's history
+  pointer (now the old repository at 4a433d7), the callers of the download
+  task, stage 51's certbot reason, missing header inputs (51, 60), the stage
+  70 image-free text, the label dependency in `project-label-add.yml`, the
+  unrecorded 06/08 numbering gap (also in the old repository).
+- Readability: `host_sshd_bootstrap_settings` renamed `host_sshd_settings`
+  (also used for the final sshd config).
+- Private: the installer directory is derived from the bundle name; AllowUsers
+  from the automation account and `host_users`; the hypervisor address from
+  `robot_expected_server_ip`; the label object uses `{{ project_label }}`
+  (decision "project label defined once"); stale comments corrected.
+Not changed (agent choice to keep, optional): the triple label expression in
+`project-label-add.yml`, the repeated image-free condition in 70, one
+creds-path variable across 60/70/retire, importing stage 14 into 13, the
+one-use fingerprint fact in 10.
+Verification: local syntax checks (ansible-core 2.16) pass for 01, 03, 04,
+12, 13, 20, 51, 52 and the instance retire; the new Jinja expressions were
+tested locally. Not checked: 60 and 70 (collections not installed locally),
+ansible-lint (broken locally), no live run.
+
 ## Post-rewrite review of the VM rewrite: findings fixed — 2026-12-15 21:58 CET
 
 User rules (2026-12-15, in chat): after every rewrite, check it against the
