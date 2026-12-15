@@ -1,5 +1,18 @@
 # Design decisions history
 
+## VMs are defined in the CaC inventory — 2026-12-15 19:02 CET
+
+User decision (2026-12-15, in chat: "where else would we define VMs? The inventory
+is CaC. Where else?"): all VMs that the generic VM playbooks deploy, shut
+down and retire are hosts in the AutoDeploy CaC inventory of the private
+repository, with their values in host_vars. This replaces the old loader
+`tasks/usecase-vms-load.yml` (use case catalog `vm_variables`, download of
+the use case repository at job runtime, creation receipts, temporary SSH key
+file from the vault). Connections use AAP credentials (earlier decision).
+Agent reading: the VMs of the use cases move into this inventory when the
+use cases are aligned (step 7); until then the old repositories keep them.
+Not implemented yet.
+
 ## VM retire: by name, files by name, no UUID and no shared check — 2026-12-15 18:54 CET
 
 User decisions (2026-12-15, in chat):
