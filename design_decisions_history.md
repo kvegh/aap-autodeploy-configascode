@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Internal network block 10.51.0.0/19 — 2026-12-15 18:06 CET
+
+User decision (2026-12-15 18:06 CET, in chat): the internal network is `10.51.0.0/19`
+(netmask `255.255.224.0`), addresses `10.51.<role>.<version>`. This replaces
+the block `10.42.0.0/19` recorded earlier today. Second octets to avoid: 88
+(Podman `10.88.0.0/16`; extremist code) and 14, 18, 28 (extremist codes).
+No overlap with the disconnected Windows patching isolated network
+`10.0.42.0/24` or the AAP container network `10.0.2.0/24`.
+
 ## Internal network block 10.42.0.0/19 — 2026-12-15 18:00 CET
 
 User decision (2026-12-15 18:00 CET, in chat): the internal network is `10.42.0.0/19`
