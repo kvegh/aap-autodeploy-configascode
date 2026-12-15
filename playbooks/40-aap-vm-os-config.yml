@@ -3,40 +3,25 @@
 # AAP installer: trust the shared AutoDeploy CA, resolve the VM's name locally,
 # create the installer account with passwordless sudo and lingering, install
 # the packages the installer needs. Registration, root growth and the package
-# update already happened when stage 31 created the VM. Rerunnable: every step
+# update happened before, in vm-setup-rhel.yml. Rerunnable: every step
 # converges.
 #
-# The AAP inventory holds no host for the VM. The first play adds it to this
-# run's in-memory inventory as vm_name, at vm_address (range start plus the
-# version number), reached through the hypervisor. The second play targets it
-# by pattern, because a play's hosts cannot read inventory variables.
+# The AAP VM is a host of the CaC inventory (file inventory/vms/<vm_name>.yml,
+# written by stage 30); its values come from group_vars/aap_vms, its
+# connection goes through its hypervisor. No launch limit.
 #
-# Inventory: run with the AAP launch limit set to one hypervisor of group
-# hypervisors. Credentials: the hypervisor's machine credential (both
-# SSH hops).
+# Credentials: the machine credential (automation account, both SSH hops).
 #
 # Required variables, from the workflow or the CaC inventory:
-#   autodeploy_deployment_version   deployment version, for example v43
-#   vm_name, vm_fqdn, vm_address    VM / in-memory host name, DNS name, address
-#   vm_connection                   ansible_fqdn, ansible_ssh_common_args
+#   vm_names                        the AAP VM's inventory host, from stage 30
+#   vm_fqdn                         its DNS name
 #   vm_packages                     packages the installer needs
 #   aap_install_user                account that runs the installer and the
 #                                   AAP containers
 #   autodeploy_ca_cert              shared AutoDeploy CA certificate
 
-- name: Add the AAP VM to this run
-  hosts: hypervisors
-  gather_facts: false
-  tasks:
-    - name: Add the AAP VM with its address and connection values
-      ansible.builtin.add_host:
-        name: "{{ vm_name }}"
-        ansible_host: "{{ vm_address }}"
-        ansible_fqdn: "{{ vm_connection.ansible_fqdn }}"
-        ansible_ssh_common_args: "{{ vm_connection.ansible_ssh_common_args }}"
-
 - name: Prepare the VM for the installer
-  hosts: "aap*-{{ autodeploy_deployment_version }}"
+  hosts: "{{ vm_names }}"
   become: true
   gather_facts: false
   handlers:

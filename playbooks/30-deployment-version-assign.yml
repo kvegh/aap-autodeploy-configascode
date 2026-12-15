@@ -9,6 +9,11 @@
 # as YAML, changed with filters and written back with a fixed comment block
 # through the GitHub contents API, which requires the read blob SHA.
 #
+# The new AAP VM also gets its file in the private CaC inventory,
+# inventory/vms/<vm_name>.yml: the host in groups rhel_vms and aap_vms with
+# vm_hypervisor; all other values come from group_vars/aap_vms. The file is
+# created when it is missing, also on a rerun.
+#
 # Inventory: run with the AAP launch limit set to one host of group
 # hypervisors; that host's name is the hypervisor key in cmdb_state.yml.
 #
@@ -27,6 +32,7 @@
 #
 # Published for later workflow nodes:
 #   autodeploy_deployment_version   for example v43
+#   vm_names                        the AAP VM's inventory host, for example aap27-v43
 
 - name: Assign the next deployment version
   hosts: hypervisors
@@ -44,6 +50,20 @@
     cmdb_number: "{{ (cmdb_rerun_number or cmdb_data.autodeploy_deployment_counter_next) | int }}"
     cmdb_vm_name: "aap{{ aap_version_short }}-v{{ '%02d' | format(cmdb_number | int) }}"
     cmdb_aap_vms: "{{ cmdb_data.hypervisors[inventory_hostname].aap_vms | default({}, true) }}"
+    vm_file_api_url: "https://api.github.com/repos/{{ cmdb_repository }}/contents/inventory/vms/{{ cmdb_vm_name }}.yml"
+    vm_file_content: |
+      ---
+      # Written by stage 30. The AAP VM {{ cmdb_vm_name }}; its values come from
+      # group_vars/aap_vms. Deleted by the instance retire.
+      all:
+        children:
+          rhel_vms:
+            hosts:
+              {{ cmdb_vm_name }}:
+          aap_vms:
+            hosts:
+              {{ cmdb_vm_name }}:
+                vm_hypervisor: {{ inventory_hostname }}
   tasks:
     - name: Read cmdb_state.yml and its blob SHA
       ansible.builtin.uri:
@@ -101,9 +121,46 @@
       when: cmdb_rerun_number == ''
       no_log: true
 
+    - name: Read the AAP VM's inventory file
+      ansible.builtin.uri:
+        url: "{{ vm_file_api_url }}"
+        method: GET
+        url_username: "{{ counter_git_username }}"
+        url_password: "{{ counter_git_token }}"
+        force_basic_auth: true
+        headers:
+          Accept: application/vnd.github+json
+          X-GitHub-Api-Version: "2022-11-28"
+        status_code: [200, 404]
+        timeout: 30
+      register: vm_file
+      check_mode: false
+      no_log: true
+
+    - name: Create the AAP VM's inventory file
+      ansible.builtin.uri:
+        url: "{{ vm_file_api_url }}"
+        method: PUT
+        url_username: "{{ counter_git_username }}"
+        url_password: "{{ counter_git_token }}"
+        force_basic_auth: true
+        headers:
+          Accept: application/vnd.github+json
+          X-GitHub-Api-Version: "2022-11-28"
+        body_format: json
+        body:
+          message: "Add {{ cmdb_vm_name }} to the inventory"
+          content: "{{ vm_file_content | b64encode }}"
+        status_code: 201
+        timeout: 30
+      changed_when: true
+      when: vm_file.status == 404
+      no_log: true
+
     # Published only after the write succeeded, so a failed write never hands
     # out a number.
     - name: Publish the deployment version
       ansible.builtin.set_stats:
         data:
           autodeploy_deployment_version: "v{{ '%02d' | format(cmdb_number | int) }}"
+          vm_names: "{{ cmdb_vm_name }}"
