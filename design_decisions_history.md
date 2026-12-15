@@ -1,5 +1,47 @@
 # Design decisions history
 
+## VM retire: by name, files by name, no UUID and no shared check — 2026-12-15 18:54 CET
+
+User decisions (2026-12-15, in chat):
+- "We dont do UUID. Hostname und gut ist.": the retire finds VMs by name
+  only. No UUID check.
+- Files: the agent suggested the old name rule on request; the user agreed.
+  The retire deletes `<name>.qcow2` and, for Windows VMs, the stage
+  snapshot files `<name>-stage-[1-8]-<description>.qcow2/.nvram` of the
+  Windows patching demo (whole file names in `libvirt_vm_dir`). Disks
+  taken only from the VM definition would leave the older stage overlays
+  and NVRAM copies of that demo.
+- "agree to drop": no check for disks shared with other VMs. `rhel_vm` and
+  `windows_vm` copy the full image, so no VM shares a disk file. Add the
+  check only if a project later builds VMs on shared base files.
+
+These supersede the 2026-12-13 decision "retire checks limited to VM UUID,
+exact disks and shared backing images" (Beads `bead-wd-2x38`): no UUID,
+files by name, no shared check.
+
+Discussed: `virsh undefine --remove-all-storage` (in `community.libvirt.virt`
+the flag `delete_volumes`) deletes only the disks in the current VM
+definition, through the storage pool. It leaves the Windows stage files,
+has no shared check, fails for files that the pool does not list, and would
+also delete an attached ISO file. Not used, because the name rule is needed
+for Windows anyway.
+
+Implementation `a53669f`: `retire.yml` 10 tasks, the files
+`retire-preflight.yml`, `retire-provider.yml`, `retire-reference.yml` and
+`retire-storage.yml` are removed (1170 lines removed in total, with the
+README sections about deployment receipts). Agent choices: the DHCP entry
+test is a plain text match on `mac='<mac>'` in the network XML instead of a
+regular expression; the NIC list is one Jinja loop instead of two tasks;
+`no_log` is removed from these tasks (they carry no secrets).
+`ce6a193` adds `ansible.windows` 3.8.0 (version from the old repository) to
+`collections/requirements.yml` for the Windows guest shutdown.
+
+Verification: syntax check of the retire entry point passed; a local test
+with sample files confirmed the file patterns, the NIC list and the DHCP
+match. Not live-tested. The test VMs that the planned order job template
+creates use the same role formats, so the retire covers them (by design;
+the order playbook does not exist yet).
+
 ## libvirt_vm shutdown: one raw task for RHEL and Linux guests — 2026-12-15 18:26 CET
 
 User decision (2026-12-15, in chat; necessity 3/10): the role `libvirt_vm`
