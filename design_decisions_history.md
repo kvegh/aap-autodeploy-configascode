@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Test VM address: next available, wrap from .89 to .80 — 2026-12-15 18:14 CET
+
+User decision (2026-12-15 18:14 CET, in chat): the order playbook chooses the address of a new
+test VM itself: the next available address after the highest one in use on
+that hypervisor, wrapping from `.89` back to `.80`, skipping addresses in
+use. If all ten are in use, the order fails. The used addresses come from the
+test VMs already defined for that hypervisor; no extra state is stored.
+Not implemented yet.
+
 ## Ordered test VMs get fixed addresses in .80-.89 — 2026-12-15 18:12 CET
 
 User decision (2026-12-15 18:12 CET, in chat): ordered test VMs get fixed addresses in the
