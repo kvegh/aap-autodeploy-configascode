@@ -1,5 +1,13 @@
 # Design decisions history
 
+## AAP address rule .100 + version stays — 2026-12-15 18:11 CET
+
+User decision (2026-12-15 18:11 CET, in chat): the AAP slot rule `.80`-`.89` does not apply,
+and the implemented rule stays: AAP VM address = `.100` + version on the
+current internal network `192.168.42.0/24` (range `.100`-`.199`,
+`vm_address` in the CaC). The limitation "one installation of a project with
+fixed VMs per hypervisor" stays accepted. No code change needed.
+
 ## Network redesign deferred to TODO — 2026-12-15 18:10 CET
 
 User decision (2026-12-15 18:10 CET, in chat): the role and version addressing on larger
