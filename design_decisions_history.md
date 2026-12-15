@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Names of the data layout (agent choices) — 2026-12-15 10:14 CET
+
+The user left the names to the agent (2026-12-15 10:14 CET, in chat: "find sane names").
+Agent choices, documented in README "Data layout of the private repository":
+inventory groups `hypervisors` and `aaps` (replacing `autodeploy_target`);
+variable files named after the reading stage or role; credential variables
+in the CoP filetree export form `vaulted_controller_credentials_<credential>_<input>`,
+host files prefixed with the host name so several can be loaded together;
+`cmdb_state.yml` with `autodeploy_deployment_counter_next` and
+`hypervisors.<hypervisor>.aaps.<vm name>.{role, usecases}` (the version is
+derived from the name; this replaces the stage 30 key
+`autodeploy_deployment_instances_live`); `needed_shared_creds.yml` with the
+list `needed_shared_creds` in each use-case repository (file name from the
+user). Not implemented yet.
+
 ## Shared credentials: calculated at removal, base credentials on every AAP — 2026-12-15 10:10 CET
 
 User decisions (2026-12-15 10:10 CET, in chat):

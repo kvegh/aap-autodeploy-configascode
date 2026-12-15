@@ -36,3 +36,58 @@ public DNS names contain the version, for example `aap27.v43.<zone>`.
   a lower number would reuse old DNS names.
 - **Retire:** the instance retire removes the version from its hypervisor's
   live list (not ported yet).
+
+## Data layout of the private repository
+
+The private companion repository has three parts. Values that the code
+calculates (for example `vm_address`) are not stored.
+
+| Part | Leads on | Written by | Encryption |
+| --- | --- | --- | --- |
+| `inventory/` | how an existing thing is configured | people | none (no secrets) |
+| `credentials/` | secret values, delivered as AAP credentials | people; stage 60 for new AAP tokens | inline Ansible Vault (vault ID `cac`) |
+| `cmdb_state.yml` | what should exist | people; stage 30 for the counter and new AAPs | none (not a secret store) |
+
+**Inventory** (CoP rule 7.3): `inventory/inventory.yml` lists hosts and groups
+only. Group `hypervisors` holds the hypervisors, group `aaps` the AAP VMs.
+Variables are in `inventory/group_vars/<group>/` and
+`inventory/host_vars/<host>/`, files named after the stage or role that reads
+them.
+
+**Credentials:** `credentials/all_creds.yml` holds shared secrets,
+`credentials/<host>-creds.yml` the secrets of one host. Variable names follow
+the CoP filetree export: `vaulted_controller_credentials_<credential>_<input>`,
+for example `vaulted_controller_credentials_hetzner_robot_password`. A host
+file prefixes its variables with the host name, so that several host files
+can be loaded together, for example
+`vaulted_aap27_v43_controller_credentials_aap_api_oauth_token`.
+
+**CMDB state** (`cmdb_state.yml`):
+
+```yaml
+autodeploy_deployment_counter_next: 44
+hypervisors:
+  ahv:
+    aaps:
+      aap27-v41:
+        role: primary
+        usecases: [aiops, tra_dev]
+      aap27-v42:
+        role: guest
+        usecases: []
+```
+
+The AAP key is its VM name, the same as its inventory host name. `role` is
+`primary` or `guest`. The version comes from the name.
+
+**Use-case credentials:** each use-case repository lists the AAP credentials
+its jobs need in `needed_shared_creds.yml`:
+
+```yaml
+needed_shared_creds:
+  - AutoDeploy - Hypervisor SSH
+```
+
+A use-case removal removes a credential only if no other use case on the same
+AAP (per `cmdb_state.yml`) lists it. Base credentials (hypervisor SSH, GitHub
+tokens, Red Hat subscription) are never removed by a use-case removal.
