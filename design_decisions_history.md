@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Network redesign deferred to TODO — 2026-12-15 18:10 CET
+
+User decision (2026-12-15 18:10 CET, in chat): the role and version addressing on larger
+networks (`10.42.0.0/19` internal, `10.51.<role>.<version>` isolated Windows)
+is documented as an idea in TODO.md; networking is not changed now. The
+entries of today about the /19 network, its blocks and the correction stay
+as history of the idea, not as implementation decisions. Open: which AAP
+address rule applies now (the slot decision `.80`-`.89` of today was
+superseded by the idea).
+
 ## Correction: 10.51 is for the isolated Windows network — 2026-12-15 18:08 CET
 
 Correction of the previous entry "Internal network block 10.51.0.0/19",

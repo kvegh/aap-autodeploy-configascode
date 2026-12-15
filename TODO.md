@@ -1,0 +1,21 @@
+# TODO
+
+## Idea: role and version addressing on larger networks (not now)
+
+User direction (2026-12-15): document as an idea, do not change networking now.
+
+- Internal network `10.42.0.0/19` (netmask `255.255.224.0`, third octet 0-31)
+  instead of `192.168.42.0/24`. Address `10.42.<role>.<version>`: the third
+  octet is the VM role (role table in the CaC), the last octet the deployment
+  version (wraps at 99 back to 2; version numbers stay unique).
+- VM host names carry the version, like the AAP VMs (for example
+  `zabbix-v43`), so several installations of a project can run on one
+  hypervisor.
+- Isolated Windows network of the disconnected Windows patching project:
+  `10.51.<role>.<version>` instead of `10.0.42.0/24` (that project's CaC).
+- Open points of the idea: last octet for VMs without an AAP version (shared
+  VMs, ordered test VMs); role table; hypervisor and DHCP pool octets; size
+  of the isolated network.
+- Avoid second octets 88 (Podman `10.88.0.0/16`; extremist code) and 14, 18,
+  28 (extremist codes). No conflict with the AAP container network
+  `10.0.2.0/24`.
