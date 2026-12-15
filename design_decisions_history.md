@@ -1,5 +1,27 @@
 # Design decisions history
 
+## Instance retire rewritten — 2026-12-15 21:47 CET
+
+Implements the instance retire flow (user decision 2026-12-15 16:38 CET)
+with the decisions made since: the shared VM retire (vm-retire.yml, also
+unregisters the RHEL guest from Red Hat) and the AAP VM as inventory host.
+Old file imported unchanged (`778895c`), rewritten (`a0c3a92`, 341 -> about
+230 lines): remove the AAP VMs from `cmdb_state.yml` (one read and one
+write for all named VMs; skipped when they are already gone), then
+`import_playbook: vm-retire.yml`, then on the VM's hypervisor the vhost and
+the certificate, then the DNS A records with the version as a whole label,
+the creds file and, last, the inventory file `inventory/vms/<name>.yml`
+(so a rerun still finds the hypervisor). Gone: snapshot deletion, vault
+text editing, the live list, the "all" mode (superseded by "CMDB first").
+
+Agent choices: the input is `vm_names` (for example `aap27-v43`) instead of
+versions, the same input as the other VM jobs (the version is part of the
+name); `throttle: 1` on the GitHub and DNS tasks, so parallel commits on one
+branch do not conflict; the fixed `cmdb_state.yml` comment block moved to
+the CaC inventory (`cmdb_file_comment`, private `49a5e19`) and is shared with
+stage 30. Verified: syntax check; local test of the CMDB removal
+expression. Not live-tested.
+
 ## AAP VM as inventory host, one inventory file per VM — 2026-12-15 21:44 CET
 
 User decisions (2026-12-15, in chat): "it should be the same job that deploys
