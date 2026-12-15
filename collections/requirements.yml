@@ -11,5 +11,7 @@ collections:
     version: 2.2.2
   - name: community.general         # hypervisor/01, hypervisor/04
     version: 13.5.0
-  - name: community.libvirt         # hypervisor/04, hypervisor/05, stage 21
+  - name: community.libvirt         # hypervisor/04, hypervisor/05, stage 21, VM roles
     version: 2.4.0
+  - name: ansible.windows           # role libvirt_vm (Windows guest shutdown)
+    version: 3.8.0
