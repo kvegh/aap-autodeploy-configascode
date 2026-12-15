@@ -1,145 +1,86 @@
 ---
-# Remove the VMs of libvirt_vm_list from the hypervisor (user decision
-# 2026-12-09): power off at once (no graceful shutdown), remove the
-# definition with its snapshot, checkpoint and managed-save metadata and its
-# UEFI NVRAM, delete the disk <libvirt_vm_dir>/<name>.qcow2 (internal
-# snapshots are inside it) and, for Windows VMs, the stage snapshot files
-# <name>-stage-[1-8]-<description>.qcow2/.nvram, then delete every NIC's DHCP
-# host entry. The VM's internal DNS name comes from that DHCP entry, so it
-# goes with it. Base images are never touched. Runs on the hypervisor with
+# Remove the VMs of libvirt_vm_list from the hypervisor, found by name
+# (user decisions 2026-12-09 and 2026-12-15): power off at once (no guest
+# shutdown), remove the definition with its snapshot, checkpoint and
+# managed-save metadata and its UEFI NVRAM, delete the VM's files by name,
+# then delete every NIC's DHCP host entry. The VM's internal DNS name comes
+# from that DHCP entry, so it goes with it. Runs on the hypervisor with
 # become; everything already gone is skipped, so a second run changes nothing.
-# Unregistering a RHEL guest from Red Hat happens before, in the guest
-# (the caller's play), while the VM still runs.
-
-# Repeat the read-only identity guard immediately before destroying domains.
-- name: Refuse reference-only input at the destructive retirement entrypoint
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
-  ansible.builtin.assert:
-    that: not (libvirt_vm_reference_only | default(false) | bool)
-    fail_msg: Retained VM references require read-only verification and cannot enter retirement.
-    quiet: true
-
-- name: Recheck deployment creation receipts before retirement
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
-  ansible.builtin.import_tasks: retire-preflight.yml
+# Unregistering a RHEL guest from Red Hat happens before, in the guest (the
+# caller's play), while the VM still runs.
 
 - name: List the defined VMs
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   community.libvirt.virt:
     command: list_vms
   register: libvirt_vm_defined
 
 - name: Pick the defined VMs of the list
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   ansible.builtin.set_fact:
     libvirt_vm_retire_names: "{{ libvirt_vm_list | map(attribute='name') | select('in', libvirt_vm_defined.list_vms) | list }}"
 
 - name: Power the VMs off
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   community.libvirt.virt:
     name: "{{ item }}"
     state: destroyed
   loop: "{{ libvirt_vm_retire_names }}"
 
-# Snapshot/backing metadata can change while a guest still runs. Refresh the
-# native proof after stopping it and before removing any definition or file.
-- name: Recheck stopped deployment-created VM storage before undefine
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
-  ansible.builtin.import_tasks: retire-preflight.yml
-  when: libvirt_vm_deployment_only | default(false) | bool
-
 # nvram also covers the BIOS VMs (nothing to remove); without the metadata
 # flags libvirt refuses to undefine a VM with snapshots.
 - name: Remove the VM definitions with their metadata and NVRAM
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   community.libvirt.virt:
     name: "{{ item }}"
     command: undefine
     flags: [managed_save, snapshots_metadata, checkpoints_metadata, nvram]
   loop: "{{ libvirt_vm_retire_names }}"
 
-# Match the Windows demo's stage-file contract, not every <name>-* file:
-# that broader prefix also matches another VM such as <name>-other.qcow2.
-# VM names must not equal another VM's stage-file stem (../README.md).
+# The VM's files by name: <name>.qcow2, and for Windows VMs the stage
+# snapshot files of the Windows patching demo,
+# <name>-stage-[1-8]-<description>.qcow2/.nvram. Whole file names only, so
+# <name>-other.qcow2 of another VM stays. Base images live elsewhere
+# (/opt/images) and never match. No VM shares a disk file: rhel_vm and
+# windows_vm copy the full image (shared check dropped, user decision
+# 2026-12-15).
 - name: Find the VM files
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   ansible.builtin.find:
     paths: "{{ libvirt_vm_dir }}"
     use_regex: true
-    # find treats an empty pattern list as matching everything; no basename is empty.
-    patterns: >-
-      {{ (libvirt_vm_list | map(attribute='name') | map('regex_escape')
-         | map('regex_replace', '^', '^') | map('regex_replace', '$', '[.]qcow2$') | list
-         + libvirt_vm_list | selectattr('os', 'equalto', 'windows') | map(attribute='name')
-           | map('regex_escape') | map('regex_replace', '^', '^')
-           | map('regex_replace', '$', '-stage-[1-8]-[A-Za-z0-9-]+[.](qcow2|nvram)$') | list)
-         or ['^$'] }}
+    patterns: "{{ libvirt_vm_disk_patterns + libvirt_vm_stage_patterns }}"
+  vars:
+    libvirt_vm_disk_patterns: >-
+      {{ libvirt_vm_list | map(attribute='name') | map('regex_escape')
+         | map('regex_replace', '^(.*)$', '^\1[.]qcow2$') | list }}
+    libvirt_vm_stage_patterns: >-
+      {{ libvirt_vm_list | selectattr('os', 'equalto', 'windows') | map(attribute='name')
+         | map('regex_escape') | map('regex_replace', '^(.*)$', '^\1-stage-[1-8]-[A-Za-z0-9-]+[.](qcow2|nvram)$')
+         | list }}
   register: libvirt_vm_files
-  when: not (libvirt_vm_deployment_only | default(false) | bool)
-
-- name: Recheck exact deployment file identities immediately before unlinking
-  ansible.builtin.stat:
-    path: "{{ item.path }}"
-    follow: false
-    get_checksum: false
-    get_mime: false
-  loop: "{{ libvirt_vm_receipt_files | default([]) }}"
-  register: libvirt_vm_unlink_stats
-  when: libvirt_vm_deployment_only | default(false) | bool
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
-
-- name: Refuse replaced or newly appeared deployment files after undefine
-  ansible.builtin.assert:
-    that:
-      - not item.stat.exists or item.item.exists
-      - not item.stat.exists or item.stat.isreg | default(false)
-      - not (item.stat.islnk | default(false))
-      - not item.stat.exists or item.stat.nlink | default(1) == 1
-      - not item.stat.exists or item.stat.dev == item.item.dev
-      - not item.stat.exists or item.stat.inode == item.item.inode
-    fail_msg: A deployment file changed after its verified storage plan; explicit reconciliation is required.
-    quiet: true
-  loop: "{{ libvirt_vm_unlink_stats.results | default([]) }}"
-  when: libvirt_vm_deployment_only | default(false) | bool
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
 
 - name: Delete the VM files
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: absent
-  loop: "{{ libvirt_vm_receipt_files if libvirt_vm_deployment_only | default(false) | bool else libvirt_vm_files.files }}"
+  loop: "{{ libvirt_vm_files.files }}"
   loop_control:
     label: "{{ item.path }}"
 
 # One entry per NIC: windows_vm format (nics) or rhel_vm format (mac on
 # libvirt_vm_network).
-- name: Start an exact NIC selection for this retirement
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
-  ansible.builtin.set_fact:
-    libvirt_vm_nics: []
-
 - name: List the NICs of the VMs
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   ansible.builtin.set_fact:
     libvirt_vm_nics: >-
-      {{ libvirt_vm_nics
-         + ((libvirt_vm_retire_receipt | selectattr('name', 'equalto', item.name) | first).nics
-            if libvirt_vm_deployment_only | default(false) | bool else
-            (item.nics | default([{'network': libvirt_vm_network, 'mac': item.mac}]))) }}
-  loop: "{{ libvirt_vm_list }}"
-  loop_control:
-    label: "{{ item.name }}"
+      {%- set nics = [] -%}
+      {%- for vm in libvirt_vm_list -%}
+      {%- set _ = nics.extend(vm.nics | default([{'network': libvirt_vm_network, 'mac': vm.mac}])) -%}
+      {%- endfor -%}
+      {{ nics }}
 
 # A network that does not exist (use case never deployed) has no entries.
 - name: List the networks
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   community.libvirt.virt_net:
     command: list_nets
   register: libvirt_vm_networks
 
 - name: Read the networks of the NICs
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   community.libvirt.virt_net:
     name: "{{ item }}"
     command: get_xml
@@ -147,10 +88,9 @@
   register: libvirt_vm_network_xml
 
 # community.libvirt.virt_net modify only adds or changes a host entry;
-# virsh net-update deletes it, live and persistent, matched by MAC (as
-# instance-retire.yml does by name).
+# virsh net-update deletes it, live and persistent, matched by MAC. Only
+# entries present in the network XML are deleted, so a rerun changes nothing.
 - name: Delete the DHCP host entries of the NICs
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
   ansible.builtin.command:
     argv: [virsh, net-update, "{{ item.network }}", delete, ip-dhcp-host, "<host mac='{{ item.mac }}'/>", --live, --config]
   loop: "{{ libvirt_vm_nics }}"
@@ -158,10 +98,9 @@
     label: "{{ item.network }} {{ item.mac }}"
   when:
     - item.network in libvirt_vm_networks.list_nets
+    # libvirt writes host entries as <host mac='...' ...>; the bridge's own
+    # MAC is <mac address='...'>, so this matches host entries only.
     - >-
-      ((libvirt_vm_network_xml.results | selectattr('item', 'equalto', item.network) | first).get_xml
-       | regex_findall(libvirt_vm_delete_dhcp_pattern)) | length > 0
-  vars:
-    libvirt_vm_delete_dhcp_pattern: >-
-      (?i)<host\b[^>]*\bmac=["']{{ item.mac | regex_escape }}["']
+      ("mac='" ~ item.mac | lower ~ "'") in
+      ((libvirt_vm_network_xml.results | selectattr('item', 'equalto', item.network) | first).get_xml | lower)
   changed_when: true
