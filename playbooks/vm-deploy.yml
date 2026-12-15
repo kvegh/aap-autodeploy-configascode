@@ -1,0 +1,44 @@
+---
+# Create the VMs of the CaC inventory that do not exist yet (job template
+# "AutoDeploy - Deploy VMs"). No limit and no input: every hypervisor creates
+# its own VMs (host variable vm_hypervisor) that libvirt does not list; an
+# existing VM is left as it is, so a rerun changes nothing. Only the bare VM:
+# the operating system is configured afterwards by a separate job on the new
+# VM's inventory host (vm-setup-rhel.yml for RHEL).
+#
+# VM definition (private CaC inventory): a host in group rhel_vms or
+# windows_vms (group vms) with host_vars vm_hypervisor and vm, the entry of
+# the role rhel_vm or windows_vm without name (the name is the host name).
+#
+# Credentials: the hypervisor's machine credential (also the SSH login of
+# RHEL and Linux guests) and the Windows administrator password credential
+# (WinRM wait of the role windows_vm).
+
+- name: Create the missing VMs
+  hosts: hypervisors
+  become: true
+  gather_facts: false
+  vars:
+    # This hypervisor's VMs as role list entries: vm plus name (host name)
+    # and os (vm_os, from the VM's group).
+    vm_entries: >-
+      {%- set entries = [] -%}
+      {%- for host in groups['vms'] | default([]) if hostvars[host].vm_hypervisor == inventory_hostname -%}
+      {%- set _ = entries.append(hostvars[host].vm | combine({'name': host, 'os': hostvars[host].vm_os})) -%}
+      {%- endfor -%}
+      {{ entries }}
+  tasks:
+    - name: Create the missing RHEL VMs
+      ansible.builtin.include_role:
+        name: rhel_vm
+      vars:
+        rhel_vm_list: "{{ vm_entries | selectattr('os', 'equalto', 'rhel') | list }}"
+        rhel_vm_user: "{{ host_automation_user }}"
+        rhel_vm_user_keys: "{{ host_authorized_keys[host_automation_user] }}"
+        rhel_vm_domain: "{{ net_internal.domain }}"
+
+    - name: Create the missing Windows VMs
+      ansible.builtin.include_role:
+        name: windows_vm
+      vars:
+        windows_vm_list: "{{ vm_entries | selectattr('os', 'equalto', 'windows') | list }}"

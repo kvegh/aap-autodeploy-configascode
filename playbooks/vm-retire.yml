@@ -1,213 +1,49 @@
 ---
-# Retire VMs of one use case for a redeploy (job template "AutoDeploy -
-# Retire VMs", on every AAP from the base content; user decisions
-# 2026-12-09): unregister the RHEL guests from Red Hat if they answer (an
-# unreachable guest is skipped), then on the hypervisor power the VMs off at
-# once and remove definition, disk(s), Windows NVRAM and stage snapshot files
-# and DHCP host entries (role libvirt_vm, tasks_from retire), last delete
-# this AAP's inventory hosts of the VMs (VM name, <VM name>.<internal domain>
-# or an explicitly configured inventory_alias). Never touches the use case's Git
-# configuration: it still defines the VMs, and its deployer infra node
-# creates them again. Already removed parts are skipped.
+# Retire VMs (job template "AutoDeploy - Retire VMs"; user decisions
+# 2026-12-09 and 2026-12-15): unregister the RHEL guests from Red Hat if they
+# answer (an unreachable guest is skipped), then on each VM's hypervisor
+# power the VM off at once and remove its definition, its files by name and
+# its DHCP host entries (role libvirt_vm, tasks_from retire). Already removed
+# parts are skipped, so a rerun is safe.
 #
-# Inventory hosts: the use case's AAP content creates them again on the
-# next deploy (or its inventory source sync, for hosts from a Git inventory).
-# Login to this AAP: its MCP token from the private vault, as the deployer's
-# AAP nodes.
+# The VM definition in the CaC inventory stays: removing it is the job of
+# the test VM order workflow (not implemented yet).
 #
-# Inputs, credentials and the VM lists: tasks/usecase-vms-load.yml.
-# Deployment-only removal additionally requires explicit creation receipts and
-# verifies their UUIDs/disks/NICs/host IDs before unregistering any guest. That
-# path never uses catalog all or name-based searches across AAP inventories.
+# Input: vm_names, the inventory host names of the VMs (survey, required).
+# Credentials: the machine credential (hypervisor and RHEL guests). rhc
+# unregisters with the guest's own registration; no subscription credential.
 
-- name: Load the use case's VMs
-  hosts: localhost
-  connection: local
-  gather_facts: false
-  become: false
-  any_errors_fatal: true
-  tags: [usecase_retire_preflight]
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
-  vars:
-    usecase: "{{ usecase_catalog[usecase_name] }}"
-    aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
-    aap_token: "{{ vaulted_aap_instance_tokens[usecase_target_aap].mcp }}"
-  tasks:
-    - name: Load the VMs and the hypervisor
-      ansible.builtin.import_tasks: tasks/usecase-vms-load.yml
-      when:
-        - usecase_retire_routing | default({}) | length == 0
-        - rhel_vm_parameters is not defined
-
-    - name: Load only the recorded explicit protected VM profile
-      ansible.builtin.import_tasks: tasks/usecase-vms-explicit-retire-load.yml
-      when: usecase_retire_routing | default({}) | length > 0 or rhel_vm_parameters is defined
-
-    - name: Start the bounded deployment inventory-host selection
-      ansible.builtin.set_fact:
-        usecase_retire_host_checks: []
-        usecase_vm_aap_hosts: []
-      when: usecase_retire_deployment_only | default(false) | bool
-
-    - name: Require exact deployment inventory-host identities
-      ansible.builtin.assert:
-        that:
-          - item.inventory_id | string is match('^[1-9][0-9]*$')
-          - item.host_id | string is match('^[1-9][0-9]*$')
-          - item.name is string and item.name | length > 0
-        fail_msg: Deployment inventory cleanup requires recorded inventory ID, host ID and exact name.
-        quiet: true
-      loop: "{{ usecase_retire_receipt | default([]) | map(attribute='inventory_hosts', default=[]) | flatten }}"
-      loop_control:
-        label: "{{ item.name | default('invalid host receipt') }}"
-      when: usecase_retire_deployment_only | default(false) | bool
-
-    - name: Read only the AAP host IDs in the deployment receipts
-      ansible.builtin.set_fact:
-        usecase_retire_host_checks: >-
-          {{ usecase_retire_host_checks + [{'receipt': item, 'current':
-             query('ansible.controller.controller_api', 'hosts',
-                   query_params={'id': item.host_id}, host=aap_hostname,
-                   aap_token=aap_token, verify_ssl=true, return_all=true)}] }}
-      loop: "{{ usecase_retire_receipt | default([]) | map(attribute='inventory_hosts', default=[]) | flatten }}"
-      when: usecase_retire_deployment_only | default(false) | bool
-      no_log: true
-
-    - name: Verify the recorded AAP host still has the same inventory and name
-      ansible.builtin.assert:
-        that:
-          - item.current | length <= 1
-          - not (usecase_retire_verify_absent | default(false) | bool) or item.current | length == 0
-          - item.current | length == 0 or item.current[0].id | int == item.receipt.host_id | int
-          - item.current | length == 0 or item.current[0].inventory | int == item.receipt.inventory_id | int
-          - item.current | length == 0 or item.current[0].name == item.receipt.name
-        fail_msg: A recorded AAP host identity changed; no VM or guest may be modified.
-        quiet: true
-      loop: "{{ usecase_retire_host_checks }}"
-      loop_control:
-        label: "{{ item.receipt.name }}"
-      when: usecase_retire_deployment_only | default(false) | bool
-
-    - name: Preserve only the verified recorded AAP hosts for later deletion
-      ansible.builtin.set_fact:
-        usecase_vm_aap_hosts: "{{ usecase_retire_host_checks | map(attribute='current') | flatten }}"
-      when: usecase_retire_deployment_only | default(false) | bool
-
-- name: Validate deployment VM identities before unregistering any guest
-  hosts: hypervisor
-  gather_facts: false
-  become: true
-  any_errors_fatal: true
-  tags: [usecase_retire_preflight]
-  no_log: "{{ aap_configuration_secure_logging | default(true) }}"
-  tasks:
-    - name: Check every deployment creation receipt without changing resources
-      ansible.builtin.include_role:
-        name: libvirt_vm
-        tasks_from: retire-preflight
-        apply:
-          tags: [usecase_retire_preflight]
-      vars:
-        libvirt_vm_list: "{{ hostvars['localhost'].usecase_vms }}"
-        libvirt_vm_deployment_only: "{{ usecase_retire_deployment_only | default(false) | bool }}"
-        libvirt_vm_verify_absent: "{{ usecase_retire_verify_absent | default(false) | bool }}"
-        libvirt_vm_retire_receipt: "{{ usecase_retire_receipt | default([]) }}"
-      when: usecase_retire_deployment_only | default(false) | bool
-
-# Entries with register: false were never registered.
 - name: Unregister the RHEL guests from Red Hat
-  hosts: usecase_vms_rhel
-  gather_facts: false
+  hosts: "{{ vm_names }}"
   become: true
+  gather_facts: false
+  vars:
+    vm_registered: "{{ vm_os == 'rhel' and vm.register | default(true) }}"
   tasks:
-    - name: Skip a recorded guest that is already absent
-      ansible.builtin.meta: end_host
-      when:
-        - usecase_retire_deployment_only | default(false) | bool
-        - inventory_hostname not in hostvars['hypervisor'].libvirt_vm_receipt_defined.list_vms
-
-    # Stop this guest's play before the role needs facts from an unreachable host.
-    - name: Check whether the registered guest is reachable
+    # An unreachable guest must not stop the removal play below.
+    - name: Check whether the guest answers
       ansible.builtin.ping:
-      register: retire_guest_connection
+      register: vm_ping
       ignore_unreachable: true
-      when: (hostvars['localhost'].usecase_vms | selectattr('name', 'equalto', inventory_hostname) | first).register | default(true)
+      when: vm_registered
 
-    - name: Skip unregistration for an unreachable guest
-      ansible.builtin.meta: end_host
-      when: retire_guest_connection is unreachable
-
-    - name: Unregister
+    - name: Unregister the guest
       ansible.builtin.include_role:
         name: redhat.rhel_system_roles.rhc
       vars:
         rhc_state: absent
-      when: (hostvars['localhost'].usecase_vms | selectattr('name', 'equalto', inventory_hostname) | first).register | default(true)
+      when: vm_registered and vm_ping is not unreachable
 
-- name: Remove the VMs from the hypervisor
-  hosts: hypervisor
+- name: Remove the VMs from their hypervisors
+  hosts: "{{ vm_names }}"
   gather_facts: false
-  become: true
   tasks:
-    - name: Remove the VMs, their files and DHCP entries
+    - name: Remove the VM, its files and its DHCP entries
       ansible.builtin.include_role:
         name: libvirt_vm
         tasks_from: retire
+        apply:
+          delegate_to: "{{ vm_hypervisor }}"
+          become: true
       vars:
-        libvirt_vm_list: "{{ hostvars['localhost'].usecase_vms }}"
-        libvirt_vm_deployment_only: "{{ usecase_retire_deployment_only | default(false) | bool }}"
-        libvirt_vm_verify_absent: "{{ usecase_retire_verify_absent | default(false) | bool }}"
-        libvirt_vm_retire_receipt: "{{ usecase_retire_receipt | default([]) }}"
-
-- name: Remove the VMs from this AAP's inventories
-  hosts: localhost
-  connection: local
-  gather_facts: false
-  become: false
-  vars:
-    aap_hostname: "https://{{ usecase_target_aap_fqdn }}"
-    aap_token: "{{ vaulted_aap_instance_tokens[usecase_target_aap].mcp }}"
-    # Inventory aliases may differ from VM names; use only aliases declared
-    # by the selected VMs, with exact name matching in the lookup below.
-    usecase_vm_host_names: >-
-      {{ (usecase_vms | map(attribute='name') | list
-          + usecase_vms | map(attribute='name') | map('regex_replace', '$', '.' ~ usecase_vm_domain) | list
-          + usecase_vms | selectattr('inventory_alias', 'defined') | map(attribute='inventory_alias') | list)
-         | unique(case_sensitive=true) | list }}
-  module_defaults:
-    group/ansible.controller.controller:
-      aap_hostname: "{{ aap_hostname }}"
-      aap_token: "{{ aap_token }}"
-      aap_validate_certs: true
-  tasks:
-    - name: Find the inventory hosts of the VMs
-      ansible.builtin.set_fact:
-        usecase_vm_aap_hosts: >-
-          {{ query('ansible.controller.controller_api', 'hosts',
-                   query_params={'name__in': usecase_vm_host_names | join(',')},
-                   host=aap_hostname, aap_token=aap_token, verify_ssl=true, return_all=true) }}
-      no_log: true  # the lookup's arguments carry the token
-      when: not (usecase_retire_deployment_only | default(false) | bool)
-
-    - name: Delete the inventory hosts of the VMs
-      ansible.controller.host:
-        # The certified module resolves numeric name_or_id without matching a
-        # newly created same-named host. The inventory scope remains explicit.
-        name: "{{ item.id if usecase_retire_deployment_only | default(false) | bool else item.name }}"
-        inventory: "{{ item.inventory }}"
-        state: absent
-      loop: "{{ usecase_vm_aap_hosts }}"
-      loop_control:
-        label: "{{ item.summary_fields.inventory.name }}: {{ item.name }}"
-
-    - name: Remove the SSH private key file
-      ansible.builtin.file:
-        path: "{{ usecase_vm_ssh_key.path }}"
-        state: absent
-      when: usecase_vm_ssh_key.path is defined
-
-    - name: Remove only this explicit operation's owned runtime directory
-      ansible.builtin.file:
-        path: "{{ usecase_vm_explicit_scratch.path }}"
-        state: absent
-      when: usecase_vm_explicit_scratch.path is defined
+        libvirt_vm_list: ["{{ vm | combine({'name': inventory_hostname, 'os': vm_os}) }}"]

@@ -42,7 +42,9 @@ calculates (for example `vm_address`) are not stored.
 | `cmdb_state.yml` | what should exist | people; stage 30 for the counter and new AAPs | none (not a secret store) |
 
 **Inventory** (CoP rule 7.3): `inventory/inventory.yml` lists hosts and groups
-only. Group `hypervisors` holds the hypervisors, group `aap_vms` the AAP VMs.
+only. Group `hypervisors` holds the hypervisors, group `aap_vms` the AAP VMs,
+group `vms` (children `rhel_vms`, `windows_vms`, `linux_vms`) the VMs of the
+generic VM jobs (see below).
 Variables are in `inventory/group_vars/<group>/` and
 `inventory/host_vars/<host>/`, files named after the stage or role that reads
 them.
@@ -90,3 +92,33 @@ needed_shared_creds:
 A use-case removal removes a credential only if no other use case on the same
 AAP (per `cmdb_state.yml`) lists it. Base credentials (hypervisor SSH, GitHub
 tokens, Red Hat subscription) are never removed by a use-case removal.
+
+## Generic VM jobs
+
+All VMs are hosts in the private CaC inventory, in the group of their OS
+(`rhel_vms`, `windows_vms`, `linux_vms`; the group sets `vm_os` and the
+connection). Each VM's host_vars:
+
+```yaml
+vm_hypervisor: ahv            # inventory host of its hypervisor
+vm:                           # role entry of rhel_vm or windows_vm, without name
+  mac: '52:54:00:00:00:80'
+  ip: 192.168.42.80
+  vcpus: 2
+  memory_mib: 4096
+  disk_size: 20G
+```
+
+| Playbook | Runs on | Input | Does |
+| --- | --- | --- | --- |
+| `vm-deploy.yml` | all `hypervisors`, no limit | none | creates every VM of the inventory that its hypervisor does not have yet (roles `rhel_vm`, `windows_vm`) |
+| `vm-setup-rhel.yml` | the named VMs | `vm_names` | registers, grows and updates new RHEL VMs (after an inventory sync) |
+| `vm-shutdown.yml` | the named VMs, delegated to their hypervisor | `vm_names` | shuts down: guest, ACPI, power off (role `libvirt_vm`) |
+| `vm-retire.yml` | the named VMs, delegated to their hypervisor | `vm_names` | unregisters RHEL guests, removes VM, files by name, DHCP entries (role `libvirt_vm`) |
+
+The flow: a job writes the VM into the CaC inventory, the inventory source
+syncs, `vm-deploy.yml` creates it, then the OS job configures it as an
+existing inventory host. Removing the definition from the CaC belongs to the
+test VM order workflow (not implemented yet). The Windows WinRM password
+comes from an AAP credential (`windows_admin_password`, not created yet).
+Not live-tested.

@@ -1,0 +1,31 @@
+---
+# Configure the operating system of new RHEL VMs (job template "AutoDeploy -
+# Set up RHEL VMs"), after vm-deploy.yml created them and the inventory
+# source was synced. Waits for the SSH login, registers with Red Hat, grows
+# the root filesystem to the disk, updates all packages and reboots when
+# needed (role rhel_vm, tasks_from setup). A rerun registers nothing new and
+# grows nothing, but installs newer updates.
+#
+# Input: vm_names, the inventory host names of the VMs (survey, required).
+# Credentials: the machine credential (automation account) and "AutoDeploy -
+# Red Hat Subscription" (rhsm_org_id, rhsm_activation_key).
+
+- name: Set up the RHEL VMs
+  hosts: "{{ vm_names }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Check that the VM is a RHEL VM
+      ansible.builtin.assert:
+        that: vm_os == 'rhel'
+        fail_msg: "{{ inventory_hostname }} is not in group rhel_vms."
+        quiet: true
+
+    - name: Register, grow and update the VM
+      ansible.builtin.include_role:
+        name: rhel_vm
+        tasks_from: setup
+      vars:
+        rhel_vm: "{{ vm }}"
+        rhel_vm_rhsm_org: "{{ rhsm_org_id }}"
+        rhel_vm_rhsm_activation_key: "{{ rhsm_activation_key }}"
