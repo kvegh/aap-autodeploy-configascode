@@ -1,5 +1,27 @@
 # Design decisions history
 
+## VM roles rhel_vm and windows_vm ported with cleanup — 2026-12-15 18:21 CET
+
+User decision (2026-12-15, in chat, answer "Approved"; necessity 4/10): the
+shared roles `rhel_vm` and `windows_vm` were imported unchanged from the old
+repository at `4a433d7` (commit `575a3bd`), then cleaned up (commit `013542b`):
+
+- `rhel_vm`: the fact `rhel_vm_created` is removed; no caller reads it.
+  The in-memory group `rhel_vm_created` stays (stage 31 uses it).
+- `windows_vm`: the explicit `nvram_path` entry option, its three checks and
+  the `boot_opts` option are removed (libvirt keeps its own NVRAM default);
+  the toggle `windows_vm_wait_for_login` is removed, so the role always waits
+  for the WinRM login. `uefi` and the fact `windows_vm_created` stay, because
+  the disconnected Windows patching and AAP Active Directory projects read it.
+- The old README example for the isolated network showed `10.42.0.21`; it is
+  corrected to `10.0.42.21` (the real `windows-isolated` network).
+
+Why: the removed parts served no current caller (callers checked in all
+projects by the source chat). Alternative: port unchanged (rejected; dead
+options). Follow-up: the disconnected Windows patching project's tests and
+any caller that sets these options must be aligned when that project is
+aligned. Not live-tested.
+
 ## Test VM address: next available, wrap from .89 to .80 — 2026-12-15 18:14 CET
 
 User decision (2026-12-15 18:14 CET, in chat): the order playbook chooses the address of a new
