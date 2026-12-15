@@ -1,5 +1,23 @@
 # Design decisions history
 
+## libvirt_vm shutdown: one raw task for RHEL and Linux guests — 2026-12-15 18:26 CET
+
+User decision (2026-12-15, in chat; necessity 3/10): the role `libvirt_vm`
+was imported unchanged from `4a433d7` (commit `908b65b`). In `shutdown.yml`,
+one `raw` task with `shutdown -h now` now shuts down RHEL and Linux guests
+(commit `06bc027`). It replaces the background `command` task for RHEL
+(`shutdown -h +0`) and the separate `raw` task for Linux guests.
+
+Why: one task instead of two. `raw` is kept because the Zabbix appliance of
+the AIOps use case (kind `linux`) has Python 3.6.8, below the minimum of
+Ansible core 2.20; the user first said there are no Python-less Linux guests,
+and confirmed the change after this was shown. Agent choice: the user wrote
+"command shutdown -h now"; the agent read this as the shell command through
+`raw`, because the `command` module needs Python on the guest. The
+disconnect that the shutdown can cause is ignored like every failure of this
+step; the ACPI and power-off steps follow. The retire rewrite (UUID, disks,
+shared backing images; decided earlier) is not done yet. Not live-tested.
+
 ## VM roles rhel_vm and windows_vm ported with cleanup — 2026-12-15 18:21 CET
 
 User decision (2026-12-15, in chat, answer "Approved"; necessity 4/10): the
