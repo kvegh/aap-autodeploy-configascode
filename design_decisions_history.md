@@ -1,5 +1,37 @@
 # Design decisions history
 
+## Post-rewrite review of the VM rewrite: findings fixed — 2026-12-15 21:58 CET
+
+User rules (2026-12-15, in chat): after every rewrite, check it against the
+development guidelines (Agent_generated_code_review README, shared
+AGENTS.md) and KISS, simplicity, readability, necessity, lean design, no
+overengineering; review all rewritten playbooks autonomously, fix
+deviations, ask before architectural changes. An independent read-only
+review agent checked today's VM rewrite. Fixed (`50ff56b`, private `76cb394`):
+- Defect: `instance-retire.yml` used `throttle: 1` on the `cmdb_state.yml`
+  read-modify-write; with the linear strategy all hosts read before any
+  write, so a second name failed with HTTP 409. Now `serial: 1` on that play.
+- Defect/dead code: the group `rhel_vm_created` had no reader after stage 31
+  was removed; the `add_host` task is gone and the setup docs describe the
+  separate job. The aiops and sniper patching use cases still use this
+  group with the old repository's role; they move to the inventory model
+  when aligned (step 7).
+- Stale caller docs in `libvirt_vm` and `windows_vm`; collection comments.
+- All GitHub reads and writes of stage 30 and the instance retire use
+  `cac_repository_ref`, like the creds file and the download; stage 30
+  states the GitHub login and headers once (`module_defaults`).
+- Private: `vm_dir`, `vm_network`, `vm_image`, `vm_vcpus`, `vm_memory_mib`,
+  `vm_disk_size` removed; the AAP VM sizes are written directly in
+  `group_vars/aap_vms/vm.yml`, image/directory/network are role defaults;
+  the inventory comment about the launch limit is corrected.
+- Small: an impossible `default([])` in `vm-deploy.yml`; stage 52's handler
+  flush and public ping moved out of the hypervisor block.
+Not changed (optional, agent choice to keep): `libvirt_vm` stays list-based
+although callers pass one VM; it works, and the rewrite is moderate work.
+`aap_hypervisor_ssh_public_keys` stays (probably for a stage not ported yet;
+unverified). Verified: syntax checks; local inventory test of the AAP VM
+entry. Not live-tested.
+
 ## Instance retire simplified — 2026-12-15 21:51 CET
 
 User question "would you say after the rewrite that it is now KISS?"; the
