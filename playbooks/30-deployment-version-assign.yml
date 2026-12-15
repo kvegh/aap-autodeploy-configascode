@@ -21,6 +21,7 @@
 # write credential:
 #   cmdb_repository        private repository as owner/name
 #   cmdb_state_path        path of cmdb_state.yml in that repository
+#   cmdb_file_comment      fixed comment block written at the top of the file
 #   aap_version_short      AAP version in VM names, for example 27
 #   counter_git_username   GitHub account that owns the token
 #   counter_git_token      token with contents write access to that repository
@@ -41,11 +42,6 @@
   become: false
   vars:
     cmdb_api_url: "https://api.github.com/repos/{{ cmdb_repository }}/contents/{{ cmdb_state_path }}"
-    cmdb_file_comment: |
-      ---
-      # What should exist (single source of truth for existence). Written by people
-      # and by stage 30 (counter and new AAP VMs). Not a secret store. Never lower
-      # the counter: a lower number reuses public DNS names.
     cmdb_rerun_number: "{{ deployment_version | default('', true) | string | regex_replace('^v', '') }}"
     cmdb_number: "{{ (cmdb_rerun_number or cmdb_data.autodeploy_deployment_counter_next) | int }}"
     cmdb_vm_name: "aap{{ aap_version_short }}-v{{ '%02d' | format(cmdb_number | int) }}"
