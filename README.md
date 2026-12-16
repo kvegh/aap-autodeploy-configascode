@@ -119,10 +119,23 @@ vm:                           # role entry of rhel_vm or windows_vm, without nam
 The flow: a job writes the VM into the CaC inventory, the inventory source
 syncs, `vm-deploy.yml` creates it, then the OS job configures it as an
 existing inventory host. Removing the definition from the CaC belongs to the
-test VM order workflow (not implemented yet). The Windows WinRM password
-comes from the AAP credential "AutoDeploy - Windows login" (custom type
-`Custom_OS_Cred`, variable `vaulted_windows_login`).
-Not live-tested.
+test VM order workflow (not implemented yet).
+
+## OS login credentials
+
+Each row represents two separate AAP credentials. Use the Machine credential
+for the primary login and the corresponding `Custom_OS_Cred` when a job
+needs that identity as its second login. Both include the username.
+
+| Login | Username | Secret source for both credentials |
+| --- | --- | --- |
+| Linux | Linux automation account | `vaulted_linux_login` (SSH private key) |
+| Local Windows | `Administrator` | `vaulted_windows_login` (password) |
+| Active Directory | `<domain>\Administrator` | `vaulted_windows_login` (same password) |
+
+The generic VM jobs use the local Windows login. An AAP use case supplies
+the Active Directory pair. The current Windows custom type supplies only
+the password. The complete model is pending implementation and live testing.
 
 ## Rewrite plan and status
 
@@ -137,9 +150,9 @@ Open steps (the step numbers are the ones the history uses):
 3. AAP credentials. Decided: jobs get secrets only through AAP credentials;
    values that belong together stay in one credential; installer secrets get
    one credential per value (granularity still open: separate credentials or
-   fields); every secret name starts with `vaulted_`. Done: `vaulted_linux_login`,
-   `vaulted_windows_login` with type `Custom_OS_Cred`. Missing: the CaC
-   repository, Vault, AAP API, registry, Galaxy and installer credentials.
+   fields); every secret name starts with `vaulted_`. Pending work includes
+   the [OS login pairs](#os-login-credentials) and the CaC repository,
+   Vault, AAP API, registry, Galaxy and installer credentials.
 4. Job templates and workflows in the private repository: inventory sync
    after stage 30, VM jobs with a required `vm_names` survey, instance retire
    with inventory update on launch.

@@ -1,5 +1,18 @@
 # Design decisions history
 
+## OS login pairs — 2026-12-16 10:58 CET
+
+The user confirmed separate Machine and `Custom_OS_Cred` credentials for
+each Linux and local Windows login. An AAP use case supplies a third pair
+for Active Directory (AD). Both Windows identities use the same password.
+The domain prefix distinguishes the AD account from the local account.
+
+Each credential includes a username and one secret. A job that needs a
+second login uses the custom credential for that identity. This keeps the
+mixed VM jobs together and supersedes the password-only design recorded at
+09:58 CET. The [login table](README.md#os-login-credentials) describes the
+decision. Implementation and live verification are pending.
+
 ## Rewrite plan documented in the README — 2026-12-16 10:11 CET
 
 Agent choice: the history refers to plan steps (for example "step 4", "step
