@@ -17,6 +17,11 @@ User decision (2026-12-16 09:19 CET, in chat): nothing about the bare AAP is
 stored anywhere (no inventory entry, no creds file). It is used only to
 bootstrap; it then deploys the next real productive AAP, which is already
 in the CaC inventory.
+Flow clarified by the user (2026-12-16, in chat): a person starts the
+standalone playbook from the command line against the manually set up AAP.
+It configures that AAP as far as needed so that it can deploy AAPs up to the
+base level and deploy AAP use cases. The second AAP, installed by the first,
+becomes the main AAP; from then on no more bootstrapping is necessary.
 
 ## ansible-lint findings fixed — 2026-12-16 09:03 CET
 
