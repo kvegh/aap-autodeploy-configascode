@@ -1,5 +1,31 @@
 # Design decisions history
 
+## Linux and Windows logins: names and custom credential type — 2026-12-16 09:58 CET
+
+User decisions (2026-12-16, in chat):
+- The Windows credential is a custom type, not Machine: to the agent's
+  knowledge an AAP job template takes one credential per type (Vault
+  excepted; stated from knowledge, not verified in the AAP documentation in
+  this chat), and `vm-deploy.yml` and `vm-shutdown.yml` also need the
+  hypervisor machine credential. No further job split. Type name
+  `Custom_OS_Cred` (user's proposal), with the Windows password only; RHEL
+  uses key login, so no RHEL password field.
+- Names: `linux_login` and `windows_login`; all vault values keep the
+  `vaulted_` prefix (it marks secrets and one search finds them). So
+  `vaulted_linux_login` (SSH private key, replaces
+  `vaulted_controller_credentials_hypervisor_ssh_key_data`) and
+  `vaulted_windows_login` (replaces `vaulted_windows_base_image_admin_password`
+  and the unsupplied `windows_admin_password`).
+Agent choices: `vaulted_windows_login` is also the job variable the type
+injects (one name everywhere; it does not inject `ansible_password`, which
+would reach the SSH hosts of the same job); the credential is named
+"AutoDeploy - Windows login"; type and credential live in the AutoDeploy
+use case tree, because use cases bring their Windows credentials.
+Implemented in `ae16087` (headers of vm-deploy/vm-shutdown, README) and
+private `74dfe6c`. The job template binding comes with step 4. Checks:
+YAML parses, both renamed values decrypt, EE syntax check of vm-deploy and
+vm-shutdown, ansible-lint passes. Not live-tested.
+
 ## Windows password: one variable, two AAP credentials from the use cases — 2026-12-16 09:43 CET
 
 User decision (2026-12-16, in chat): there is a single Windows password
