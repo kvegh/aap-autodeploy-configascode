@@ -25,6 +25,11 @@ and deploy further AAP instances. Each use case supplies its own CaC.
 For example, importing Assistant Team creates its AAP objects. Running
 the resulting jobs separately deploys the software.
 
+Installing **Deploy AAP UseCases** makes the catalog available. Choose
+one target AAP and one or more use cases for each import. Only those
+selections apply. An empty list launches nothing. A test can explicitly
+select all use cases.
+
 For each AAP, the `usecases` list in `cmdb_state.yml` records which use
 cases belong on it. After a rebuild, apply the base configuration first,
 then reapply the assigned use cases. Check the job results to confirm

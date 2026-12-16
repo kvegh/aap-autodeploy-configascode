@@ -1,5 +1,40 @@
 # Design decisions history
 
+## Select use cases for one target AAP — 2026-12-16 12:49 CET
+
+The user clarified that installing the deployer makes use cases available
+for selection. A deployment applies only the chosen use cases to that AAP.
+There is no automatic selection of the full catalog. A test can explicitly
+select all entries. Running installed jobs is a separate choice.
+
+The launcher in `7ea3ff9` already loops over only the submitted list.
+An offline check confirmed one selection, two in the supplied order and
+zero launches for an empty list. The AAP survey remains unverified.
+
+## Use case launcher and version 1.0.0 — 2026-12-16 12:49 CET
+
+The user chose 1.0.0 for both rewrite repositories now. This supersedes
+the proposal to use 0.36.0 until the repository switch. The version
+identifies work in development. It does not establish live acceptance.
+
+Commit `837c2db` imported the unchanged launcher from `4a433d7` of
+the original repository. Commit `7ea3ff9` sets the version and fixes
+the loop. Agent choice: keep the existing inputs and use Ansible's
+`break_when` on a failed result. Waiting alone let the old loop continue.
+No helper, state file or application launch task was added.
+
+Local syntax and production lint checks passed with ansible-core 2.20.12
+and ansible.controller 4.8.11. An offline simulation replaced the launch
+module with debug output and injected failures. After the first failure
+the original loop still attempted all three items. The new loop stopped
+at each tested failure position and ran all three in order on success.
+The rendered target and wait option matched on every call.
+
+The simulation did not test a controller or the child workflows. The
+import must apply only project settings and content. Do not bind the
+old infrastructure and application steps. Target selection, credentials,
+workflow definitions and live testing are pending.
+
 ## Record only use case assignments for each AAP — 2026-12-16 12:43 CET
 
 The user set the current focus on use case deployment. Keep only the list
