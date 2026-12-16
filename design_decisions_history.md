@@ -1,5 +1,32 @@
 # Design decisions history
 
+## Acceptance scope — 2026-12-16 21:42 CET
+
+The user approved the [test plan](README.md#acceptance-tests). Retain
+focused checks for credential bindings, target selection and failure
+handling. Verify a fresh AAP and Base, then deploy AutoDeploy to that AAP
+twice. Check job results, the expected objects and the CMDB independently.
+This tests the deployment path and repeatability. Verifying removal and
+restoration of previous settings belongs to the deferred removal work.
+This supersedes earlier proposals for a removal test in the rewrite.
+The end-to-end test has not run. Test design approval does not start it.
+
+## Group external services — 2026-12-16 21:39 CET
+
+The user approved one credential and one custom type in place of three.
+Only the provider reinstall, hypervisor DNS publication and image download
+templates receive the shared credential. This simplifies maintenance.
+Separate credentials would limit access to each service. The user accepted
+all four protected fields in each job, including the Robot username.
+At 21:40 CET the user approved the existing Vault source for encrypting
+that username and checking the new value in memory.
+
+Version 1.5.0 includes public commit `3d848e7` and private commit `f3bdfa8`.
+The download task suppresses command output to protect service data.
+Syntax checks and scoped lint passed. The CoP reader test with sample
+inputs passed, including multiline Drive data. The injector check and
+template comparison passed offline. Live injection remains unverified.
+
 ## Defer removal of deployed use cases — 2026-12-16 21:39 CET
 
 The user limited this rewrite to deployment. Removal of use case
