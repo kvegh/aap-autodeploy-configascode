@@ -66,6 +66,11 @@ standalone playbook from the command line against the manually set up AAP.
 It configures that AAP as far as needed so that it can deploy AAPs up to the
 base level and deploy AAP use cases. The second AAP, installed by the first,
 becomes the main AAP; from then on no more bootstrapping is necessary.
+Clarified by the user (2026-12-16, in chat): only the first, bare AAP has
+no source AAP. Every AAP that the bootstrapped AAP installs has a source
+AAP, so the decision of 2026-12-15 09:51 ("the source AAP provides the
+Vault credential") still applies to them. Only the bootstrap itself needs
+another way to get the vault password.
 
 ## ansible-lint findings fixed — 2026-12-16 09:03 CET
 
