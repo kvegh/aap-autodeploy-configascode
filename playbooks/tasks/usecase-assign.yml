@@ -1,16 +1,10 @@
 ---
 # Plan the desired assignment before any AAP changes. The CMDB records
 # intent, so a failed run can repeat the selection without losing earlier entries.
-- name: Require an explicit list of use cases from the catalog
+- name: Require the selected use case in the catalog
   ansible.builtin.assert:
-    that:
-      - usecase_names is sequence
-      - usecase_names is not string
-      - usecase_names is not mapping
-      - usecase_names | reject('string') | list | length == 0
-      - usecase_catalog is mapping
-      - usecase_names | difference(usecase_catalog | list) | length == 0
-    fail_msg: Select use cases from the catalog.
+    that: usecase_catalog is mapping and usecase_name in usecase_catalog
+    fail_msg: Select one of the catalog entries.
     quiet: true
 
 - name: Find the selected AAP in the CMDB
@@ -35,7 +29,7 @@
   vars:
     usecase_existing: "{{ cmdb_data.hypervisors[usecase_hypervisors | first].aap_vms[usecase_target_aap].usecases }}"
 
-- name: Add selected use cases in order and preserve the other CMDB entries
+- name: Add the selected use case once and preserve all previous assignments
   ansible.builtin.set_fact:
     usecase_desired_cmdb: >-
       {{ cmdb_data | combine({'hypervisors': {usecase_host: {'aap_vms':
@@ -43,6 +37,5 @@
   vars:
     usecase_host: "{{ usecase_hypervisors | first }}"
     usecase_existing: "{{ cmdb_data.hypervisors[usecase_host].aap_vms[usecase_target_aap].usecases }}"
-    usecase_new: "{{ usecase_names | reject('in', usecase_existing) | unique(case_sensitive=true) | list }}"
-    usecase_assignments: "{{ usecase_existing + usecase_new }}"
+    usecase_assignments: "{{ usecase_existing + ([usecase_name] | reject('in', usecase_existing) | list) }}"
   no_log: true

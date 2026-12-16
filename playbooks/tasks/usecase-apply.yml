@@ -1,23 +1,13 @@
 ---
-# Only publish project secrets under the established vaulted_ names.
-# A project's variable file must not replace the target or login.
-- name: Load the optional project inputs
-  when: usecase_inputs is file
+# filetree_read 4.13.1 appends to these lists and retains missing types.
+# Reset the prior stage's definitions before reading the next directory.
+- name: Clear the previous stage's objects and reader lists
+  ansible.builtin.set_fact:
+    "{{ item }}": "{{ {} if item == 'gateway_settings' else [] }}"
+  loop: >-
+    {{ usecase_resources | default([]) +
+       (vars.keys() | select('match', '^(__populate_|__sanitized_hub_namespaces$)') | list) }}
   no_log: true
-  block:
-    - name: Require a regular input path
-      ansible.builtin.assert:
-        that: usecase_inputs | realpath == usecase_inputs
-
-    - name: Read the project variables separately from the target login
-      ansible.builtin.include_vars:
-        file: "{{ usecase_inputs }}"
-        name: usecase_variables
-
-    - name: Supply the project's Vault variables to its CaC
-      ansible.builtin.set_fact:
-        "{{ item }}": "{{ usecase_variables[item] }}"
-      loop: "{{ usecase_variables.keys() | select('match', '^vaulted_[a-zA-Z0-9_]+$') }}"
 
 - name: Read only this stage's CaC
   ansible.builtin.include_role:
@@ -26,11 +16,19 @@
     apply:
       no_log: true
 
+# Dispatch tests for defined variables. Restrict it to populated types.
+- name: Identify the resources supplied by this stage
+  ansible.builtin.set_fact:
+    usecase_resources: >-
+      {{ vars | dict2items | selectattr('key', 'in', usecase_types)
+         | selectattr('value') | map(attribute='key') | list }}
+  vars:
+    usecase_types: "{{ controller_configuration_filetree_read_tasks | map(attribute='var') | list }}"
+  no_log: true
+
 - name: Require a nonempty definition recognized by the CoP reader
   ansible.builtin.assert:
-    that: >-
-      controller_configuration_filetree_read_tasks | map(attribute='var')
-      | intersect(vars.keys() | list) | map('extract', vars) | select | list | length > 0
+    that: usecase_resources | length > 0
     quiet: true
     fail_msg: "No supported CaC definitions found for {{ project_label }} in {{ usecase_stage }}."
 
@@ -40,7 +38,7 @@
 
 - name: Add the project label to declared templates
   ansible.builtin.import_tasks: project-label-add.yml
-  when: controller_templates is defined or controller_workflows is defined
+  when: "'controller_templates' in usecase_resources or 'controller_workflows' in usecase_resources"
   no_log: true
 
 - name: Apply the stage before starting any external prerequisites
@@ -56,7 +54,12 @@
         controller_configuration_projects_async_delay: 30
         # Project jobs are separate actions. Grant permissions only after
         # their referenced projects, inventories and templates exist.
-        aap_configuration_dispatcher_exclude_roles:
+        aap_configuration_dispatcher_roles: >-
+          {{ (gateway_configuration_dispatcher_roles + hub_configuration_dispatcher_roles
+              + controller_configuration_dispatcher_roles + eda_configuration_dispatcher_roles)
+             | selectattr('var', 'in', usecase_resources)
+             | rejectattr('role', 'in', usecase_excluded_roles) | list }}
+        usecase_excluded_roles:
           - controller_job_launch
           - controller_workflow_launch
           - gateway_role_team_assignments
@@ -67,14 +70,14 @@
         name: infra.aap_configuration.gateway_role_team_assignments
         apply:
           no_log: true
-      when: gateway_role_team_assignments is defined
+      when: "'gateway_role_team_assignments' in usecase_resources"
 
     - name: Apply user permissions on the new objects
       ansible.builtin.include_role:
         name: infra.aap_configuration.gateway_role_user_assignments
         apply:
           no_log: true
-      when: gateway_role_user_assignments is defined
+      when: "'gateway_role_user_assignments' in usecase_resources"
 
     - name: Launch the prerequisites job and wait for success
       ansible.controller.job_launch: &usecase_launch

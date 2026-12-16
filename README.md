@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.2.0** is in development. We are porting AutoDeploy stage by
+Version **1.3.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -48,9 +48,9 @@ repository.
 The **source AAP** is where the operator launches **Deploy AAP UseCases**.
 The source and target can be the same AAP.
 
-One generic **Deploy AAP UseCases** job template on the source processes
-the selected catalog entries in order for one target. Each use case
-supplies its own CaC. The source needs no deployment workflow per project.
+One generic **Deploy AAP UseCases** job template on the source deploys
+one catalog entry to one target per run. Each use case supplies its own
+CaC. Launch the same template again for another use case.
 Skip stages the project omits. Stop at the first failure.
 
 For a use case with an infrastructure stage, follow these steps.
@@ -79,8 +79,8 @@ settings across use cases. If two use cases set different values for
 the same setting, a later deployment can overwrite the earlier value.
 
 The **Deploy AAP UseCases** form must show every implemented and reviewed
-use case in the catalog. Choose one target AAP and one or more use cases.
-Only the selected use cases apply. An empty list launches nothing.
+use case in the catalog. Choose one target AAP and one use case.
+An empty selection ends the job before repository access.
 
 The `usecase_catalog` mapping in `cmdb_state.yml` holds reviewed projects.
 For example, the following entry would offer one project named `example`.
@@ -111,9 +111,10 @@ success. The rewrite keeps no other use case state.
 
 ### Use case launcher
 
-[Deploy AAP UseCases](playbooks/usecase-deploy.yml) takes a list of catalog
-keys (`usecase_names`) and one CMDB VM name (`usecase_target_aap`). Launch
-the Base job without a host limit. Base supplies the private repository,
+[Deploy AAP UseCases](playbooks/usecase-deploy.yml) takes a single catalog
+key (`usecase_name`) and a CMDB VM name (`usecase_target_aap`). Lists and
+the old `usecase_names` input are rejected. Launch the Base job without
+a host limit. Base supplies the private repository,
 branch, DNS zone, CMDB settings, Git write credential and Vault credential.
 Stage 60 supplies the selected AAP's Gateway write token in its credentials
 file. Only approved projects should have access to this deployment process.
@@ -125,9 +126,14 @@ and keeps prior ones. As in stage 30, the GitHub contents API checks the
 current file revision during the write. A concurrent edit stops that write.
 A failed deployment can leave a desired assignment in the CMDB.
 
-Each stage runs locally in the same execution environment. Ansible creates
-a temporary inventory name for each stage to isolate the facts that the CoP
-reader retains. Stages run one at a time. The prerequisites template must
+All stages run in order on localhost. Keep the AAP Base inventory free of
+CaC resource variables. They could add objects to the first stage. Before
+each further read, the launcher clears prior objects and the reader's
+working lists. It dispatches only populated resource types. Recheck the
+list names in [the stage tasks](playbooks/tasks/usecase-apply.yml) when
+upgrading `infra.aap_configuration_extended` from 4.13.1.
+
+The prerequisites template must
 accept `deployment_version` through an enabled survey or extra variables.
 The deployer waits for success before it processes dependent content.
 
@@ -140,11 +146,13 @@ run the following checks with the sample inputs. No credentials are needed.
 ansible-playbook -i localhost, --check tests/check-usecase-assign.yml
 ansible-playbook -i localhost, --check tests/check-usecase-prerequisites.yml
 ansible-playbook -i localhost, --check tests/check-usecase-stages.yml
+ansible-playbook -i localhost, --check tests/check-usecase-stages.yml -e usecase_name=second
 ```
 
 All commands must exit with zero and report `failed=0`. The prerequisites
 check expects five rejected inputs. The stage check uses the installed CoP
-reader on two sample projects and verifies order and isolation. These checks
+reader on one project per run. It checks stage order, isolation and omitted
+stages. These checks
 skip controller changes, launches and Git writes. Live survey submission,
 target permissions, project sync and end-to-end deployment remain unverified.
 

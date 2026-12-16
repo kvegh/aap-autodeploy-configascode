@@ -19,38 +19,24 @@
         second:
           aap_vms: {}
   tasks:
-    - name: Plan a selection with a previously assigned project
+    - name: Plan a new selection alongside an earlier assignment
       ansible.builtin.import_tasks: ../playbooks/tasks/usecase-assign.yml
       vars:
-        usecase_names: [three, one, two]
+        usecase_name: three
 
     - name: Verify the order and scope of the change
       ansible.builtin.assert:
         that:
-          - usecase_desired_cmdb.hypervisors.first.aap_vms['aap27-v43'].usecases == ['one', 'three', 'two']
+          - usecase_desired_cmdb.hypervisors.first.aap_vms['aap27-v43'].usecases == ['one', 'three']
           - usecase_desired_cmdb.hypervisors.first.aap_vms['aap27-v43'].roles == ['guest']
           - usecase_desired_cmdb.hypervisors.first.aap_vms['aap27-v44'] == cmdb_data.hypervisors.first.aap_vms['aap27-v44']
           - usecase_desired_cmdb.hypervisors.second == cmdb_data.hypervisors.second
           - usecase_desired_cmdb.autodeploy_deployment_counter_next == 45
 
-    - name: Plan an empty selection
-      ansible.builtin.import_tasks: ../playbooks/tasks/usecase-assign.yml
-      vars:
-        usecase_names: []
-        cmdb_data:
-          hypervisors:
-            first:
-              aap_vms:
-                aap27-v43: {roles: [guest], usecases: [one, one]}
-
-    - name: Verify that an empty selection preserves every assignment
-      ansible.builtin.assert:
-        that: usecase_desired_cmdb.hypervisors.first.aap_vms['aap27-v43'].usecases == ['one', 'one']
-
     - name: Plan a repeated selection
       ansible.builtin.import_tasks: ../playbooks/tasks/usecase-assign.yml
       vars:
-        usecase_names: [one]
+        usecase_name: one
 
     - name: Verify that a repeated selection preserves every assignment
       ansible.builtin.assert:

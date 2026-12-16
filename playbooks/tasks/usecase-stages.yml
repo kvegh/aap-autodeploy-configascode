@@ -1,6 +1,4 @@
 ---
-# The CoP reader keeps facts when the next tree omits an object type.
-# A local inventory alias gives each tree fresh facts within the same job.
 - name: Require a project directory inside the selected checkout
   ansible.builtin.assert:
     that:
@@ -29,22 +27,12 @@
   loop_control:
     label: "{{ item.item }}"
 
+- name: Keep the present directories in deployment order
+  ansible.builtin.set_fact:
+    usecase_stages: "{{ usecase_directories.results | selectattr('stat.exists') | map(attribute='item') | list }}"
+
 - name: Reject a selected project with no recognized stage
   ansible.builtin.assert:
-    that: usecase_directories.results | selectattr('stat.exists') | list | length > 0
+    that: usecase_stages | length > 0
     quiet: true
     fail_msg: "No use case stage found for {{ usecase_entry.project_label }}."
-
-- name: Queue only the stages present in the selected project
-  ansible.builtin.add_host:
-    name: "usecase-{{ usecase_index }}-{{ item.item }}"
-    groups: usecase_stages
-    ansible_connection: local
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
-    project_label: "{{ usecase_entry.project_label }}"
-    usecase_stage: "{{ item.item }}"
-    dir_orgs_vars: "{{ item.stat.path }}"
-    usecase_inputs: "{{ usecase_input_file | default(usecase_root ~ '/env_variables.yml') }}"
-  loop: "{{ usecase_directories.results | selectattr('stat.exists') }}"
-  loop_control:
-    label: "{{ usecase_entry.project_label }} / {{ item.item }}"

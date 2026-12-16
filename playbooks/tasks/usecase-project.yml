@@ -21,10 +21,9 @@
           - usecase_name is match('^[a-zA-Z0-9_-]+$')
         quiet: true
 
-    - name: Find this project's stages under usecases
-      ansible.builtin.include_tasks: usecase-stages.yml
-      vars:
-        usecase_input_file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
+    - name: Select the project under usecases
+      ansible.builtin.set_fact:
+        usecase_variables: "{{ usecase_secrets }}"
         usecase_root: "{{ cac_scratch.path | realpath }}/usecases/{{ usecase_name | lower }}"
 
 - name: Read a separate use case repository
@@ -55,7 +54,31 @@
         extra_opts: [--strip-components=1]
       no_log: true
 
-    - name: Find stages at the project root
-      ansible.builtin.include_tasks: usecase-stages.yml
-      vars:
+    - name: Select the project root
+      ansible.builtin.set_fact:
         usecase_root: "{{ usecase_checkout.path | realpath }}"
+        usecase_inputs: "{{ usecase_checkout.path | realpath }}/env_variables.yml"
+
+- name: Find the project's optional stages
+  ansible.builtin.import_tasks: usecase-stages.yml
+
+# Only publish project secrets under the established vaulted_ names.
+# A project's variable file must not replace the target or login.
+- name: Load the optional project inputs
+  when: usecase_inputs is defined and usecase_inputs is file
+  no_log: true
+  block:
+    - name: Require a regular input path
+      ansible.builtin.assert:
+        that: usecase_inputs | realpath == usecase_inputs
+
+    - name: Read the project variables separately from the target login
+      ansible.builtin.include_vars:
+        file: "{{ usecase_inputs }}"
+        name: usecase_variables
+
+- name: Supply the project's Vault variables to its CaC
+  ansible.builtin.set_fact:
+    "{{ item }}": "{{ usecase_variables[item] }}"
+  loop: "{{ usecase_variables | default({}) | select('match', '^vaulted_[a-zA-Z0-9_]+$') }}"
+  no_log: true
