@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Run the infrastructure job on the target AAP — 2026-12-16 17:13 CET
+
+The user chose target execution. This supersedes the 17:04 CET decision
+and the reference to source execution at 17:11 CET. The source AAP
+coordinates deployment without needing each project's jobs installed
+locally. The target AAP configures its own environment.
+
+Infrastructure remains the first optional stage. Prepare its job template
+and prerequisites on the target from the selected project's CaC. The source
+triggers the job on the target for that instance and waits for success
+before deploying dependent templates. This is a design decision. The
+current launcher still expects workflows on the source AAP.
+
 ## Run infrastructure first when required — 2026-12-16 17:11 CET
 
 The user clarified that other job templates can depend on the resources

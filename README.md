@@ -43,10 +43,17 @@ repository.
 The **source AAP** is where the operator launches **Deploy AAP UseCases**.
 The source and target can be the same AAP.
 
-For each selected use case with an infrastructure stage, the source AAP
-runs the infrastructure job first for the selected target instance.
-Other job templates can depend on the resources it creates. Wait for
-the job to succeed before deploying those templates.
+The source coordinates deployment. It does not need a local installation
+of each use case. For a use case with an infrastructure stage, the
+deployment sequence is as follows.
+
+1. Apply the project's CaC for the infrastructure job template and its
+   prerequisites on the **target AAP**.
+2. The source triggers that job on the target for the selected instance
+   (`vXY`). The target runs `create-infrastructure.yml` to prepare its
+   own environment.
+3. Wait for success before applying the remaining AAP configuration and
+   content. If the job fails, stop before deploying dependent templates.
 
 For example, deploying the Assistant Team use case creates its AAP objects.
 Run its installation jobs separately to install the application.
@@ -76,6 +83,9 @@ success. The rewrite keeps no other use case state.
 (`usecase_workflow_prefix`). It calls each workflow named `<prefix> <use case>`
 on the launching AAP and passes the same target to each one. It waits for
 each result and stops on failure. This requires ansible-core 2.18 or later.
+
+This launcher still expects a workflow per use case on the source AAP.
+It does not yet prepare and launch the infrastructure job on the target.
 
 Application installation remains a separate action. The launcher cannot
 restrict what a child workflow does. Workflow definitions,
