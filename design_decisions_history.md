@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Show every implemented and reviewed use case — 2026-12-16 16:23 CET
+
+The user settled review point 2. Show every catalog entry in the Base
+selection form. Only implemented and reviewed use cases belong in the
+catalog. This replaces the proposal for a separate visibility flag.
+Showing all entries still requires the operator to choose what to import.
+
+The user proposed a single catalog in the CMDB with the repositories and
+project labels. This would avoid maintaining a separate list of choices.
+Keep each AAP's assigned use cases separate from the catalog. Read public
+repositories without a token. If access requires a token, reference its
+Ansible Vault encrypted value. Never put the token itself in the CMDB.
+Repository access does not grant permission to configure a target AAP.
+
+The catalog and survey integration remain unimplemented. This decision
+does not establish which entries in the old catalog have passed review.
+
 ## Base and the optional AAP AutoDeploy use case — 2026-12-16 13:43 CET
 
 The user clarified review point 1. Every new AAP must receive the shared
