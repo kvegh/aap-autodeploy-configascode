@@ -1,5 +1,44 @@
 # Design decisions history
 
+## Review the whole use case import before changing its design — 2026-12-16 12:54 CET
+
+The user requested a review of the complete deployment path before any
+more implementation. The workflow design remains open. The launcher fix
+in `7ea3ff9` preserved the old interface. It does not settle that decision.
+
+Source comparison of AutoDeploy 0.35.7 (`4a433d7`) and 1.0.0 (`a49bb57`).
+Paths below start in `playbooks/`. Scores rate necessity for selective
+import, from 0 (outside this scope) to 10 (essential). These findings are
+for discussion. No new design has been approved.
+
+| Need | Evidence and consequence | Proposed action or check |
+| --- | --- | --- |
+| 10 | New `70-aap-base-content-config.yml:155–185` needs a deployer directory and applies five object types. A new AAP cannot offer the requested workflow from the current inputs. | Check which jobs and credentials must exist immediately after base setup. Keep the first standalone installation possible without a source AAP. |
+| 10 | Old `tasks/usecase-repository-download.yml:26–55` checks a global token map. New `60-aap-platform-config.yml:60–66,89–96` uses credentials per host. | Check the selected project, target and matching login before applying changes. Distinguish access to the launching AAP, target AAP and project repository. |
+| 10 | Old `usecase-deploy.yml:21–27` continued after failure. New `usecase-deploy.yml:10–21` stops, but derives the child name from the selected text and passes only the target. | Test explicit selection through the real survey. A shared import job would also need a project identifier. A separate workflow can supply it. |
+| 10 | New `30-deployment-version-assign.yml:86–111` initializes assignments. The launcher neither updates nor reads them. `instance-retire.yml:68–82` deletes the AAP entry. | Preserve the agreed CMDB-first rule. Check that retries retain earlier assignments and that a rebuild preserves the list. Full retirement would lose it. Job results establish success. |
+| 10 | Old `usecase-aap-config.yml:56–79` and `usecase-aap-content.yml:67–97` read optional settings and content. Each downloads both repositories. Separate downloads can read different revisions. | Keep one consistent revision per import. Preserve declared paths, explicit omissions and the validation in `tasks/usecase-tree-validate.yml:4–52`. Keep project variables separate from target settings. |
+| 10 | Old `usecase-aap-infra.yml:181–183,297–310,350–382` prepares Hub content and runs a project playbook. Default dispatch also supports job launches. | Preserve Hub dependencies before project sync. Apply only approved configuration. Check schedules and event rules for automatic starts. Run application jobs separately. |
+| 10 | Old `filter_plugins/usecase_lifecycle.py:346–357,676–706,993–1004` protects base credentials, combines shared requirements and detects version conflicts. | Check shared objects across projects before simplifying. Test two imports in either order. One must not replace the other’s required access or collections. |
+| 9 | Old `usecase-aap-content.yml:91–97` applies labels and team permissions after creating objects. New `tasks/project-label-inventories.yml:6–35` selects by name and uses password authentication. | Check organization and login scope before reusing this task. Verify labels and permissions against the intended objects. |
+| 2 | Old `../README.md:814–831` describes repeated workflows with the same steps. | Compare one shared import job with separate workflows after checking which projects need different access or steps. |
+| 0 | Old `filter_plugins/shared_vm_lifecycle.py`, object receipts, Vault commands in `tasks/usecase-state-*.yml` and nested infrastructure execution address other tasks. | Keep these outside the selected import. Do not lose the shared-resource checks above when removing dependencies on stored records. |
+
+Of ten areas, seven are essential, one rates 9, one rates 2 and one is
+outside scope. The existing `filetree_read` and `dispatch` roles cover
+the core import. The old standalone `aap-cac-apply.yml:64–89` does not
+by itself enforce the selected target or restrict which roles can run.
+The base stage's five roles alone cannot apply all project settings.
+
+**Evidence limits.** This is a source review using the
+[review policy](https://github.com/kvegh/Agent_generated_code_review/blob/ee8db41797988d4e9b9fbfdf7c7b66f4dc410a36/README.md)
+and [CoP guide revision](https://github.com/redhat-cop/automation-good-practices/tree/fb5fcd6f03c544909dbad352a352b421c41d7203).
+The launcher simulation below covers loop behavior only. Formal
+per-directive review, full lint and APME checks, project compatibility
+and live AAP 2.7 acceptance remain open. Check local and remote targets,
+unselected projects, failure and retry, repeat imports, and absence of
+application runs. Reuse relevant checks from old `check-aap-base.yml:146–185`.
+
 ## Select use cases for one target AAP — 2026-12-16 12:49 CET
 
 The user clarified that installing the deployer makes use cases available
