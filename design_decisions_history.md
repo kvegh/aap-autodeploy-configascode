@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Purpose of the standalone AAP configuration — 2026-12-16 09:15 CET
+
+User statement (2026-12-16, in chat), answering the first review of the old
+`configure-aap-from-scratch.yml`: it serves the bootstrap case. A bare AAP is
+installed and no source AAP exists. That AAP must still reach the base level:
+AutoDeploy imported, so it can install use cases on itself or deploy other
+AAPs. The port and its design are still open; the review found that the old
+wrapper does not fit the rewritten stages 60 and 70 (they select the AAP
+through the CaC inventory and the deployment version).
+
 ## ansible-lint findings fixed — 2026-12-16 09:03 CET
 
 User approval (2026-12-16, in chat): install collections and ansible-lint
