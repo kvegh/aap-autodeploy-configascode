@@ -40,9 +40,11 @@ Each use case defines only the stages it needs. All three are optional.
 Each project declares its own Ansible collection requirements in its
 repository.
 
-**Deploy AAP UseCases** provisions the required infrastructure during
-deployment if the use case defines that stage. The resources must be
-ready before the use case runs.
+The **source AAP** is where the operator launches **Deploy AAP UseCases**.
+If the selected use case defines an infrastructure stage, the source AAP
+runs it immediately during deployment for the selected target AAP.
+The source and target can be the same AAP. The required infrastructure
+must be ready before the use case runs.
 
 For example, deploying the Assistant Team use case creates its AAP objects.
 Run its installation jobs separately to install the application.

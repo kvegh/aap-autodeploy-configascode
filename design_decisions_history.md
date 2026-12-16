@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Run the infrastructure stage on the source AAP — 2026-12-16 17:04 CET
+
+The user chose the AAP that launches **Deploy AAP UseCases** to run
+the optional infrastructure stage for the selected target. This keeps
+the stage on the source even when the target has no use case jobs yet.
+The same rule applies when the source and target are the same AAP.
+
+The old implementation ran the project playbook inside a shared job.
+The decision specifies which AAP runs the stage. How the rewrite starts
+the playbook and supplies credentials remains open. No live test ran.
+
 ## Provision required infrastructure during deployment — 2026-12-16 17:01 CET
 
 The user resolved the timing question from the preceding decision.
