@@ -15,13 +15,20 @@ The agreed design has two parts.
    Examples include DNS, certificates, a reverse proxy and firewall rules.
 2. **Configure a running AAP.** With administrator access, apply the desired
    platform settings and content as configuration as code (CaC). This step
-   also works for an existing installation. AutoDeploy defines **Deploy AAP
-   UseCases** as a use case in its own CaC. The base configuration applies
-   it to the new AAP like other AAP content.
+   also works for an existing installation.
 
-The configured AAP can then operate independently of the AAP that set it up.
-It can apply use cases to itself or another AAP, run installed automation
-and deploy further AAP instances. Each use case supplies its own CaC.
+### What each new AAP must receive
+
+**Base** includes the shared VM deployment job templates and the
+**Deploy AAP UseCases** job template. Each AAP can then import selected
+use cases into itself or another authorized AAP.
+
+**AAP AutoDeploy** is an optional use case. Import it on an AAP that
+needs to install another AAP. It adds the job templates for hypervisor
+setup, AAP installation and AAP configuration. It uses the shared Base
+job template to create the AAP VM.
+
+Each use case supplies its own CaC.
 For example, importing Assistant Team creates its AAP objects. Running
 the resulting jobs separately deploys the software.
 

@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Base and the optional AAP AutoDeploy use case — 2026-12-16 13:43 CET
+
+The user clarified review point 1. Every new AAP must receive the shared
+VM deployment job templates and a job template to import selected use cases
+into itself. These belong to Base. This lets each AAP add capabilities as
+needed without depending on the AAP that installed it.
+
+AAP AutoDeploy is a separate, selectable use case. It adds the jobs to
+prepare a hypervisor, install AAP and configure it. It uses the shared
+Base job template to create the AAP VM. This supersedes the earlier
+description that Base alone could install another AAP. The proposal to
+import AAP AutoDeploy automatically is withdrawn.
+
+This decision defines which jobs belong to Base. The internal import
+workflow design remains open. This documentation change adds no templates
+and makes no change to a running AAP.
+
 ## Review the whole use case import before changing its design — 2026-12-16 12:54 CET
 
 The user requested a review of the complete deployment path before any
