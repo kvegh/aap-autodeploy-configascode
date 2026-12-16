@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Deploy AAP UseCases on any managed AAP — 2026-12-16 16:25 CET
+
+The user settled review point 3. Every managed AAP must be able to deploy
+selected AAP use cases to itself or any other managed AAP. Each run has
+one selected target. The design requires no list of permitted pairs of
+source and target AAPs.
+
+Use **Deploy AAP UseCases** for the Base job template. Deployment applies
+the selected projects' configuration to the target AAP. Running the
+resulting application jobs is a separate action. This terminology
+supersedes earlier wording in this history.
+
+This decision defines target selection. It does not choose how to supply
+credentials or change user permissions. Implementation and live tests
+remain pending.
+
 ## Show every implemented and reviewed use case — 2026-12-16 16:23 CET
 
 The user settled review point 2. Show every catalog entry in the Base

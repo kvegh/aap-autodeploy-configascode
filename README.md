@@ -20,17 +20,17 @@ The agreed design has two parts.
 ### What each new AAP must receive
 
 **Base** includes the shared VM deployment job templates and the
-**Deploy AAP UseCases** job template. Each AAP can then import selected
-use cases into itself or another authorized AAP.
+**Deploy AAP UseCases** job template. Each managed AAP must be able to
+deploy selected AAP use cases to itself or any other managed AAP.
 
-**AAP AutoDeploy** is an optional use case. Import it on an AAP that
+**AAP AutoDeploy** is an optional use case. Deploy it on an AAP that
 needs to install another AAP. It adds the job templates for hypervisor
 setup, AAP installation and AAP configuration. It uses the shared Base
 job template to create the AAP VM.
 
 Each use case supplies its own CaC.
-For example, importing Assistant Team creates its AAP objects. Running
-the resulting jobs separately deploys the software.
+For example, deploying the Assistant Team use case creates its AAP objects.
+Run its installation jobs separately to install the application.
 
 The **Deploy AAP UseCases** form must show every implemented and reviewed
 use case in the catalog. Choose one target AAP and one or more use cases.
@@ -43,7 +43,7 @@ the selection form are pending implementation.
 
 For each AAP, the `usecases` list in `cmdb_state.yml` records which use
 cases belong on it. After a rebuild, apply the base configuration first,
-then reapply the assigned use cases. Check the job results to confirm
+then redeploy the assigned use cases. Check the job results to confirm
 success. The rewrite keeps no other use case state.
 
 ### Use case launcher
@@ -54,9 +54,10 @@ success. The rewrite keeps no other use case state.
 on the launching AAP and passes the same target to each one. It waits for
 each result and stops on failure. This requires ansible-core 2.18 or later.
 
-Only select workflows that import CaC. The launcher cannot restrict what a
-child workflow does. The workflow definitions, target binding and live test
-are pending. The launcher does not write to the CMDB.
+The selected workflows must apply only the use case configuration. The
+launcher cannot restrict what a child workflow does. Workflow definitions,
+target authentication and live tests are pending. The launcher does not
+write to the CMDB.
 
 ## Deployment version counter (stage 30)
 
@@ -212,7 +213,7 @@ Open steps (the step numbers are the ones the history uses):
 5. Test VM order playbook and workflow.
 - [Deploy AAP UseCases](#what-autodeploy-provides) belongs to the base
   configuration. Stage 70 expects its CaC tree. The launcher is in place.
-  The import playbook and workflow definitions are pending.
+  The use case deployment playbook and job template are pending.
 6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
    2026-12-16; port open.
 7. Use-case alignment: aiops and sniper move to the inventory model.
