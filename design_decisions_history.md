@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Provision required infrastructure during deployment — 2026-12-16 17:01 CET
+
+The user resolved the timing question from the preceding decision.
+**Deploy AAP UseCases** provisions infrastructure immediately when the
+selected use case defines that stage. Waiting for the application job
+would leave its prerequisites missing. Running the application job
+remains separate. The implementation and live tests are pending.
+
 ## Keep three optional stages for each use case — 2026-12-16 17:00 CET
 
 The user confirmed the project structure for AAP use cases. Infrastructure,

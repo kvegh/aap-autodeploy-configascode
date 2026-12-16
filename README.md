@@ -38,7 +38,11 @@ Each use case defines only the stages it needs. All three are optional.
 3. **AAP content** covers objects such as inventories and job templates.
 
 Each project declares its own Ansible collection requirements in its
-repository. The timing of infrastructure provisioning remains open.
+repository.
+
+**Deploy AAP UseCases** provisions the required infrastructure during
+deployment if the use case defines that stage. The resources must be
+ready before the use case runs.
 
 For example, deploying the Assistant Team use case creates its AAP objects.
 Run its installation jobs separately to install the application.
