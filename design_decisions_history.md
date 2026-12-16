@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Run infrastructure first when required — 2026-12-16 17:11 CET
+
+The user clarified that other job templates can depend on the resources
+the infrastructure job creates. For each selected use case, run that job
+first if the stage exists. Wait for success before deploying dependent
+content. This supersedes the proposal to run infrastructure last.
+
+A project-specific job template for `create-infrastructure.yml` would
+need its own project and other prerequisites before launch. How to
+provide them remains under discussion. The earlier source AAP decision
+still stands. Target execution was proposed only. No automation changed.
+
 ## Run the infrastructure stage on the source AAP — 2026-12-16 17:04 CET
 
 The user chose the AAP that launches **Deploy AAP UseCases** to run

@@ -41,10 +41,12 @@ Each project declares its own Ansible collection requirements in its
 repository.
 
 The **source AAP** is where the operator launches **Deploy AAP UseCases**.
-If the selected use case defines an infrastructure stage, the source AAP
-runs it immediately during deployment for the selected target AAP.
-The source and target can be the same AAP. The required infrastructure
-must be ready before the use case runs.
+The source and target can be the same AAP.
+
+For each selected use case with an infrastructure stage, the source AAP
+runs the infrastructure job first for the selected target instance.
+Other job templates can depend on the resources it creates. Wait for
+the job to succeed before deploying those templates.
 
 For example, deploying the Assistant Team use case creates its AAP objects.
 Run its installation jobs separately to install the application.
