@@ -13,6 +13,10 @@ Follow-up user statement (2026-12-16, in chat): the bare AAP is not on one of
 our hypervisors and not in the CaC inventory. It is a naked, manually set up
 AAP whose admin password is known; the standalone playbook runs against it
 and configures it.
+User decision (2026-12-16 09:19 CET, in chat): nothing about the bare AAP is
+stored anywhere (no inventory entry, no creds file). It is used only to
+bootstrap; it then deploys the next real productive AAP, which is already
+in the CaC inventory.
 
 ## ansible-lint findings fixed — 2026-12-16 09:03 CET
 
