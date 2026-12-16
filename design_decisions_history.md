@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Collection requirements belong to each use case — 2026-12-16 16:30 CET
+
+The user decided that each AAP use case declares its own Ansible
+collection requirements in its repository. This keeps the requirements
+with the project that uses them. A central list in Base would require
+a separate update when a project changes its dependencies.
+
+Handling incompatible versions and ownership of other shared AAP
+settings remain open. This decision covers the design only.
+
 ## Deploy AAP UseCases on any managed AAP — 2026-12-16 16:25 CET
 
 The user settled review point 3. Every managed AAP must be able to deploy

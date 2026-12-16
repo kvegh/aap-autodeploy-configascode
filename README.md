@@ -28,7 +28,8 @@ needs to install another AAP. It adds the job templates for hypervisor
 setup, AAP installation and AAP configuration. It uses the shared Base
 job template to create the AAP VM.
 
-Each use case supplies its own CaC.
+Each use case supplies its own CaC and declares its Ansible collection
+requirements in its repository.
 For example, deploying the Assistant Team use case creates its AAP objects.
 Run its installation jobs separately to install the application.
 
