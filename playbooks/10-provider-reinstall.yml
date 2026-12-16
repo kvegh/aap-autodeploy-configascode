@@ -6,7 +6,7 @@
 # the last tasks compare the server's host keys with the keys the provider
 # reports for the last installation.
 #
-# Required variables, from the CaC inventory and the provider credential:
+# Required variables, from the CaC inventory and the external services credential:
 #   robot_username, robot_password   provider API account
 #   robot_server_number              provider server number of the target
 #   robot_expected_server_ip         primary IPv4 of the target
@@ -18,7 +18,8 @@
 # Inventory: run with the AAP launch limit set to one hypervisor of group
 # hypervisors; the play runs locally with that host's values.
 #
-# Credentials: the provider API credential.
+# AutoDeploy - External Services supplies all four service inputs.
+# This playbook uses only the Robot account.
 #
 # Required confirmations, supplied by the job template survey:
 #   robot_confirm_server_number      must equal robot_server_number

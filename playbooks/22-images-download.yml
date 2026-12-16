@@ -11,7 +11,8 @@
 #   images_download            list of {remote, dest, sha256}, e.g.
 #                              {remote: 'drive:images/rhel9.qcow2', dest: /opt/vms/rhel9.qcow2, sha256: <64 hex>}
 #   images_rclone_conf         rclone configuration with the Drive remote,
-#                              supplied by the "AutoDeploy - Google Drive" credential
+#                              from AutoDeploy - External Services. Of the four inputs,
+#                              this playbook uses only the Drive configuration.
 #   images_download_timeout    seconds per image; must stay below the job
 #                              template timeout
 #   images_min_free_gib        free GiB required on /opt when an image is missing
@@ -103,6 +104,7 @@
         creates: "{{ item.dest }}"
       async: "{{ images_download_timeout }}"
       poll: 30
+      no_log: true
       loop: "{{ images_download }}"
       loop_control:
         label: "{{ item.dest }}"

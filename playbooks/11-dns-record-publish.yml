@@ -7,8 +7,8 @@
 # Inventory: run with the AAP launch limit set to one hypervisor of group
 # hypervisors; the play runs locally with that host's values.
 #
-# Required variables, from the DNS credential, the CaC inventory and the job
-# template:
+# AutoDeploy - External Services supplies all four service inputs.
+# This playbook uses only the DNS token. Other inputs come from CaC and the job template.
 #   dns_godaddy_token               GoDaddy API token for the zone
 #   dns_zone                        DNS zone, for example example.com
 #   host_dns_record                 host name relative to the zone, a job-time

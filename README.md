@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.4.0** is in development. We are porting AutoDeploy stage by
+Version **1.5.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -240,8 +240,19 @@ needed_shared_creds:
   - AutoDeploy - Hypervisor SSH
 ```
 
-Removal of deployed use case objects is deferred. This rewrite covers
-deployment. VM and AAP instance retirement remain separate operations.
+Removing use case objects and restoring previous AAP settings are
+deferred. Deployment still applies the selected use case's external
+prerequisites, settings and content. VM and AAP instance retirement
+remain separate operations.
+
+## External service credential
+
+The optional AutoDeploy use case supplies one custom credential,
+`AutoDeploy - External Services`, to the provider reinstall, hypervisor
+DNS publication and image download templates. Each job receives the Robot
+username and password, GoDaddy token and Drive configuration. This reduces
+the number of credential definitions but gives each job access to all four
+protected inputs. Keep all four values encrypted in the private CaC.
 
 ## Generic VM jobs
 
@@ -312,6 +323,23 @@ Live credential injection and inventory updates still need verification
 during the first end-to-end deployment. Conversion of an existing custom
 Windows login to a Machine credential has not been tested.
 
+## Acceptance tests
+
+Keep focused offline checks for credential bindings, target selection
+and failure handling. The approved end-to-end test is pending. It needs
+an authorized test deployment and a reviewed AutoDeploy catalog entry.
+
+1. Install AAP and apply Base. Verify the four shared VM templates and
+   **Deploy AAP UseCases**.
+2. On the new AAP, select only AutoDeploy and target the same AAP.
+3. Check that the job succeeds, that the expected templates exist and
+   that the CMDB lists AutoDeploy for the selected AAP.
+4. Repeat the deployment. Check that it succeeds without duplicate
+   objects or assignments. Leave unrelated AAPs unchanged.
+
+The CMDB entry alone cannot prove success. Do not launch the provider
+reinstall job to verify that its template exists. Removal is out of scope.
+
 ## Rewrite plan and status
 
 State 2026-12-16. Details and reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -340,7 +368,7 @@ Open steps (the step numbers are the ones the history uses):
 6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
    2026-12-16; port open.
 7. Use-case alignment: aiops and sniper move to the inventory model.
-8. Functional tests and docs (TLDR); which tests stay is open.
+8. Implement the [end-to-end test](#acceptance-tests) and finish the operator instructions.
 9. Swap of the repository names and end-to-end test.
 
 The user set use case deployment as the current priority on 2026-12-16.
