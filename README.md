@@ -120,5 +120,6 @@ The flow: a job writes the VM into the CaC inventory, the inventory source
 syncs, `vm-deploy.yml` creates it, then the OS job configures it as an
 existing inventory host. Removing the definition from the CaC belongs to the
 test VM order workflow (not implemented yet). The Windows WinRM password
-comes from an AAP credential (`windows_admin_password`, not created yet).
+comes from the AAP credential "AutoDeploy - Windows login" (custom type
+`Custom_OS_Cred`, variable `vaulted_windows_login`).
 Not live-tested.

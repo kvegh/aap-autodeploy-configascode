@@ -11,8 +11,8 @@
 # the role rhel_vm or windows_vm without name (the name is the host name).
 #
 # Credentials: the hypervisor's machine credential (also the SSH login of
-# RHEL and Linux guests) and the Windows administrator password credential
-# (WinRM wait of the role windows_vm).
+# RHEL and Linux guests) and "AutoDeploy - Windows login" (vaulted_windows_login,
+# WinRM wait of the role windows_vm).
 
 - name: Create the missing VMs
   hosts: hypervisors

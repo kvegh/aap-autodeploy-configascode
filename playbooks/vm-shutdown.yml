@@ -7,7 +7,7 @@
 #
 # Input: vm_names, the inventory host names of the VMs (survey, required).
 # Credentials: the machine credential (hypervisor, RHEL and Linux guests)
-# and the Windows administrator password credential.
+# and "AutoDeploy - Windows login" (vaulted_windows_login).
 
 - name: Shut the VMs down
   hosts: "{{ vm_names }}"
