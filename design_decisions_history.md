@@ -80,6 +80,10 @@ no source AAP. Every AAP that the bootstrapped AAP installs has a source
 AAP, so the decision of 2026-12-15 09:51 ("the source AAP provides the
 Vault credential") still applies to them. Only the bootstrap itself needs
 another way to get the vault password.
+User decision (2026-12-16, in chat): the current production AAP is the
+source AAP now. It was bare once and was then configured by hand. The
+standalone playbook ("from scratch") is only another entry point into the
+same path, not the way the next AAP is built.
 
 ## ansible-lint findings fixed — 2026-12-16 09:03 CET
 
