@@ -6,13 +6,16 @@
 # hypervisor). Keeps VM, disks and DHCP entry. VMs already off are skipped.
 #
 # Input: vm_names, the inventory host names of the VMs (survey, required).
-# Credentials: the machine credential (hypervisor, RHEL and Linux guests)
-# and "AutoDeploy - Windows login" (vaulted_windows_login).
+# Use the Linux Machine credential for SSH and the local Windows
+# secondary login for WinRM.
 
 - name: Shut the VMs down
   hosts: "{{ vm_names }}"
   gather_facts: false
   tasks:
+    - name: Check the VM selection
+      ansible.builtin.import_tasks: tasks/vm-check-selection.yml
+
     - name: Shut the VM down, escalating
       ansible.builtin.include_role:
         name: libvirt_vm

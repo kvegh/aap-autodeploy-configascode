@@ -15,6 +15,9 @@
   become: true
   gather_facts: false
   tasks:
+    - name: Check the VM selection
+      ansible.builtin.import_tasks: tasks/vm-check-selection.yml
+
     - name: Check that the VM is a RHEL VM
       ansible.builtin.assert:
         that: vm_os == 'rhel'

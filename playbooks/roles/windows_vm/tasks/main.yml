@@ -24,6 +24,17 @@
   ansible.builtin.set_fact:
     windows_vm_new: "{{ windows_vm_list | rejectattr('name', 'in', windows_vm_defined.list_vms) | list }}"
 
+# Only the custom login's username is mandatory in AAP. A rerun skips
+# existing VMs, so reject a missing password before creating a new one.
+- name: Check the secondary login before creating Windows VMs
+  ansible.builtin.assert:
+    that:
+      - secondary_os_user | default('') | length > 0
+      - vaulted_windows_login | default('') | length > 0
+    fail_msg: Attach the local Windows secondary login.
+    quiet: true
+  when: windows_vm_new | length > 0
+
 # Matched by MAC; added live and persistent on each NIC's network (which must
 # have DHCP). Only for new VMs.
 - name: Add the DHCP host entries of the new VMs' NICs
@@ -87,6 +98,10 @@
 # A WinRM login, not just the open port: the first boot finishes setup after
 # WinRM starts listening. Runs with each VM's own connection variables.
 - name: Wait until the new VMs accept the WinRM login
+  no_log: true
+  vars:
+    ansible_user: "{{ secondary_os_user }}"
+    ansible_password: "{{ vaulted_windows_login }}"
   ansible.builtin.wait_for_connection:
     timeout: "{{ windows_vm_wait_timeout }}"
   delegate_to: "{{ item }}"

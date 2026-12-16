@@ -29,10 +29,11 @@ VM of `windows_vm_list` that is not defined yet:
 4. Wait for a successful WinRM login on each new VM
    (`ansible.builtin.wait_for_connection` delegated to the VM's host).
 
-Precondition: every VM of the list is an inventory host with the same
-`name` and its WinRM connection variables (`ansible_host`,
-`ansible_connection: winrm`, port, transport, user, password); in this
-repository they come from the CaC inventory (group `windows_vms`).
+Each VM must be an inventory host with the same `name`. The group
+`windows_vms` supplies the WinRM address, port and transport. Attach the
+Linux Machine credential and the local Windows secondary login to the job.
+Only the delegated WinRM check uses `secondary_os_user` and
+`vaulted_windows_login`.
 
 ## Parameters
 

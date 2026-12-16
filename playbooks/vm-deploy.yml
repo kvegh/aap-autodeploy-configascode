@@ -10,9 +10,8 @@
 # windows_vms (group vms) with host_vars vm_hypervisor and vm, the entry of
 # the role rhel_vm or windows_vm without name (the name is the host name).
 #
-# Credentials: the hypervisor's machine credential (also the SSH login of
-# RHEL and Linux guests) and "AutoDeploy - Windows login" (vaulted_windows_login,
-# WinRM wait of the role windows_vm).
+# Use the Linux Machine credential for the hypervisor and the local
+# Windows secondary login for the WinRM check.
 
 - name: Create the missing VMs
   hosts: hypervisors

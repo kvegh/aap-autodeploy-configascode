@@ -20,6 +20,9 @@
   vars:
     vm_registered: "{{ vm_os == 'rhel' and vm.register | default(true) }}"
   tasks:
+    - name: Check the VM selection
+      ansible.builtin.import_tasks: tasks/vm-check-selection.yml
+
     # An unreachable guest must not stop the removal play below.
     - name: Check whether the guest answers
       ansible.builtin.ping:

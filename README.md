@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.3.0** is in development. We are porting AutoDeploy stage by
+Version **1.4.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -241,7 +241,7 @@ needed_shared_creds:
 ```
 
 A use-case removal removes a credential only if no other use case on the same
-AAP (per `cmdb_state.yml`) lists it. Base credentials (hypervisor SSH, GitHub
+AAP (per `cmdb_state.yml`) lists it. Base credentials (OS login pairs, GitHub
 tokens, Red Hat subscription) are never removed by a use-case removal.
 
 ## Generic VM jobs
@@ -284,9 +284,34 @@ needs that identity as its second login. Both include the username.
 | Local Windows | `Administrator` | `vaulted_windows_login` (password) |
 | Active Directory | `<domain>\Administrator` | `vaulted_windows_login` (same password) |
 
-The generic VM jobs use the local Windows login. An AAP use case supplies
-the Active Directory pair. The current Windows custom type supplies only
-the password. The complete model is pending implementation and live testing.
+For VM creation and shutdown, attach the Linux Machine credential and
+the local Windows secondary login. Only the WinRM tasks use the injected
+`secondary_os_user` and `vaulted_windows_login`. Windows-only jobs can use
+a Machine credential without an inventory override. The Linux secondary
+credential supplies `secondary_os_user` and `secondary_os_key_file` for jobs
+that need SSH as their second login.
+
+Base supplies the Linux and local Windows pairs before optional AutoDeploy
+is installed. The Active Directory pair belongs to its use case. Stage 70
+applies the shared credentials from `aap-content/base/`. The second tree,
+`aap-content/usecase-deployer/`, defines the Git inventory source and the
+four VM job templates. All four use AutoDeploy - Hypervisor SSH.
+
+| VM job | Additional credential | Selection |
+| --- | --- | --- |
+| Deploy VMs | Windows secondary login | Missing VMs in the inventory |
+| Set up RHEL VMs | Red Hat Subscription | `vm_names` |
+| Shutdown VMs | Windows secondary login | `vm_names` |
+| Retire VMs | None | `vm_names` |
+
+Enter exact VM inventory names separated by commas. Do not enter groups
+or wildcards. If no host matches, Ansible can skip the play. Check which
+hosts ran before you rely on the result.
+
+The private repository includes an offline check in `tests/check-vm-bindings.yml`.
+Live credential injection and inventory updates still need verification
+during the first end-to-end deployment. Conversion of an existing custom
+Windows login to a Machine credential has not been tested.
 
 ## Rewrite plan and status
 
@@ -298,19 +323,18 @@ stages 10-22, stages 30, 40, 51, 52, 60, 70, the generic VM jobs and the
 instance retire.
 
 Open steps (the step numbers are the ones the history uses):
-3. AAP credentials. Decided: jobs get secrets only through AAP credentials;
-   values that belong together stay in one credential; installer secrets get
-   one credential per value (granularity still open: separate credentials or
-   fields); every secret name starts with `vaulted_`. Pending work includes
-   the [OS login pairs](#os-login-credentials) and the CaC repository,
-   Vault, AAP API, registry, Galaxy and installer credentials.
+3. AAP credentials. The [OS login pairs](#os-login-credentials) are defined.
+   Jobs should receive secrets through AAP credentials. Keep related fields
+   together and prefix each secret variable with `vaulted_`.
+   CaC repository write, Vault, AAP API, registry and Galaxy credentials
+   are still pending. Stage 52 reads protected installer inputs from Vault.
+   The number of installer credentials remains open.
 4. Job templates and workflows in the private repository: inventory sync
-   after stage 30, VM jobs with a required `vm_names` survey, instance retire
-   with inventory update on launch.
+   after stage 30 and instance retire with inventory update on launch.
 5. Test VM order playbook and workflow.
 - [Deploy AAP UseCases](#use-case-launcher) has a generic playbook and Base
-  template. The reviewed catalog entries, Base credential definitions and
-  live verification are pending.
+  template. The catalog is empty until a use case completes review. The
+  Git write and Vault credentials and live verification are pending.
 6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
    2026-12-16; port open.
 7. Use-case alignment: aiops and sniper move to the inventory model.

@@ -1,0 +1,10 @@
+---
+# The survey accepts text. Ansible would also interpret groups or wildcards
+# as host patterns. Only named VM inventory hosts may receive these actions.
+- name: Require exact VM names from the inventory
+  ansible.builtin.assert:
+    that:
+      - ansible_play_hosts_all | difference(groups['vms']) | length == 0
+      - ansible_play_hosts_all | sort == vm_names.split(',') | map('trim') | sort
+    fail_msg: Enter existing VM names separated by commas.
+    quiet: true

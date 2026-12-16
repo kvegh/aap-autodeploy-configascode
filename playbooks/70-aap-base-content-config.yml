@@ -1,6 +1,6 @@
 ---
 # Give a freshly installed AAP its base content, through its public URL,
-# logged in as the installer's admin, and install the use case deployer last.
+# logged in as the installer's admin, and install the shared VM jobs and use case deployer last.
 #
 # Order: apply the base content CaC tree of the private repository with the
 # Community of Practice (CoP) collections: hub collection repositories and
@@ -10,7 +10,7 @@
 # sync the default EE from the deploying AAP's hub and make it the global
 # default; sync the collections the use case deployer's project needs into
 # this AAP's hub. Last, read the use case deployer tree and apply its
-# inventory, project, job templates and workflows.
+# inventories, projects, inventory source, job templates and workflows.
 #
 # The platform configuration (60-aap-platform-config.yml) ran before: it
 # stored this AAP's tokens in its creds file and created the hub remotes and
@@ -187,6 +187,7 @@
           - {role: controller_labels, var: controller_labels, tags: labels}
           - {role: controller_inventories, var: controller_inventories, tags: inventories}
           - {role: controller_projects, var: controller_projects, tags: projects}
+          - {role: controller_inventory_sources, var: controller_inventory_sources, tags: inventory_sources}
           - {role: controller_job_templates, var: controller_templates, tags: job_templates}
           - {role: controller_workflow_job_templates, var: controller_workflows, tags: workflow_job_templates}
 
