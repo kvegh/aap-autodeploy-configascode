@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Name the external prerequisites job and playbook — 2026-12-16 17:17 CET
+
+The user specified a common name for the optional infrastructure stage.
+Each project that supplies this stage defines the job template
+`Deploy External Prerequirements: $project_label` in its CaC. Replace
+`$project_label` with the project's label. The job runs
+`deploy_external_prerequirements.yml` on the target AAP.
+
+This replaces the proposed filename `create-infrastructure.yml`.
+The naming rule is documented. Implementation and live tests are pending.
+
 ## Run the infrastructure job on the target AAP — 2026-12-16 17:13 CET
 
 The user chose target execution. This supersedes the 17:04 CET decision

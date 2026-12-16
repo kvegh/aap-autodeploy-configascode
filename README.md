@@ -48,10 +48,12 @@ of each use case. For a use case with an infrastructure stage, the
 deployment sequence is as follows.
 
 1. Apply the project's CaC for the infrastructure job template and its
-   prerequisites on the **target AAP**.
+   prerequisites on the **target AAP**. The template name must be
+   `Deploy External Prerequirements: $project_label`. Replace
+   `$project_label` with the project's label.
 2. The source triggers that job on the target for the selected instance
-   (`vXY`). The target runs `create-infrastructure.yml` to prepare its
-   own environment.
+   (`vXY`). The target runs `deploy_external_prerequirements.yml` to
+   prepare its own environment.
 3. Wait for success before applying the remaining AAP configuration and
    content. If the job fails, stop before deploying dependent templates.
 
