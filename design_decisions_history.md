@@ -6,8 +6,9 @@ User decision (2026-12-16, in chat): there is a single Windows password
 variable. AAP gets two Windows credentials, and the use cases bring them:
 `Administrator` with that password (local login) and
 `<domain>\Administrator` with the same password (Active Directory).
-Open: how AutoDeploy's own generic VM jobs (Windows login wait in
-vm-deploy, Windows shutdown) get the password; the variable's final name.
+User decision (2026-12-16, in chat): AutoDeploy's own generic VM jobs
+(Windows login wait in vm-deploy, Windows shutdown) use the same local
+`Administrator` credential. Open: the variable's final name.
 
 ## Credentials: values that belong together stay together — 2026-12-16 09:25 CET
 
