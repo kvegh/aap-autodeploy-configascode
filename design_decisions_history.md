@@ -1,5 +1,38 @@
 # Design decisions history
 
+## Separate installer inputs from job credentials — 2026-12-16 21:31 CET
+
+The user clarified that values supplied to the installer do not each
+require an AAP credential. This supersedes the earlier one-per-value
+plan. Stage 52 keeps the protected inputs in Vault. Stages 60 and 70
+use the Gateway login for initial configuration. The existing OS login
+pairs and the grouping of fields for one account remain unchanged.
+
+The Dashboard use case owns Dashboard configuration. The AAP 2.7
+[installer requires the Metrics service with Controller](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/install-ref_configuring_inventory_file).
+Keep the required service inputs in the inventory. Stage 52 also
+registers the Lightspeed model after installation for OpenAI and Azure.
+
+The installer currently uses a shared CA. nginx uses its public certificate
+to verify the upstream server. No switch to a generated CA was decided.
+No installer, Gateway or certificate changes were made for this decision.
+
+## Supply OS login pairs and VM jobs in Base — 2026-12-16 21:20 CET
+
+The user confirmed that every AAP needs local Windows credentials in
+Base. Waiting for the optional AutoDeploy use case would leave the shared
+VM jobs without a login. Active Directory credentials stay with their use
+case. The earlier pending job bindings are now defined in CaC. Reuse the
+Git inventory for the four VM jobs and keep the launcher inventory separate.
+
+Version 1.4.0 implements this in public commit `0fd553c` and private commit
+`c0bbc55`. The playbooks restrict the Windows login to WinRM tasks and
+check explicit VM selections. Syntax, scoped lint, survey and offline
+binding checks passed. The user requested end-to-end deployment first
+at 21:22 CET. Inventory sync, credential injection and existing Windows
+credential migration remain unverified. At 21:26 CET the user confirmed
+that no use case was ready for the catalog. AutoDeploy is still in review.
+
 ## Select one use case per launch — 2026-12-16 20:23 CET
 
 The user chose a single selection and rejected temporary inventory hosts.
@@ -321,6 +354,15 @@ AutoDeploy which project configurations to apply again after a rebuild.
 Job results remain separate. The old per-object records and deployment
 receipts are outside this scope. This decision describes the import
 workflow requirements. Implementation and live verification are pending.
+
+## Scope the Windows login to WinRM tasks — 2026-12-16 11:59 CET
+
+Agent choice implementing the confirmed OS pairs. Only the login check
+and guest shutdown use the secondary Windows credentials. Assigning them
+in inventory would override the selected Machine login for Windows-only
+jobs. The SSH connection to the hypervisor keeps its own Machine login.
+No additional job or helper is required. Job bindings and live verification
+remain pending.
 
 ## AAP installation and independent operation — 2026-12-16 11:55 CET
 

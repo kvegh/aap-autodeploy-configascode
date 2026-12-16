@@ -328,7 +328,10 @@ Open steps (the step numbers are the ones the history uses):
    together and prefix each secret variable with `vaulted_`.
    CaC repository write, Vault, AAP API, registry and Galaxy credentials
    are still pending. Stage 52 reads protected installer inputs from Vault.
-   The number of installer credentials remains open.
+   These inputs and the CA key need no individual AAP credentials. Use the
+   Gateway login for initial configuration. The AAP 2.7 installer requires
+   the Metrics service with Controller. Dashboard configuration belongs
+   to the Dashboard use case.
 4. Job templates and workflows in the private repository: inventory sync
    after stage 30 and instance retire with inventory update on launch.
 5. Test VM order playbook and workflow.
