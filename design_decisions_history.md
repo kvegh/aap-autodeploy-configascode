@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Rewrite plan documented in the README — 2026-12-16 10:11 CET
+
+Agent choice: the history refers to plan steps (for example "step 4", "step
+7"), but the plan list existed only in chat. To meet the repository
+information rule (necessity above 5 must be in the repository), the README
+now has a section "Rewrite plan and status" with the done stages, the open
+steps 3-9, the use case deployer, what is decided and what is open, and the
+proposed order (`8993fc3`).
+
 ## Linux and Windows logins: names and custom credential type — 2026-12-16 09:58 CET
 
 User decisions (2026-12-16, in chat):
