@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Start the generic deployment tasks — 2026-12-16 19:43 CET
+
+Commit `8c3ec07` starts the implementation of the user's generic job
+decision. The development version advances to 1.1.0 for the new tasks.
+One task plans assignments in memory so that retries keep existing entries.
+The other selects one declared job or workflow, checks its instance input
+and waits for success on the target. Ansible controller modules handle
+both launch types. The project keeps its choice of playbooks.
+
+Offline assignment and template checks passed. A separate simulation
+checked launch arguments, success, failure and cancellation. Focused
+production lint passed. Repository lint passed with a temporary VM input
+for existing plays. The initial scan also reported collection issues.
+The installed SSH dependency still emits a deprecation warning.
+
+The launcher still calls source workflows. The proposed optional catalog
+entry `prerequisites_dir` awaits a decision. It would separate the CaC
+needed before the job from content that depends on the job. The generic
+launcher, CMDB write, target login and live verification remain pending.
+
 ## Use one generic Deploy AAP UseCases job template — 2026-12-16 19:34 CET
 
 The user chose one Base job template to coordinate all selected use
