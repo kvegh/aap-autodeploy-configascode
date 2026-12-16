@@ -33,6 +33,10 @@ requirements in its repository.
 For example, deploying the Assistant Team use case creates its AAP objects.
 Run its installation jobs separately to install the application.
 
+The current rewrite excludes automatic checks for conflicting AAP
+settings across use cases. If two use cases set different values for
+the same setting, a later deployment can overwrite the earlier value.
+
 The **Deploy AAP UseCases** form must show every implemented and reviewed
 use case in the catalog. Choose one target AAP and one or more use cases.
 Only the selected use cases apply. An empty list launches nothing.

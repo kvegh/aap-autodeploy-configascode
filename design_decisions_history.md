@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Defer handling of AAP configuration overwrites — 2026-12-16 16:57 CET
+
+The user deferred this part of review point 4 to keep the rewrite
+focused on deploying selected use cases. If two use cases set different
+values for the same AAP setting, a later deployment can overwrite the
+earlier value. The user left both central ownership and automatic
+conflict detection for future discussion.
+
+Each use case still declares its own collection requirements.
+This scope decision changes no automation.
+
 ## Collection requirements belong to each use case — 2026-12-16 16:30 CET
 
 The user decided that each AAP use case declares its own Ansible
