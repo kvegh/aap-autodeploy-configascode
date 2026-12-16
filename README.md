@@ -58,6 +58,11 @@ deployment sequence is as follows.
 3. Wait for the job or workflow to succeed before applying the remaining
    AAP configuration and content. Stop on failure.
 
+On each deployment, **Deploy AAP UseCases** must immediately apply the
+enabled or disabled state declared in the project's CaC for each schedule
+and rulebook activation. An enabled schedule or rulebook activation can
+start jobs automatically when its conditions are met.
+
 For example, deploying the Assistant Team use case creates its AAP objects.
 Run its installation jobs separately to install the application.
 

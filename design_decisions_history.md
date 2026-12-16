@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Respect schedule and rulebook activation states — 2026-12-16 19:31 CET
+
+The user confirmed that the project's CaC determines whether each
+schedule and rulebook activation is enabled or disabled. Apply the
+declared state immediately on deployment and redeployment. Forcing
+all triggers off until manual activation would override the project's
+configuration. Enabled triggers can start jobs automatically.
+
+This design decision does not add a direct application launch to the
+deployer. Implementation and live verification are pending.
+
 ## Fix only the external prerequisites template name — 2026-12-16 17:18 CET
 
 The user withdrew the 17:17 CET playbook filename requirement because
