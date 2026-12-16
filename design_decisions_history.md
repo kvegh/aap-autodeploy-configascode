@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Use standard project directories — 2026-12-16 20:07 CET
+
+The user chose three optional directories in this order. The first is
+`usecase-infra/` because it prepares resources outside AAP. The others
+are `aap-config/` and `aap-content/`. This settles the earlier proposal
+for a catalog path for each stage. Standard names keep the catalog smaller.
+A project with no recognized stages fails validation to catch wrong roots.
+
+Public commit `899414f` replaces the source workflow loop. Private commit
+`87b7eac` defines the Base job template and catalog in development version
+1.2.0. Stage 70 renders the form. It offers no choices while the catalog
+is empty. Review status and stage layout need confirmation before adding
+each project. The job still needs the Base Git and Vault credentials.
+
+The CoP reader retains facts between reads. Separate local Ansible inventory
+names keep each stage independent in one job. Each stage uses the selected
+AAP's stage 60 write token. The generic playbook records desired assignments
+before changing AAP. It waits for the target prerequisites job or workflow
+before continuing. Projects control schedule and rulebook activation states.
+
+Offline checks passed with ansible-core 2.20.12. The installed CoP reader
+processed four ordered stages across two projects. Survey tests covered
+zero and two choices. A simulation of Git and AAP operations stopped on a
+CMDB conflict, failed job or cancelled workflow. A successful simulation
+processed all four stages. Focused production lint passed. A third-party
+SSH library still warns about DSA. No live AAP, Git write by the playbook,
+external project download or full bootstrap was tested.
+
 ## Start the generic deployment tasks — 2026-12-16 19:43 CET
 
 Commit `8c3ec07` starts the implementation of the user's generic job
