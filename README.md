@@ -240,9 +240,8 @@ needed_shared_creds:
   - AutoDeploy - Hypervisor SSH
 ```
 
-A use-case removal removes a credential only if no other use case on the same
-AAP (per `cmdb_state.yml`) lists it. Base credentials (OS login pairs, GitHub
-tokens, Red Hat subscription) are never removed by a use-case removal.
+Removal of deployed use case objects is deferred. This rewrite covers
+deployment. VM and AAP instance retirement remain separate operations.
 
 ## Generic VM jobs
 

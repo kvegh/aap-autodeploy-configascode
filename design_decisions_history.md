@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Defer removal of deployed use cases — 2026-12-16 21:39 CET
+
+The user limited this rewrite to deployment. Removal of use case
+objects remains future work. Earlier proposals for removing objects
+and cleaning up shared credentials do not block deployment. This
+decision leaves VM and AAP instance retirement unchanged.
+
 ## Separate installer inputs from job credentials — 2026-12-16 21:31 CET
 
 The user clarified that values supplied to the installer do not each
