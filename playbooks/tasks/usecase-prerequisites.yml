@@ -1,0 +1,56 @@
+---
+# The caller supplies only this project's prerequisites tree, the selected
+# target VM name, and the same target login used to apply that tree.
+- name: Run the project's external prerequisites on the target AAP
+  vars:
+    usecase_template_name: "Deploy External Prerequirements: {{ project_label }}"
+    usecase_jobs: "{{ controller_templates | default([]) | selectattr('name', 'equalto', usecase_template_name) | list }}"
+    usecase_workflows: "{{ controller_workflows | default([]) | selectattr('name', 'equalto', usecase_template_name) | list }}"
+    usecase_template: "{{ (usecase_jobs + usecase_workflows) | first }}"
+    usecase_survey: "{{ usecase_template.related.survey_spec | default(usecase_template.survey_spec | default(usecase_template.survey | default({}))) }}"
+  block:
+    - name: Require exactly one prerequisites job or workflow in this project's CaC
+      ansible.builtin.assert:
+        that:
+          - usecase_jobs | length + usecase_workflows | length == 1
+        fail_msg: "Expected exactly one template named {{ usecase_template_name }}."
+        quiet: true
+
+    # AAP can silently ignore an extra variable outside the enabled survey.
+    - name: Check that the selected template accepts the target instance
+      ansible.builtin.assert:
+        that:
+          - usecase_target_aap is match('^aap[0-9]+-v(0[1-9]|[1-9][0-9])$')
+          - usecase_template.state | default('present') == 'present'
+          - >-
+            usecase_template.ask_variables_on_launch | default(false) | bool or
+            (usecase_template.survey_enabled | default(false) | bool and
+             'deployment_version' in usecase_survey.spec | default([]) | map(attribute='variable') | list)
+        fail_msg: Check the target VM name and the prerequisites template's deployment_version input.
+        quiet: true
+
+    - name: Launch the prerequisites job and wait for success
+      ansible.controller.job_launch: &usecase_launch
+        aap_hostname: "{{ aap_hostname }}"
+        aap_token: "{{ aap_token }}"
+        aap_validate_certs: true
+        name: "{{ usecase_template_name }}"
+        organization: "{{ usecase_template.organization.name | default(usecase_template.organization | default(omit)) }}"
+        extra_vars:
+          deployment_version: "{{ usecase_target_aap.split('-') | last }}"
+        wait: true
+      register: usecase_job
+      failed_when: usecase_job is failed or usecase_job.status | default('') != 'successful'
+      when:
+        - not ansible_check_mode
+        - usecase_jobs | length == 1
+      no_log: true
+
+    - name: Launch the prerequisites workflow and wait for success
+      ansible.controller.workflow_launch: *usecase_launch
+      register: usecase_workflow
+      failed_when: usecase_workflow is failed or usecase_workflow.status | default('') != 'successful'
+      when:
+        - not ansible_check_mode
+        - usecase_workflows | length == 1
+      no_log: true

@@ -1,0 +1,48 @@
+---
+# Plan the desired assignment before any AAP changes. The CMDB records
+# intent, so a failed run can repeat the selection without losing earlier entries.
+- name: Require an explicit list of use cases from the catalog
+  ansible.builtin.assert:
+    that:
+      - usecase_names is sequence
+      - usecase_names is not string
+      - usecase_names is not mapping
+      - usecase_names | reject('string') | list | length == 0
+      - usecase_catalog is mapping
+      - usecase_names | difference(usecase_catalog | list) | length == 0
+    fail_msg: Select use cases from the catalog.
+    quiet: true
+
+- name: Find the selected AAP in the CMDB
+  ansible.builtin.set_fact:
+    usecase_hypervisors: >-
+      {{ cmdb_data.hypervisors | dict2items
+         | selectattr('value.aap_vms', 'mapping')
+         | selectattr('value.aap_vms', 'contains', usecase_target_aap)
+         | map(attribute='key') | list }}
+  no_log: true
+
+- name: Require a single target and a valid assignment list
+  ansible.builtin.assert:
+    that:
+      - usecase_target_aap is match('^aap[0-9]+-v(0[1-9]|[1-9][0-9])$')
+      - usecase_hypervisors | length == 1
+      - usecase_existing is sequence
+      - usecase_existing is not string
+      - usecase_existing is not mapping
+    quiet: true
+    fail_msg: The target AAP must have one CMDB entry with a list of use cases.
+  vars:
+    usecase_existing: "{{ cmdb_data.hypervisors[usecase_hypervisors | first].aap_vms[usecase_target_aap].usecases }}"
+
+- name: Add selected use cases in order and preserve the other CMDB entries
+  ansible.builtin.set_fact:
+    usecase_desired_cmdb: >-
+      {{ cmdb_data | combine({'hypervisors': {usecase_host: {'aap_vms':
+         {usecase_target_aap: {'usecases': usecase_assignments}}}}}, recursive=true) }}
+  vars:
+    usecase_host: "{{ usecase_hypervisors | first }}"
+    usecase_existing: "{{ cmdb_data.hypervisors[usecase_host].aap_vms[usecase_target_aap].usecases }}"
+    usecase_new: "{{ usecase_names | reject('in', usecase_existing) | unique(case_sensitive=true) | list }}"
+    usecase_assignments: "{{ usecase_existing + usecase_new }}"
+  no_log: true

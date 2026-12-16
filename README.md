@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.0.0** is in development. We are porting AutoDeploy stage by
+Version **1.1.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -102,6 +102,35 @@ Application installation remains a separate action. The launcher cannot
 restrict what a child workflow does. The generic job template, target
 authentication and live tests are pending. The launcher does not
 write to the CMDB.
+
+### Generic deployment tasks under development
+
+The existing launcher does not call these tasks yet.
+
+- [Plan assignments](playbooks/tasks/usecase-assign.yml) checks the selected
+  catalog keys and finds one target in the CMDB. It builds the desired
+  assignment list in memory. It preserves existing assignments on retries.
+- [Run external prerequisites](playbooks/tasks/usecase-prerequisites.yml)
+  requires exactly one matching job or workflow in the project's prerequisite
+  CaC. The template must accept `deployment_version` through an enabled survey
+  or allow extra variables at launch. The task passes the target version
+  and waits for success. The caller must supply the target URL and token.
+
+Run the offline checks from the repository root with ansible-core and
+`ansible.controller` installed. The examples need no credentials.
+
+```sh
+ansible-playbook -i localhost, --check tests/check-usecase-assign.yml
+ansible-playbook -i localhost, --check tests/check-usecase-prerequisites.yml
+```
+
+Both commands must exit with zero and report `failed=0`. The second check
+expects five rejected inputs (`rescued=5`). Both checks passed with
+ansible-core 2.20.12 and ansible.controller 4.8.11. Check mode skips launches.
+
+The catalog path for prerequisite CaC is still open. The generic job must
+load the selected project, save assignments, apply each declared CaC stage
+and provide the target login. End-to-end deployment remains unverified.
 
 ## Deployment version counter (stage 30)
 

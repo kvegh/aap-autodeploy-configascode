@@ -1,0 +1,43 @@
+---
+- name: Check external prerequisites template selection without launching jobs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    project_label: example
+    usecase_test_job: &job
+      name: "Deploy External Prerequirements: example"
+      organization: Default
+      ask_variables_on_launch: true
+    usecase_test_workflow: &workflow
+      name: "Deploy External Prerequirements: example"
+      organization:
+        name: Default
+      survey_enabled: true
+      survey_spec:
+        spec:
+          - variable: deployment_version
+  tasks:
+    - name: Require offline check mode
+      ansible.builtin.assert:
+        that: ansible_check_mode
+        fail_msg: Run this check with --check.
+
+    - name: Test declared templates and instance inputs
+      ansible.builtin.include_tasks: tasks/check-prerequisites.yml
+      loop:
+        - {jobs: [*job], valid: true}
+        - {jobs: [{name: Other}], workflows: [*workflow], valid: true}
+        - {jobs: [*job], workflows: [*workflow], valid: false}
+        - {jobs: [{name: Other}], valid: false}
+        - jobs:
+            - name: "Deploy External Prerequirements: example"
+              survey_enabled: true
+              survey_spec:
+                spec:
+                  - variable: unrelated
+          valid: false
+        - {jobs: [*job], target: wrong, valid: false}
+        - {jobs: [*job], target: aap27-v00, valid: false}
+      loop_control:
+        loop_var: usecase_sample
