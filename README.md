@@ -25,6 +25,11 @@ and deploy further AAP instances. Each use case supplies its own CaC.
 For example, importing Assistant Team creates its AAP objects. Running
 the resulting jobs separately deploys the software.
 
+For each AAP, the `usecases` list in `cmdb_state.yml` records which use
+cases belong on it. After a rebuild, apply the base configuration first,
+then reapply the assigned use cases. Check the job results to confirm
+success. The rewrite keeps no other use case state.
+
 This is the intended behavior. The workflow is still pending in the rewrite.
 
 ## Deployment version counter (stage 30)

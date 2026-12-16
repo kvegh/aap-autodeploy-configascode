@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Record only use case assignments for each AAP — 2026-12-16 12:43 CET
+
+The user set the current focus on use case deployment. Keep only the list
+of assigned use cases on each AAP in `cmdb_state.yml`. The list tells
+AutoDeploy which project configurations to apply again after a rebuild.
+Job results remain separate. The old per-object records and deployment
+receipts are outside this scope. This decision describes the import
+workflow requirements. Implementation and live verification are pending.
+
 ## AAP installation and independent operation — 2026-12-16 11:55 CET
 
 The user clarified that installation covers all required work outside AAP.
