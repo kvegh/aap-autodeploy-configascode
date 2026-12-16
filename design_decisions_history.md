@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Select one use case per launch — 2026-12-16 20:23 CET
+
+The user chose a single selection and rejected temporary inventory hosts.
+This supersedes the multiple-selection design. Base offers all reviewed
+entries. The operator runs the same job again to deploy another use case.
+
+- 10/10. Preserve prior CMDB assignments and avoid duplicates on retry.
+- 0/10. A project loop and temporary inventory aliases are unnecessary.
+- 10/10. Even one project can have multiple stages. The pinned CoP reader
+  retains earlier definitions. Clear those definitions and working lists
+  before the next stage on localhost. Recheck this on reader upgrades.
+  Supply no CaC resource variables through the Base inventory.
+
+Version 1.3.0 changes the public launcher (`22ccedb`) and private survey
+(`33ee8fe`) together. The survey sends one string. The former list input
+fails before repository access. Offline checks covered form rendering,
+assignment and retry, three ordered stages and a content-only project in
+a separate run. Focused lint passed. Live execution, including the survey
+and target-side prerequisites, and formal review remain outstanding.
+
 ## Use standard project directories — 2026-12-16 20:07 CET
 
 The user chose three optional directories in this order. The first is
