@@ -43,9 +43,12 @@ repository.
 The **source AAP** is where the operator launches **Deploy AAP UseCases**.
 The source and target can be the same AAP.
 
-The source coordinates deployment. It does not need a local installation
-of each use case. For a use case with an infrastructure stage, the
-deployment sequence is as follows.
+One generic **Deploy AAP UseCases** job template on the source processes
+the selected catalog entries in order for one target. Each use case
+supplies its own CaC. The source needs no deployment workflow per project.
+Skip stages the project omits. Stop at the first failure.
+
+For a use case with an infrastructure stage, follow these steps.
 
 1. Apply the project's CaC on the **target AAP** to create the template
    and the resources it needs. Each project can use a job template or
@@ -96,8 +99,8 @@ This launcher still expects a workflow per use case on the source AAP.
 It does not yet prepare and launch the infrastructure template on the target.
 
 Application installation remains a separate action. The launcher cannot
-restrict what a child workflow does. Workflow definitions,
-target authentication and live tests are pending. The launcher does not
+restrict what a child workflow does. The generic job template, target
+authentication and live tests are pending. The launcher does not
 write to the CMDB.
 
 ## Deployment version counter (stage 30)

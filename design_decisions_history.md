@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Use one generic Deploy AAP UseCases job template — 2026-12-16 19:34 CET
+
+The user chose one Base job template to coordinate all selected use
+cases. The nine source workflows reviewed in the old implementation
+repeated the same stages. A shared procedure avoids maintaining a
+separate deployment workflow on the source for each project.
+
+Process the selection in order for one target. For each catalog entry,
+run only its declared stages. Stop on failure. The target can still
+run a project-specific job or workflow for external prerequisites.
+This decision supersedes the earlier open choice of source workflows.
+The existing launcher still uses those workflows. Implementation and
+live verification of the generic job are pending.
+
 ## Respect schedule and rulebook activation states — 2026-12-16 19:31 CET
 
 The user confirmed that the project's CaC determines whether each
