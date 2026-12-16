@@ -15,3 +15,11 @@ collections:
     version: 2.4.0
   - name: ansible.windows           # role libvirt_vm (Windows guest shutdown)
     version: 3.8.0
+  - name: ansible.controller        # stage 70 (default EE, settings), project label lookup
+    version: 4.8.11
+  # CoP collections for stages 60 and 70. They depend on ansible.platform and
+  # ansible.hub (stages 60, 70), which come from the same hub.
+  - name: infra.aap_configuration
+    version: 4.11.1
+  - name: infra.aap_configuration_extended
+    version: 4.13.1
