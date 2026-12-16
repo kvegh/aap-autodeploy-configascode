@@ -166,4 +166,3 @@
         | map(attribute='fingerprint') | map('regex_replace', '^SHA256:', '') | sort | list)
       retries: 20
       delay: 15
-

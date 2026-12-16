@@ -26,6 +26,6 @@
         name: rhel_vm
         tasks_from: setup
       vars:
-        rhel_vm: "{{ vm }}"
+        rhel_vm_entry: "{{ vm }}"
         rhel_vm_rhsm_org: "{{ rhsm_org_id }}"
         rhel_vm_rhsm_activation_key: "{{ rhsm_activation_key }}"

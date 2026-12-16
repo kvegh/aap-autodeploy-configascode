@@ -30,7 +30,7 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
    relabel), `community.libvirt.virt_install` (import, OS type `rhel9.0`,
    virtio, one NIC on `rhel_vm_network` with the MAC, started, autostart).
 2. `tasks/setup.yml` (`tasks_from: setup`), in a play on the VM's inventory
-   host with `become: true`, `gather_facts: false` and `rhel_vm` = its list
+   host with `become: true`, `gather_facts: false` and `rhel_vm_entry` = its list
    entry (`vm-setup-rhel.yml`): wait for
    the SSH login, register with Red Hat (`redhat.rhel_system_roles.rhc`),
    grow the root partition and filesystem when `disk_size` is set, update all
@@ -101,7 +101,7 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
             name: rhel_vm
             tasks_from: setup
           vars:
-            rhel_vm: "{{ vm }}"
+            rhel_vm_entry: "{{ vm }}"
             rhel_vm_rhsm_org: "{{ my_org_id }}"
             rhel_vm_rhsm_activation_key: "{{ my_activation_key }}"
 

@@ -16,7 +16,7 @@
 # stored this AAP's tokens in its creds file and created the hub remotes and
 # the registry these repositories sync from. As a CaC apply, this stage reads
 # credentials/ from the private repository with the Vault credential. Every
-# job template, workflow, schedule and inventory of the deployer tree gets the
+# job template, workflow and inventory of the deployer tree gets the
 # project label (project_label). Neither tree may live under usecases/,
 # because the CaC apply job would apply it to the deploying AAP. The deployer
 # tree is a sibling of the

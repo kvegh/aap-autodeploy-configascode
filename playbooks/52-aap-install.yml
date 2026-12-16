@@ -75,6 +75,7 @@
         owner: "{{ aap_install_user }}"
         group: "{{ aap_install_user }}"
         creates: "{{ aap_installer_dir }}"
+      become: true
       become_user: root
 
     - name: Give the installer the shared AutoDeploy CA key

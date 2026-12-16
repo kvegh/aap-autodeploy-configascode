@@ -10,7 +10,7 @@
 # says so. A VM with register: false is only waited for and grown: no
 # registration, no update (no repositories to update from).
 #
-# Reads rhel_vm (the VM's list entry, passed by the caller) and the role variables rhel_vm_wait_timeout, rhel_vm_rhsm_org and
+# Reads rhel_vm_entry (the VM's list entry, passed by the caller) and the role variables rhel_vm_wait_timeout, rhel_vm_rhsm_org and
 # rhel_vm_rhsm_activation_key.
 
 - name: Wait until the VM accepts the SSH login
@@ -26,9 +26,9 @@
       activation_keys:
         keys:
           - "{{ rhel_vm_rhsm_activation_key }}"
-    rhc_repositories: "{{ rhel_vm.repositories | default([]) }}"
+    rhc_repositories: "{{ rhel_vm_entry.repositories | default([]) }}"
   no_log: true  # the rhc role receives the activation key
-  when: rhel_vm.register | default(true)
+  when: rhel_vm_entry.register | default(true)
 
 # The root filesystem's device (for example /dev/vda4) comes from the mount
 # facts, so no image layout is configured. A root on LVM is not supported
@@ -36,10 +36,10 @@
 - name: Read the root filesystem's device
   ansible.builtin.setup:
     gather_subset: ['!all', '!min', mounts]
-  when: rhel_vm.disk_size is defined
+  when: rhel_vm_entry.disk_size is defined
 
 - name: Grow the root partition and filesystem to the disk
-  when: rhel_vm.disk_size is defined
+  when: rhel_vm_entry.disk_size is defined
   vars:
     rhel_vm_root: "{{ ansible_facts.mounts | selectattr('mount', 'equalto', '/') | first }}"
     rhel_vm_root_disk: "{{ rhel_vm_root.device | regex_replace('[0-9]+$', '') }}"
@@ -61,7 +61,7 @@
         resizefs: true
 
 - name: Update and reboot if needed
-  when: rhel_vm.register | default(true)
+  when: rhel_vm_entry.register | default(true)
   block:
     - name: Update all packages from fresh repository metadata
       ansible.builtin.dnf:

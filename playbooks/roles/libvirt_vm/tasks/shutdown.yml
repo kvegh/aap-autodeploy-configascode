@@ -24,7 +24,7 @@
 
 # raw: the Zabbix appliance's Python is too old for this Ansible core, and
 # raw needs only SSH. The shutdown may close the connection before raw
-# returns; that error is ignored like any other failure of this step.
+# returns; this step never fails (failed_when), like any other failure of it.
 - name: Shut the RHEL and Linux guests down from inside
   ansible.builtin.raw: shutdown -h now
   delegate_to: "{{ item.name }}"
@@ -33,7 +33,7 @@
     label: "{{ item.name }}"
   changed_when: true
   ignore_unreachable: true
-  ignore_errors: true  # escalation continues with the ACPI step (see header)
+  failed_when: false  # escalation continues with the ACPI step (see header)
 
 # Returns at once; Windows shuts down 5 seconds later (reason p:0:0 =
 # planned, other). become is sudo of the hypervisor play, not for WinRM.
@@ -46,7 +46,7 @@
     label: "{{ item.name }}"
   changed_when: true
   ignore_unreachable: true
-  ignore_errors: true  # escalation continues with the ACPI step (see header)
+  failed_when: false  # escalation continues with the ACPI step (see header)
 
 - name: Wait until the VMs are off after the guest shutdown
   ansible.builtin.include_tasks: shutdown-wait.yml
