@@ -9,6 +9,10 @@ AutoDeploy imported, so it can install use cases on itself or deploy other
 AAPs. The port and its design are still open; the review found that the old
 wrapper does not fit the rewritten stages 60 and 70 (they select the AAP
 through the CaC inventory and the deployment version).
+Follow-up user statement (2026-12-16, in chat): the bare AAP is not on one of
+our hypervisors and not in the CaC inventory. It is a naked, manually set up
+AAP whose admin password is known; the standalone playbook runs against it
+and configures it.
 
 ## ansible-lint findings fixed — 2026-12-16 09:03 CET
 
