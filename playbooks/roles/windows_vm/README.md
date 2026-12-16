@@ -29,10 +29,10 @@ VM of `windows_vm_list` that is not defined yet:
 4. Wait for a successful WinRM login on each new VM
    (`ansible.builtin.wait_for_connection` delegated to the VM's host).
 
-Precondition: the caller has added every VM of the list as inventory host
-(`add_host`, same `name`) with its WinRM connection variables
-(`ansible_host`, `ansible_connection: winrm`, port, transport, user,
-password) before the role runs. Both projects do this today.
+Precondition: every VM of the list is an inventory host with the same
+`name` and its WinRM connection variables (`ansible_host`,
+`ansible_connection: winrm`, port, transport, user, password); in this
+repository they come from the CaC inventory (group `windows_vms`).
 
 ## Parameters
 
