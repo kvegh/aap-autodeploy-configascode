@@ -28,8 +28,18 @@ needs to install another AAP. It adds the job templates for hypervisor
 setup, AAP installation and AAP configuration. It uses the shared Base
 job template to create the AAP VM.
 
-Each use case supplies its own CaC and declares its Ansible collection
-requirements in its repository.
+### Use case project structure
+
+Each use case defines only the stages it needs. All three are optional.
+
+1. **Infrastructure** covers resources outside AAP, such as additional VMs
+   and nginx virtual hosts.
+2. **AAP configuration** covers platform settings the use case needs.
+3. **AAP content** covers objects such as inventories and job templates.
+
+Each project declares its own Ansible collection requirements in its
+repository. The timing of infrastructure provisioning remains open.
+
 For example, deploying the Assistant Team use case creates its AAP objects.
 Run its installation jobs separately to install the application.
 
@@ -59,8 +69,8 @@ success. The rewrite keeps no other use case state.
 on the launching AAP and passes the same target to each one. It waits for
 each result and stops on failure. This requires ansible-core 2.18 or later.
 
-The selected workflows must apply only the use case configuration. The
-launcher cannot restrict what a child workflow does. Workflow definitions,
+Application installation remains a separate action. The launcher cannot
+restrict what a child workflow does. Workflow definitions,
 target authentication and live tests are pending. The launcher does not
 write to the CMDB.
 

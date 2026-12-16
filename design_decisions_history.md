@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Keep three optional stages for each use case — 2026-12-16 17:00 CET
+
+The user confirmed the project structure for AAP use cases. Infrastructure,
+AAP configuration and AAP content are each optional. For example, a project
+can need additional VMs or nginx virtual hosts. Another can supply only
+job templates. Neither needs to define stages it does not use.
+
+This clarifies the earlier review. The infrastructure stage remains part
+of the design. When it runs and how the workflow invokes it remain open.
+The decision concerns project structure only.
+
 ## Defer handling of AAP configuration overwrites — 2026-12-16 16:57 CET
 
 The user deferred this part of review point 4 to keep the rewrite
