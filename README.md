@@ -5,6 +5,28 @@ stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
 
+## What AutoDeploy provides
+
+The agreed design has two parts.
+
+1. **Install AAP.** If needed, prepare the hypervisor, VM and operating
+   system independently of AAP. Run the AAP installer with its inventory,
+   attach the subscription and complete all required setup outside AAP.
+   Examples include DNS, certificates, a reverse proxy and firewall rules.
+2. **Configure a running AAP.** With administrator access, apply the desired
+   platform settings and content as configuration as code (CaC). This step
+   also works for an existing installation. AutoDeploy defines **Deploy AAP
+   UseCases** as a use case in its own CaC. The base configuration applies
+   it to the new AAP like other AAP content.
+
+The configured AAP can then operate independently of the AAP that set it up.
+It can apply use cases to itself or another AAP, run installed automation
+and deploy further AAP instances. Each use case supplies its own CaC.
+For example, importing Assistant Team creates its AAP objects. Running
+the resulting jobs separately deploys the software.
+
+This is the intended behavior. The workflow is still pending in the rewrite.
+
 ## Deployment version counter (stage 30)
 
 Each AAP instance has a deployment version `vXY`, for example `v43`, and the
@@ -157,8 +179,9 @@ Open steps (the step numbers are the ones the history uses):
    after stage 30, VM jobs with a required `vm_names` survey, instance retire
    with inventory update on launch.
 5. Test VM order playbook and workflow.
-- Use case deployer (CaC apply and deployer tree): the old code is analysed;
-  six architecture questions are open.
+- [Deploy AAP UseCases](#what-autodeploy-provides) belongs to the base
+  configuration. Stage 70 expects its CaC tree. The workflow definition
+  and the playbooks it needs are still missing from the rewrite.
 6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
    2026-12-16; port open.
 7. Use-case alignment: aiops and sniper move to the inventory model.

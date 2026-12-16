@@ -1,5 +1,22 @@
 # Design decisions history
 
+## AAP installation and independent operation — 2026-12-16 11:55 CET
+
+The user clarified that installation covers all required work outside AAP.
+DNS, certificates, proxy and firewall configuration are examples. Infrastructure
+and OS preparation can run independently of AAP.
+
+The user identified **Deploy AAP UseCases** as a use case in AutoDeploy's
+own CaC. Base configuration installs that workflow on the target. This lets
+the new AAP apply use cases locally or to other AAPs, run them and deploy
+additional AAPs without relying on the original installer AAP.
+
+The old infrastructure phase could install application software during
+import. In the [agreed design](README.md#what-autodeploy-provides), each
+project provides its own AAP settings and content. Running its jobs to
+install software is a separate action. The workflow remains unimplemented
+in this rewrite. No live verification has taken place.
+
 ## OS login pairs — 2026-12-16 10:58 CET
 
 The user confirmed separate Machine and `Custom_OS_Cred` credentials for
