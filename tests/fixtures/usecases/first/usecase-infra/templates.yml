@@ -1,0 +1,4 @@
+---
+controller_templates:
+  - name: "Deploy External Prerequirements: first"
+    ask_variables_on_launch: true

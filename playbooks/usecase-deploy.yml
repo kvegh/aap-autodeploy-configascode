@@ -1,21 +1,136 @@
 ---
-# The survey supplies an ordered list of use cases and one target AAP.
-# The job template supplies the prefix for the CaC import workflows.
-- name: Deploy the selected use cases to one AAP
+# The Base survey supplies usecase_names and usecase_target_aap. The job
+# uses the private CaC Git credential and Vault credential. Run without a
+# limit so that Ansible can process all local stage aliases in the second play.
+- name: Prepare the selected use cases for one target AAP
   hosts: localhost
   connection: local
   gather_facts: false
   become: false
+  any_errors_fatal: true
+  vars:
+    cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
+    usecase_catalog: "{{ cmdb_data.usecase_catalog }}"
   tasks:
-    - name: Run each import workflow and stop at the first failure
-      ansible.controller.workflow_launch:
-        name: "{{ usecase_workflow_prefix }} {{ item }}"
-        extra_vars:
-          usecase_target_aap: "{{ usecase_target_aap }}"
-        wait: true
-      register: usecase_launch
-      loop: "{{ usecase_names }}"
-      loop_control:
-        break_when:
-          - usecase_launch is failed
+    - name: Require a survey list and an unrestricted job inventory
+      ansible.builtin.assert:
+        that:
+          - usecase_names is sequence and usecase_names is not string and usecase_names is not mapping
+          - ansible_limit | default('') == ''
+          - "'usecase_stages' not in groups"
+        quiet: true
+
+    - name: Stop before repository access for an empty selection
+      ansible.builtin.meta: end_play
+      when: usecase_names | length == 0
+
+    - name: Require a local checkout in check mode
+      ansible.builtin.assert:
+        that: not ansible_check_mode or cac_repository_path is defined
+        fail_msg: Provide a local CaC checkout or run the offline tests.
+        quiet: true
+
+    - name: Download the AutoDeploy configuration once
+      ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+    - name: Read the catalog and assignments from the same revision
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
+        name: cmdb_data
       no_log: true
+
+    - name: Validate the target and plan the assignment
+      ansible.builtin.import_tasks: tasks/usecase-assign.yml
+
+    - name: Load repository access and the selected AAP's credentials
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/credentials/{{ item.file }}"
+        name: "{{ item.name }}"
+      loop:
+        - {file: all_creds.yml, name: usecase_secrets}
+        - {file: "{{ usecase_target_aap }}-creds.yml", name: usecase_target_credentials}
+      no_log: true
+
+    - name: Bind the target endpoint and its stage 60 Gateway write token
+      ansible.builtin.set_fact:
+        usecase_endpoint: "https://{{ usecase_target_aap | replace('-', '.') }}.{{ dns_zone }}"
+        usecase_target_token: "{{ usecase_target_credentials['vaulted_' ~ (usecase_target_aap | replace('-', '_')) ~ '_mcp_token'] }}"
+      no_log: true
+
+    - name: Require a target token before saving assignments
+      ansible.builtin.assert:
+        that: usecase_target_token is string and usecase_target_token | length > 0
+        quiet: true
+      no_log: true
+
+    - name: Prepare the selected projects in survey order
+      ansible.builtin.include_tasks: tasks/usecase-project.yml
+      vars:
+        usecase_entry: "{{ usecase_catalog[usecase_name] }}"
+      loop: "{{ usecase_names | unique(case_sensitive=true) }}"
+      loop_control:
+        loop_var: usecase_name
+        index_var: usecase_index
+
+    # As in stage 30, the GitHub contents API checks the blob SHA during
+    # the write. A stale run must not replace a concurrent CMDB edit.
+    - name: Record new assignments before making changes on AAP
+      when: not ansible_check_mode and usecase_desired_cmdb != cmdb_data
+      no_log: true
+      module_defaults:
+        ansible.builtin.uri:
+          url_username: "{{ counter_git_username }}"
+          url_password: "{{ counter_git_token }}"
+          force_basic_auth: true
+          unredirected_headers: [Authorization]
+          timeout: 30
+      block:
+        - name: Read the current CMDB and its blob SHA
+          ansible.builtin.uri:
+            url: "{{ cmdb_api_url }}?ref={{ cac_repository_ref }}"
+          register: cmdb_file
+
+        - name: Require an unchanged CMDB
+          ansible.builtin.assert:
+            that: cmdb_file.json.content | b64decode | from_yaml == cmdb_data
+            quiet: true
+
+        - name: Save only the new desired assignments
+          ansible.builtin.uri:
+            url: "{{ cmdb_api_url }}"
+            method: PUT
+            body_format: json
+            body:
+              message: "Update use case assignments for {{ usecase_target_aap }}"
+              branch: "{{ cac_repository_ref }}"
+              sha: "{{ cmdb_file.json.sha }}"
+              content: "{{ (cmdb_file_comment ~ (usecase_desired_cmdb | to_nice_yaml(indent=2))) | b64encode }}"
+          changed_when: true
+
+- name: Deploy each selected stage in order on the target AAP
+  hosts: usecase_stages
+  connection: local
+  gather_facts: false
+  become: false
+  order: inventory
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    aap_configuration_async_dir: /tmp/.ansible_async
+    controller_configuration_filetree_read_layout: create
+  tasks:
+    # Facts outrank variables loaded by filetree_read. A project must
+    # never redirect another AAP's token through an included variables file.
+    - name: Keep the selected endpoint and credentials under Base control
+      ansible.builtin.set_fact:
+        aap_hostname: "{{ hostvars['localhost'].usecase_endpoint }}"
+        aap_token: "{{ hostvars['localhost'].usecase_target_token }}"
+        hub_token: "{{ hostvars['localhost'].usecase_target_token }}"
+        aap_validate_certs: true
+        aap_configuration_secure_logging: true
+        usecase_stage: "{{ usecase_stage }}"
+        project_label: "{{ project_label }}"
+      no_log: true
+
+    - name: Apply one isolated stage
+      ansible.builtin.import_tasks: tasks/usecase-apply.yml

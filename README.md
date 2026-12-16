@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.1.0** is in development. We are porting AutoDeploy stage by
+Version **1.2.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -30,12 +30,17 @@ job template to create the AAP VM.
 
 ### Use case project structure
 
-Each use case defines only the stages it needs. All three are optional.
+The deployer checks three standard directories in the selected use case.
+Omit any stage the project does not need. Keep at least one stage in each
+catalog project so a wrong checkout cannot pass as a successful deployment.
 
-1. **Infrastructure** covers resources outside AAP, such as additional VMs
-   and nginx virtual hosts.
-2. **AAP configuration** covers platform settings the use case needs.
-3. **AAP content** covers objects such as inventories and job templates.
+1. `usecase-infra/` supplies the job or workflow and the AAP objects it
+   needs to prepare **external** resources such as VMs or nginx virtual hosts.
+2. `aap-config/` supplies AAP settings.
+3. `aap-content/` supplies AAP objects such as inventories and job templates.
+
+Use the CoP filetree layout in each directory. The directory names are
+fixed. The CMDB has no per-stage path settings.
 
 Each project declares its own Ansible collection requirements in its
 repository.
@@ -77,10 +82,27 @@ The **Deploy AAP UseCases** form must show every implemented and reviewed
 use case in the catalog. Choose one target AAP and one or more use cases.
 Only the selected use cases apply. An empty list launches nothing.
 
-The proposed CMDB catalog lists each use case's repositories and labels.
-Public repositories need no token. For a repository that requires a token,
-the catalog would reference a secret in Ansible Vault. The catalog and
-the selection form are pending implementation.
+The `usecase_catalog` mapping in `cmdb_state.yml` holds reviewed projects.
+For example, the following entry would offer one project named `example`.
+
+```yaml
+usecase_catalog:
+  example:
+    repository: owner/example-config
+    ref: main
+    project_label: example
+    token_variable: vaulted_example_read_token
+```
+
+Omit `token_variable` for public repositories. For protected repositories,
+reference a Vault variable in `credentials/all_creds.yml`. Keep its value out
+of the catalog. A separate project has its stages at the repository root.
+AutoDeploy uses the same repository and ref as Base. It reads its own
+stages under `usecases/autodeploy/` so Base stays separate.
+
+Stage 70 builds the selection form from the catalog. Refresh the Base
+deployer definitions after a catalog change. When the catalog is empty,
+the template has no active survey and its default selection is empty.
 
 For each AAP, the `usecases` list in `cmdb_state.yml` records which use
 cases belong on it. After a rebuild, apply the base configuration first,
@@ -89,48 +111,42 @@ success. The rewrite keeps no other use case state.
 
 ### Use case launcher
 
-[`playbooks/usecase-deploy.yml`](playbooks/usecase-deploy.yml) takes a list
-(`usecase_names`), a target (`usecase_target_aap`) and a workflow prefix
-(`usecase_workflow_prefix`). It calls each workflow named `<prefix> <use case>`
-on the launching AAP and passes the same target to each one. It waits for
-each result and stops on failure. This requires ansible-core 2.18 or later.
+[Deploy AAP UseCases](playbooks/usecase-deploy.yml) takes a list of catalog
+keys (`usecase_names`) and one CMDB VM name (`usecase_target_aap`). Launch
+the Base job without a host limit. Base supplies the private repository,
+branch, DNS zone, CMDB settings, Git write credential and Vault credential.
+Stage 60 supplies the selected AAP's Gateway write token in its credentials
+file. Only approved projects should have access to this deployment process.
 
-This launcher still expects a workflow per use case on the source AAP.
-It does not yet prepare and launch the infrastructure template on the target.
+The launcher reads one checkout per selection. External projects can supply
+`vaulted_` variables in `env_variables.yml`. AutoDeploy uses its shared
+credentials file. The launcher checks the selection, appends new assignments
+and keeps prior ones. As in stage 30, the GitHub contents API checks the
+current file revision during the write. A concurrent edit stops that write.
+A failed deployment can leave a desired assignment in the CMDB.
 
-Application installation remains a separate action. The launcher cannot
-restrict what a child workflow does. The generic job template, target
-authentication and live tests are pending. The launcher does not
-write to the CMDB.
+Each stage runs locally in the same execution environment. Ansible creates
+a temporary inventory name for each stage to isolate the facts that the CoP
+reader retains. Stages run one at a time. The prerequisites template must
+accept `deployment_version` through an enabled survey or extra variables.
+The deployer waits for success before it processes dependent content.
 
-### Generic deployment tasks under development
+### Offline verification
 
-The existing launcher does not call these tasks yet.
-
-- [Plan assignments](playbooks/tasks/usecase-assign.yml) checks the selected
-  catalog keys and finds one target in the CMDB. It builds the desired
-  assignment list in memory. It preserves existing assignments on retries.
-- [Run external prerequisites](playbooks/tasks/usecase-prerequisites.yml)
-  requires exactly one matching job or workflow in the project's prerequisite
-  CaC. The template must accept `deployment_version` through an enabled survey
-  or allow extra variables at launch. The task passes the target version
-  and waits for success. The caller must supply the target URL and token.
-
-Run the offline checks from the repository root with ansible-core and
-`ansible.controller` installed. The examples need no credentials.
+Use the collections in `collections/requirements.yml`. From this repository
+run the following checks with the sample inputs. No credentials are needed.
 
 ```sh
 ansible-playbook -i localhost, --check tests/check-usecase-assign.yml
 ansible-playbook -i localhost, --check tests/check-usecase-prerequisites.yml
+ansible-playbook -i localhost, --check tests/check-usecase-stages.yml
 ```
 
-Both commands must exit with zero and report `failed=0`. The second check
-expects five rejected inputs (`rescued=5`). Both checks passed with
-ansible-core 2.20.12 and ansible.controller 4.8.11. Check mode skips launches.
-
-The catalog path for prerequisite CaC is still open. The generic job must
-load the selected project, save assignments, apply each declared CaC stage
-and provide the target login. End-to-end deployment remains unverified.
+All commands must exit with zero and report `failed=0`. The prerequisites
+check expects five rejected inputs. The stage check uses the installed CoP
+reader on two sample projects and verifies order and isolation. These checks
+skip controller changes, launches and Git writes. Live survey submission,
+target permissions, project sync and end-to-end deployment remain unverified.
 
 ## Deployment version counter (stage 30)
 
@@ -284,9 +300,9 @@ Open steps (the step numbers are the ones the history uses):
    after stage 30, VM jobs with a required `vm_names` survey, instance retire
    with inventory update on launch.
 5. Test VM order playbook and workflow.
-- [Deploy AAP UseCases](#what-autodeploy-provides) belongs to the base
-  configuration. Stage 70 expects its CaC tree. The launcher is in place.
-  The use case deployment playbook and job template are pending.
+- [Deploy AAP UseCases](#use-case-launcher) has a generic playbook and Base
+  template. The reviewed catalog entries, Base credential definitions and
+  live verification are pending.
 6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
    2026-12-16; port open.
 7. Use-case alignment: aiops and sniper move to the inventory model.

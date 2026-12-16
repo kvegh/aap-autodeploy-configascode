@@ -23,3 +23,11 @@
 - name: Check the expected result
   ansible.builtin.assert:
     that: usecase_accepted == usecase_sample.valid
+
+- name: Check that the selected job or workflow will run in the correct organization
+  ansible.builtin.assert:
+    that:
+      - usecase_is_workflow == (usecase_sample.workflows is defined)
+      - "usecase_prerequisite_name == 'Deploy External Prerequirements: example'"
+      - usecase_prerequisite_org == 'Default'
+  when: usecase_accepted

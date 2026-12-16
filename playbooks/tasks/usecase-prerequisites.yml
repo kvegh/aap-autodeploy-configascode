@@ -1,7 +1,7 @@
 ---
 # The caller supplies only this project's prerequisites tree, the selected
 # target VM name, and the same target login used to apply that tree.
-- name: Run the project's external prerequisites on the target AAP
+- name: Validate the external prerequisites on the target AAP
   vars:
     usecase_template_name: "Deploy External Prerequirements: {{ project_label }}"
     usecase_jobs: "{{ controller_templates | default([]) | selectattr('name', 'equalto', usecase_template_name) | list }}"
@@ -29,28 +29,8 @@
         fail_msg: Check the target VM name and the prerequisites template's deployment_version input.
         quiet: true
 
-    - name: Launch the prerequisites job and wait for success
-      ansible.controller.job_launch: &usecase_launch
-        aap_hostname: "{{ aap_hostname }}"
-        aap_token: "{{ aap_token }}"
-        aap_validate_certs: true
-        name: "{{ usecase_template_name }}"
-        organization: "{{ usecase_template.organization.name | default(usecase_template.organization | default(omit)) }}"
-        extra_vars:
-          deployment_version: "{{ usecase_target_aap.split('-') | last }}"
-        wait: true
-      register: usecase_job
-      failed_when: usecase_job is failed or usecase_job.status | default('') != 'successful'
-      when:
-        - not ansible_check_mode
-        - usecase_jobs | length == 1
-      no_log: true
-
-    - name: Launch the prerequisites workflow and wait for success
-      ansible.controller.workflow_launch: *usecase_launch
-      register: usecase_workflow
-      failed_when: usecase_workflow is failed or usecase_workflow.status | default('') != 'successful'
-      when:
-        - not ansible_check_mode
-        - usecase_workflows | length == 1
-      no_log: true
+    - name: Remember which template to launch after dispatch
+      ansible.builtin.set_fact:
+        usecase_prerequisite_name: "{{ usecase_template_name }}"
+        usecase_prerequisite_org: "{{ usecase_template.organization.name | default(usecase_template.organization | default('')) }}"
+        usecase_is_workflow: "{{ usecase_workflows | length == 1 }}"

@@ -1,0 +1,103 @@
+---
+# Only publish project secrets under the established vaulted_ names.
+# A project's variable file must not replace the target or login.
+- name: Load the optional project inputs
+  when: usecase_inputs is file
+  no_log: true
+  block:
+    - name: Require a regular input path
+      ansible.builtin.assert:
+        that: usecase_inputs | realpath == usecase_inputs
+
+    - name: Read the project variables separately from the target login
+      ansible.builtin.include_vars:
+        file: "{{ usecase_inputs }}"
+        name: usecase_variables
+
+    - name: Supply the project's Vault variables to its CaC
+      ansible.builtin.set_fact:
+        "{{ item }}": "{{ usecase_variables[item] }}"
+      loop: "{{ usecase_variables.keys() | select('match', '^vaulted_[a-zA-Z0-9_]+$') }}"
+
+- name: Read only this stage's CaC
+  ansible.builtin.include_role:
+    name: infra.aap_configuration_extended.filetree_read
+    public: true
+    apply:
+      no_log: true
+
+- name: Require a nonempty definition recognized by the CoP reader
+  ansible.builtin.assert:
+    that: >-
+      controller_configuration_filetree_read_tasks | map(attribute='var')
+      | intersect(vars.keys() | list) | map('extract', vars) | select | list | length > 0
+    quiet: true
+    fail_msg: "No supported CaC definitions found for {{ project_label }} in {{ usecase_stage }}."
+
+- name: Validate the prerequisites template before changing AAP
+  ansible.builtin.include_tasks: usecase-prerequisites.yml
+  when: usecase_stage == 'usecase-infra'
+
+- name: Add the project label to declared templates
+  ansible.builtin.import_tasks: project-label-add.yml
+  when: controller_templates is defined or controller_workflows is defined
+  no_log: true
+
+- name: Apply the stage before starting any external prerequisites
+  when: not ansible_check_mode
+  block:
+    - name: Apply the declared objects and activation states
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.dispatch
+        apply:
+          no_log: true
+      vars:
+        # Allow time for collections to install at the first project sync.
+        controller_configuration_projects_async_delay: 30
+        # Project jobs are separate actions. Grant permissions only after
+        # their referenced projects, inventories and templates exist.
+        aap_configuration_dispatcher_exclude_roles:
+          - controller_job_launch
+          - controller_workflow_launch
+          - gateway_role_team_assignments
+          - gateway_role_user_assignments
+
+    - name: Apply team permissions on the new objects
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.gateway_role_team_assignments
+        apply:
+          no_log: true
+      when: gateway_role_team_assignments is defined
+
+    - name: Apply user permissions on the new objects
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.gateway_role_user_assignments
+        apply:
+          no_log: true
+      when: gateway_role_user_assignments is defined
+
+    - name: Launch the prerequisites job and wait for success
+      ansible.controller.job_launch: &usecase_launch
+        aap_hostname: "{{ aap_hostname }}"
+        aap_token: "{{ aap_token }}"
+        aap_validate_certs: true
+        name: "{{ usecase_prerequisite_name }}"
+        organization: "{{ usecase_prerequisite_org | default(omit, true) }}"
+        extra_vars:
+          deployment_version: "{{ usecase_target_aap.split('-') | last }}"
+        wait: true
+      register: usecase_job
+      failed_when: usecase_job is failed or usecase_job.status | default('') != 'successful'
+      when:
+        - usecase_stage == 'usecase-infra'
+        - not usecase_is_workflow
+      no_log: true
+
+    - name: Launch the prerequisites workflow and wait for success
+      ansible.controller.workflow_launch: *usecase_launch
+      register: usecase_workflow
+      failed_when: usecase_workflow is failed or usecase_workflow.status | default('') != 'successful'
+      when:
+        - usecase_stage == 'usecase-infra'
+        - usecase_is_workflow
+      no_log: true

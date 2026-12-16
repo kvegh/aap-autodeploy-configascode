@@ -1,0 +1,57 @@
+---
+- name: Select two sample projects without downloading repositories
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    cac_scratch:
+      path: "{{ playbook_dir }}/fixtures"
+    cac_repository: example/config
+    cac_repository_ref: main
+  tasks:
+    - name: Require offline check mode
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode
+          - "'usecase_stages' not in groups"
+        fail_msg: Run with --check and an empty localhost inventory.
+
+    - name: Discover the three stages of one project and just content for another
+      ansible.builtin.include_tasks: ../playbooks/tasks/usecase-project.yml
+      vars:
+        usecase_entry:
+          repository: example/config
+          ref: main
+          project_label: "{{ usecase_name }}"
+      loop: [first, second]
+      loop_control:
+        loop_var: usecase_name
+        index_var: usecase_index
+
+    - name: Check that the selected stages follow deployment order
+      ansible.builtin.assert:
+        that: >-
+          groups.usecase_stages == ['usecase-0-usecase-infra', 'usecase-0-aap-config',
+                                    'usecase-0-aap-content', 'usecase-1-aap-content']
+
+- name: Read the sample trees with the installed CoP role
+  hosts: usecase_stages
+  gather_facts: false
+  connection: local
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    usecase_target_aap: aap27-v43
+    controller_configuration_filetree_read_layout: create
+  tasks:
+    - name: Read and validate one stage without dispatch or launch
+      ansible.builtin.import_tasks: ../playbooks/tasks/usecase-apply.yml
+
+    - name: Check that no definitions leaked from earlier stages
+      ansible.builtin.assert:
+        that:
+          - (controller_templates is defined) == (usecase_stage == 'usecase-infra')
+          - (gateway_settings is defined) == (usecase_stage == 'aap-config')
+          - (controller_labels is defined) == (usecase_stage == 'aap-content')
+          - usecase_stage != 'aap-content' or controller_labels | map(attribute='name') | list == [project_label]

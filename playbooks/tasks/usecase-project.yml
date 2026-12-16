@@ -1,0 +1,61 @@
+---
+# Read one revision for all stages. AutoDeploy's own use case shares
+# the private checkout with Base. Never scan Base for use case content.
+- name: Check the selected repository and label
+  ansible.builtin.assert:
+    that:
+      - not ansible_check_mode or usecase_entry.repository == cac_repository
+      - usecase_entry.repository is match('^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$')
+      - usecase_entry.ref is string and usecase_entry.ref | length > 0
+      - usecase_entry.project_label is string and usecase_entry.project_label | trim | length > 0
+      - usecase_entry.token_variable is not defined or usecase_entry.token_variable is match('^vaulted_[a-zA-Z0-9_]+$')
+    quiet: true
+
+- name: Use the selected directory in the AutoDeploy checkout
+  when: usecase_entry.repository == cac_repository
+  block:
+    - name: Require the same AutoDeploy revision and a single directory name
+      ansible.builtin.assert:
+        that:
+          - usecase_entry.ref == cac_repository_ref
+          - usecase_name is match('^[a-zA-Z0-9_-]+$')
+        quiet: true
+
+    - name: Find this project's stages under usecases
+      ansible.builtin.include_tasks: usecase-stages.yml
+      vars:
+        usecase_input_file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
+        usecase_root: "{{ cac_scratch.path | realpath }}/usecases/{{ usecase_name | lower }}"
+
+- name: Read a separate use case repository
+  when: usecase_entry.repository != cac_repository
+  block:
+    - name: Create a private directory in the job execution environment
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .usecase
+      register: usecase_checkout
+
+    - name: Download the selected project and restrict authorization to GitHub
+      ansible.builtin.get_url:
+        url: "https://api.github.com/repos/{{ usecase_entry.repository }}/tarball/{{ usecase_entry.ref }}"
+        dest: "{{ usecase_checkout.path }}/repository.tar.gz"
+        headers: "{{ {'Authorization': 'Bearer ' ~ usecase_secrets[usecase_entry.token_variable]} if usecase_entry.token_variable is defined else {} }}"
+        unredirected_headers: [Authorization]
+        use_netrc: false
+        mode: "0600"
+        timeout: 60
+      no_log: true
+
+    - name: Unpack the selected revision
+      ansible.builtin.unarchive:
+        src: "{{ usecase_checkout.path }}/repository.tar.gz"
+        dest: "{{ usecase_checkout.path }}"
+        remote_src: true
+        extra_opts: [--strip-components=1]
+      no_log: true
+
+    - name: Find stages at the project root
+      ansible.builtin.include_tasks: usecase-stages.yml
+      vars:
+        usecase_root: "{{ usecase_checkout.path | realpath }}"

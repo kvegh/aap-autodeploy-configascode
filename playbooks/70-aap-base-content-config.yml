@@ -152,6 +152,12 @@
       loop_control:
         label: "{{ item.name }}"
 
+    - name: Load the reviewed use cases for the Base selection form
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
+        name: aap_base_cmdb
+      no_log: true
+
     - name: Read the use case deployer tree
       ansible.builtin.include_role:
         name: infra.aap_configuration_extended.filetree_read
