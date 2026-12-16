@@ -1,5 +1,30 @@
 # Design decisions history
 
+## ansible-lint findings fixed — 2026-12-16 09:03 CET
+
+User approval (2026-12-16, in chat): install collections and ansible-lint
+locally for the checks. Installed only under /tmp (collections in
+/tmp/next-coll, ansible-lint 26.11.1 with ansible-core 2.20.12 in
+/tmp/lint-venv). No lint configuration added to the repository; `vm_names`
+was given as an extra var in a temporary config only.
+Fixed (`5112c5d`):
+- `libvirt_vm` shutdown: `failed_when: false` instead of `ignore_errors`
+  on the two guest shutdown steps (agent choice; same behaviour, the
+  escalation continues with the ACPI step).
+- `tasks/project-label-add.yml`: long expressions wrapped; the
+  `controller_schedules` line removed as dead code (agent choice: stage 70,
+  the only caller, does not dispatch schedules).
+- Stage 52: `become: true` next to `become_user: root` on the unpack task
+  (behaviour unchanged, the play already uses become).
+- Role `rhel_vm` setup input renamed `rhel_vm` -> `rhel_vm_entry` (agent
+  choice: lint role-prefix rule; only the role setup, its README and
+  `vm-setup-rhel.yml` use it in this repository; the old use cases use the
+  old repository's role and move later).
+- Stage 10: one blank line; stage 70 header no longer names schedules.
+Results: ansible-lint passes (0 failures, profile production, 51 files);
+all 27 playbooks pass `--syntax-check` in the EE (ansible-core 2.20.10).
+No live run.
+
 ## Collections of stages 60 and 70 added — 2026-12-16 08:58 CET
 
 Follows the user decision of 2026-12-14 15:33 CET ("further collections are
