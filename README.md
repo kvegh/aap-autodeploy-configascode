@@ -47,15 +47,16 @@ The source coordinates deployment. It does not need a local installation
 of each use case. For a use case with an infrastructure stage, the
 deployment sequence is as follows.
 
-1. Apply the project's CaC for the infrastructure job template and its
-   prerequisites on the **target AAP**. The template name must be
+1. Apply the project's CaC on the **target AAP** to create the template
+   and the resources it needs. Each project can use a job template or
+   a workflow job template. In either case, the required name is
    `Deploy External Prerequirements: $project_label`. Replace
-   `$project_label` with the project's label.
-2. The source triggers that job on the target for the selected instance
-   (`vXY`). The target runs `deploy_external_prerequirements.yml` to
-   prepare its own environment.
-3. Wait for success before applying the remaining AAP configuration and
-   content. If the job fails, stop before deploying dependent templates.
+   `$project_label` with the project's label. Each project chooses its
+   own playbook filenames.
+2. The source launches the template on the target for the selected
+   instance (`vXY`). The target runs the job or workflow.
+3. Wait for the job or workflow to succeed before applying the remaining
+   AAP configuration and content. Stop on failure.
 
 For example, deploying the Assistant Team use case creates its AAP objects.
 Run its installation jobs separately to install the application.
@@ -87,7 +88,7 @@ on the launching AAP and passes the same target to each one. It waits for
 each result and stops on failure. This requires ansible-core 2.18 or later.
 
 This launcher still expects a workflow per use case on the source AAP.
-It does not yet prepare and launch the infrastructure job on the target.
+It does not yet prepare and launch the infrastructure template on the target.
 
 Application installation remains a separate action. The launcher cannot
 restrict what a child workflow does. Workflow definitions,

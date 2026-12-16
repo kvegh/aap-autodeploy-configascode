@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Fix only the external prerequisites template name — 2026-12-16 17:18 CET
+
+The user withdrew the 17:17 CET playbook filename requirement because
+a project can use a workflow with several jobs. The required name stays
+`Deploy External Prerequirements: $project_label` for either a job template
+or a workflow job template. Each project chooses its playbooks and their
+filenames. The target still runs the optional infrastructure stage first.
+This decision changes the design only.
+
 ## Name the external prerequisites job and playbook — 2026-12-16 17:17 CET
 
 The user specified a common name for the optional infrastructure stage.
