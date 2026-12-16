@@ -123,3 +123,34 @@ test VM order workflow (not implemented yet). The Windows WinRM password
 comes from the AAP credential "AutoDeploy - Windows login" (custom type
 `Custom_OS_Cred`, variable `vaulted_windows_login`).
 Not live-tested.
+
+## Rewrite plan and status
+
+State 2026-12-16. Details and reasons: [design_decisions_history.md](design_decisions_history.md).
+Nothing below is live-tested.
+
+Done (ported, reviewed, syntax check and ansible-lint clean): hypervisor
+stages 10-22, stages 30, 40, 51, 52, 60, 70, the generic VM jobs and the
+instance retire.
+
+Open steps (the step numbers are the ones the history uses):
+3. AAP credentials. Decided: jobs get secrets only through AAP credentials;
+   values that belong together stay in one credential; installer secrets get
+   one credential per value (granularity still open: separate credentials or
+   fields); every secret name starts with `vaulted_`. Done: `vaulted_linux_login`,
+   `vaulted_windows_login` with type `Custom_OS_Cred`. Missing: the CaC
+   repository, Vault, AAP API, registry, Galaxy and installer credentials.
+4. Job templates and workflows in the private repository: inventory sync
+   after stage 30, VM jobs with a required `vm_names` survey, instance retire
+   with inventory update on launch.
+5. Test VM order playbook and workflow.
+- Use case deployer (CaC apply and deployer tree): the old code is analysed;
+  six architecture questions are open.
+6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
+   2026-12-16; port open.
+7. Use-case alignment: aiops and sniper move to the inventory model.
+8. Functional tests and docs (TLDR); which tests stay is open.
+9. Swap of the repository names and end-to-end test.
+
+Order proposed for the next work (2026-12-16; the user answered "let's go"):
+credentials, then the use case deployer, then the bootstrap port.
