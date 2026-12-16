@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Credentials: values that belong together stay together — 2026-12-16 09:25 CET
+
+User decision (2026-12-16, in chat): "one custom credential per secret value"
+(2026-12-15) applies to the installer secrets only. Values that belong
+together stay in one credential: Hetzner Robot user and password, Red Hat
+Subscription organization ID and activation key, GitHub account and token.
+The existing two-value credential types stay.
+
 ## Purpose of the standalone AAP configuration — 2026-12-16 09:15 CET
 
 User statement (2026-12-16, in chat), answering the first review of the old
