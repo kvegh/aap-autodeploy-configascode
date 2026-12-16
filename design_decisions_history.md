@@ -1,6 +1,6 @@
 # Design decisions history
 
-## Collections of stages 60 and 70 added — 2026-12-16 (time see commit)
+## Collections of stages 60 and 70 added — 2026-12-16 08:58 CET
 
 Follows the user decision of 2026-12-14 15:33 CET ("further collections are
 added with the stages that use them"). A full local syntax check (user
@@ -8,7 +8,7 @@ request 2026-12-16: install collections locally if needed) showed that
 stages 60 and 70 use collections missing from `collections/requirements.yml`.
 Added with the versions proven in the old repository: ansible.controller
 4.8.11, infra.aap_configuration 4.11.1, infra.aap_configuration_extended
-4.13.1 (ansible.platform and ansible.hub come in as their dependencies).
+4.13.1 (`ded853e`; ansible.platform and ansible.hub come in as their dependencies).
 Verification: all 27 playbooks pass `--syntax-check` in the EE (ansible-core
 2.20.10) with the collections installed in a separate local directory
 (certified ones from the AAP 2.7 bundle, slightly older: controller 4.8.8;
