@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Work in progress: the second, lean rewrite of AutoDeploy, ported stage by
+Version **1.0.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -30,7 +30,17 @@ cases belong on it. After a rebuild, apply the base configuration first,
 then reapply the assigned use cases. Check the job results to confirm
 success. The rewrite keeps no other use case state.
 
-This is the intended behavior. The workflow is still pending in the rewrite.
+### Use case launcher
+
+[`playbooks/usecase-deploy.yml`](playbooks/usecase-deploy.yml) takes a list
+(`usecase_names`), a target (`usecase_target_aap`) and a workflow prefix
+(`usecase_workflow_prefix`). It calls each workflow named `<prefix> <use case>`
+on the launching AAP and passes the same target to each one. It waits for
+each result and stops on failure. This requires ansible-core 2.18 or later.
+
+Only select workflows that import CaC. The launcher cannot restrict what a
+child workflow does. The workflow definitions, target binding and live test
+are pending. The launcher does not write to the CMDB.
 
 ## Deployment version counter (stage 30)
 
@@ -185,13 +195,13 @@ Open steps (the step numbers are the ones the history uses):
    with inventory update on launch.
 5. Test VM order playbook and workflow.
 - [Deploy AAP UseCases](#what-autodeploy-provides) belongs to the base
-  configuration. Stage 70 expects its CaC tree. The workflow definition
-  and the playbooks it needs are still missing from the rewrite.
+  configuration. Stage 70 expects its CaC tree. The launcher is in place.
+  The import playbook and workflow definitions are pending.
 6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
    2026-12-16; port open.
 7. Use-case alignment: aiops and sniper move to the inventory model.
 8. Functional tests and docs (TLDR); which tests stay is open.
 9. Swap of the repository names and end-to-end test.
 
-Order proposed for the next work (2026-12-16; the user answered "let's go"):
-credentials, then the use case deployer, then the bootstrap port.
+The user set use case deployment as the current priority on 2026-12-16.
+Other work remains separate.
