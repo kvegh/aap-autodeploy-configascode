@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Use Update Use Case Survey in Base — 2026-12-17 14:08 CET
+
+The user requested removal of the last AutoDeploy prefix from the seven
+Base job templates. Use **Update Use Case Survey** and retain the ownership
+label. Rename the existing template in place to keep its ID, history and
+fixed inputs. Keep the launcher and its catalog choices unchanged.
+Check all seven Base names when testing the configuration.
+
 ## Remove the prefix from Configure RHEL OS — 2026-12-17 14:05 CET
 
 The user corrected the earlier RHEL job name. Use **Configure RHEL OS**
