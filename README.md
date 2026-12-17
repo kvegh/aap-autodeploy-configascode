@@ -855,8 +855,8 @@ an authorized test deployment and a reviewed AutoDeploy catalog entry.
 The CMDB entry alone cannot prove success. Do not launch the provider
 reinstall job to verify that its template exists. Removal is out of scope.
 
-Deferred removal and configuration-reversal questions are recorded in the
-[Git future-work list](TODO.md#future-work-aap-use-case-removal-and-setting-reversal).
+Deferred removal, configuration reversal and shared-setting ownership topics
+are recorded in the [Git future-work list](TODO.md).
 They do not block deployment and require no current method choice.
 
 ## Rewrite plan and status

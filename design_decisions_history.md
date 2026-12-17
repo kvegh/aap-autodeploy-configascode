@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Keep shared-setting ownership as future Git work — 2026-12-17 CET
+
+The user explicitly directed that Ownership of shared AAP settings be kept
+in the Git TODO lists and its current question closed. This reaffirms the
+existing deferral. No shared-setting ownership or conflict policy is selected.
+Each use case still declares its own collection requirements. Current
+deployment work continues; this documentation does not add a new mechanism.
+
 ## Keep removal and reversal as future Git work — 2026-12-17 22:13 CET
 
 The user reaffirmed that AAP use-case removal is future work. Move the deferred

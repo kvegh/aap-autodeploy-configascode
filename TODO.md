@@ -33,3 +33,13 @@ must match each target; captured baselines support different starting states
 but require protected state and additional ownership/drift checks. Neither
 approach is selected. This note authorizes no removal, reversal implementation
 or resumed live operation.
+
+## Future work: ownership of shared AAP settings
+
+User direction, 2026-12-17 CET: close the current shared-settings ownership
+question and retain it here as a future feature. When that work is resumed,
+decide how multiple use cases can change the same AAP setting without
+overwriting another use case's requirements. No ownership, conflict or rollback
+policy is selected. Each use case continues to declare its own collection
+requirements. This topic does not block the current deployment or authorize
+new tracking machinery.
