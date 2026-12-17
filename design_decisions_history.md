@@ -10,6 +10,10 @@ Use the same name for workflow references, TRA-dev lookups and tests.
 This supersedes only the prefixed Base name. Separate source controller
 copies retain their existing names.
 
+Version 1.10.2 implements the caller and verification updates in `1472420`.
+The offline TRA-dev lookup, Base VM binding and rebuild workflow checks
+passed. This change only updates names. No guest operation is required.
+
 ## Rename five Base job templates — 2026-12-17 13:53–13:57 CET
 
 The user chose **Define new VM**, **Deploy defined VMs**, **Retire VMs**
