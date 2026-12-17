@@ -39,7 +39,7 @@ and preflight regressions passed, including genuine deferred Setup scratch and
 required-undefined cases. Focused offline strict production lint passed 13
 files. The existing external Cryptography DSA warning remains. No real profile
 or GitHub operation was performed during source validation; live AAP/CAS and
-full formal acceptance remain unverified. Implementation commit: pending publication.
+full formal acceptance remain unverified. Implementation commit: `fe8e674b6b58b9ddc72656220f7d715000586488`.
 
 
 ## Classify lazy connection-reference failures safely — 2026-12-17 CET
