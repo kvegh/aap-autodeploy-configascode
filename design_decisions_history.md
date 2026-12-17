@@ -8,6 +8,10 @@ label. Rename the existing template in place to keep its ID, history and
 fixed inputs. Keep the launcher and its catalog choices unchanged.
 Check all seven Base names when testing the configuration.
 
+Version 1.10.3 updates the deployed Base check in `65c1a96`.
+The catalog rendering test now rejects a prefixed Base job name. The
+survey updater playbook and its target selection are unchanged.
+
 ## Remove the prefix from Configure RHEL OS — 2026-12-17 14:05 CET
 
 The user corrected the earlier RHEL job name. Use **Configure RHEL OS**
