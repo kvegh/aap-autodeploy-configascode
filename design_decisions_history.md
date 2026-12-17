@@ -8,6 +8,10 @@ Case Survey**. Keep the existing job identity and behavior. It reads
 the private catalog and updates the local deployment survey.
 The job does not change the catalog in Git.
 
+Version 1.10.4 updates the expected Base name in `da6b883`.
+The catalog rendering checks and strict lint passed. The playbook
+and its fixed inputs are unchanged.
+
 ## Use Update Use Case Survey in Base — 2026-12-17 14:08 CET
 
 The user requested removal of the last AutoDeploy prefix from the seven
