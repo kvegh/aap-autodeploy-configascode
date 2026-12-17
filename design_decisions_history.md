@@ -22,8 +22,11 @@ expected rescues. Strict production lint passed all three new files using the
 existing core 2.20 tooling. The external Cryptography DSA warning remains. No
 live diagnostic, retirement or AAP configuration change was performed by this
 source delivery. Full review and end-to-end acceptance remain incomplete.
-Implementation `29ce5a014e1a1af2c3d61001df50668d94d5403a` was published and
-verified through a fresh SSH main-branch read.
+Implementation is contained in `6ed1a755c668067aced1ef8e3bc72939373724dc`,
+verified through a fresh SSH main-branch read. That commit also contains the
+preceding preflight publication note after concurrent staging shared one index.
+The checked artifact and history are retained; subsequent staging and commits
+are coordinated by the primary agent.
 
 ## Check protected TRA-dev inputs before deployment — 2026-12-17 CET
 
