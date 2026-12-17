@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.15.0** is in development. We are porting AutoDeploy stage by
+Version **1.16.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -734,6 +734,40 @@ both inventories and their labels, the Git source settings, all seven Base
 templates and the Define new VM and Deploy defined VMs surveys. It checks each job
 for the expected playbook, credentials and label. It does not launch a VM job,
 refresh the inventory or deploy an optional use case.
+
+## Retirement DNS review
+
+Before authorized generic AAP retirement, review the records that its version
+filter selects. `playbooks/aap-retirement-dns-plan.yml` is a read-only diagnostic.
+Supply the existing inventory, its DNS credential, one exact AAP name in
+`vm_names` and its inventory hypervisor in `retire_dns_expected_owner`.
+The play checks that ownership before any API access. It reads one page of zone
+A records, rejects pagination and applies the same complete-version-label filter
+as normal retirement. A selected record pointing to another owner stops the
+check. Visible output contains only selected names, count, version and an owner
+agreement boolean. It contains no token or destination address.
+
+The selected runtime has no suitable collection module for GoDaddy's v3 zone
+listing. The existing native `ansible.builtin.uri` pattern supplies the required
+GET operation with TLS checks and no redirects; no helper or new dependency is
+needed. The diagnostic makes no DNS, Git or VM changes, including in check mode.
+Its success does not authorize retirement or guarantee records cannot change
+after the read. Review the current result immediately before authorized cleanup.
+
+```sh
+ansible-playbook -i /protected/inventory/ playbooks/aap-retirement-dns-plan.yml \
+  -e @/protected/retirement-review.yml
+ansible-playbook -i localhost, tests/check-retirement-dns-plan.yml
+```
+
+Keep the token in the existing AAP credential or protected external variables,
+never a command argument or public inventory. The synthetic fixture executes the
+actual plan tasks: full-label selection passes; foreign-owner records and
+pagination are rejected with two handled rescues. Expect exit code zero, nine OK
+and zero changed or unhandled failures. Strict production lint passed these three
+new files with the existing tooling. The external Cryptography DSA warning
+remains unresolved. Source checks do not prove a live DNS read or retirement;
+formal end-to-end acceptance remains pending.
 
 ## Acceptance tests
 

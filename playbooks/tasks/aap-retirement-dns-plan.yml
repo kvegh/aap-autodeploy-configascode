@@ -1,0 +1,39 @@
+---
+# Shared with the synthetic fixture so tests execute these actual checks.
+# No API writes; see ../../README.md#retirement-dns-review.
+- name: Refuse incomplete or malformed DNS results
+  ansible.builtin.assert:
+    that:
+      - retire_dns_version is match('^v[0-9]{2}$')
+      - retire_dns_owner_ip is string and retire_dns_owner_ip | length > 0
+      - retire_dns_response.status == 200
+      - retire_dns_response.json is mapping
+      - retire_dns_response.json.totalPages | default(1) | int <= 1
+      - retire_dns_response.json['items'] is sequence and retire_dns_response.json['items'] is not string
+    quiet: true
+  no_log: true
+
+- name: Select only complete version labels exactly as normal retirement does
+  ansible.builtin.set_fact:
+    retire_dns_matches: >-
+      {{ retire_dns_response.json['items'] | selectattr('name', 'search',
+         '(^|[.])' ~ retire_dns_version ~ '([.]|$)') | list }}
+  no_log: true
+
+- name: Reject selected records that point outside the expected owner
+  ansible.builtin.assert:
+    that:
+      - item.data == retire_dns_owner_ip
+    fail_msg: A selected DNS record points outside the expected hypervisor. Stop before retirement.
+    quiet: true
+  loop: "{{ retire_dns_matches }}"
+  no_log: true
+
+- name: Show selected names and owner agreement without addresses or credentials
+  ansible.builtin.debug:
+    msg:
+      selected_version: "{{ retire_dns_version }}"
+      record_names: "{{ retire_dns_matches | map(attribute='name') | list }}"
+      record_count: "{{ retire_dns_matches | length }}"
+      matches_expected_owner_ip: true
+  no_log: false

@@ -1,0 +1,67 @@
+---
+- name: Check the real read-only DNS retirement selection and failure boundaries
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    retire_dns_version: v43
+    retire_dns_owner_ip: 192.0.2.1
+    retire_dns_response:
+      status: 200
+      json:
+        totalPages: 1
+        items:
+          - {name: aap27.v43, data: 192.0.2.1}
+          - {name: app.v43.api, data: 192.0.2.1}
+          - {name: aap27.v44, data: 192.0.2.2}
+          - {name: aap27.v430, data: 192.0.2.2}
+          - {name: aap27.prefixv43, data: 192.0.2.2}
+  tasks:
+    - name: Execute the production plan checks with safe synthetic records
+      ansible.builtin.import_tasks: ../playbooks/tasks/aap-retirement-dns-plan.yml
+
+    - name: Confirm that unrelated and partial version labels are excluded
+      ansible.builtin.assert:
+        that:
+          - retire_dns_matches | map(attribute='name') | list == ['aap27.v43', 'app.v43.api']
+        quiet: true
+
+    - name: Reject a selected name that points to another owner
+      block:
+        - name: Check the foreign record through the actual production tasks
+          ansible.builtin.import_tasks: ../playbooks/tasks/aap-retirement-dns-plan.yml
+          vars:
+            retire_dns_response:
+              status: 200
+              json:
+                totalPages: 1
+                items: [{name: app.v43, data: 192.0.2.2}]
+
+        - name: Reject an unexpectedly accepted foreign record
+          ansible.builtin.fail:
+            msg: The foreign record was incorrectly accepted.
+      rescue:
+        - name: Require rejection at the owner check
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Reject selected records that point outside the expected owner'
+            quiet: true
+
+    - name: Reject a partial zone response
+      block:
+        - name: Check pagination through the actual production tasks
+          ansible.builtin.import_tasks: ../playbooks/tasks/aap-retirement-dns-plan.yml
+          vars:
+            retire_dns_response:
+              status: 200
+              json:
+                totalPages: 2
+                items: []
+
+        - name: Reject unexpectedly accepted pagination
+          ansible.builtin.fail:
+            msg: The incomplete page was incorrectly accepted.
+      rescue:
+        - name: Require rejection before record selection
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Refuse incomplete or malformed DNS results'
+            quiet: true

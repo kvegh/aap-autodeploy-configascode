@@ -1,5 +1,30 @@
 # Design decisions history
 
+## Review retirement DNS before the authorized rebuild — 2026-12-17 17:36 CET
+
+The approved complete deployment test needs the existing generic AAP retirement
+path while preserving the separately restricted test alias. The parent agent
+authorized a bounded read-only DNS plan after source inspection showed that
+ordinary retirement has no list-only interface and check mode would simulate
+unrelated cleanup without displaying its protected DNS selection.
+
+Version 1.16.0 adds one native playbook and a small shared task file. The task
+file lets the meaningful synthetic fixture execute the actual selection and
+rejection logic. It reads only through the existing GoDaddy v3 GET capability,
+checks explicit AAP/hypervisor ownership, rejects incomplete pagination and
+records pointing outside that owner, and exposes only sanitized names/counts.
+A helper, framework, new credential source or dependency is unnecessary. The
+private companion supplies the separately staged diagnostic and generic cleanup
+templates; the existing restricted retirement aliases are unchanged.
+
+The DNS fixture passed nine OK, zero changed, zero unhandled failures and two
+expected rescues. Strict production lint passed all three new files using the
+existing core 2.20 tooling. The external Cryptography DSA warning remains. No
+live diagnostic, retirement or AAP configuration change was performed by this
+source delivery. Full review and end-to-end acceptance remain incomplete.
+Implementation `29ce5a014e1a1af2c3d61001df50668d94d5403a` was published and
+verified through a fresh SSH main-branch read.
+
 ## Check protected TRA-dev inputs before deployment — 2026-12-17 CET
 
 Version 1.15.0 adds a localhost-only preflight using the existing repository and
@@ -20,7 +45,8 @@ files. Initial fixture indentation and a core2.20 dictionary-method name clash
 were corrected before publication. The existing external Cryptography DSA
 warning remains unresolved. No live profile was decrypted or diagnostic job
 launched by this source delivery; formal full acceptance remains incomplete.
-Implementation publication will be recorded after its commit is known.
+Implementation `29ce5a014e1a1af2c3d61001df50668d94d5403a` was published and
+verified through a fresh SSH main-branch read.
 
 
 ## Record the next complete deployment test scope — 2026-12-17 CET

@@ -1,0 +1,42 @@
+---
+# GoDaddy v3 zone listing has no suitable collection module in the selected EE.
+# Native uri reads only; see ../README.md#retirement-dns-review.
+- name: Review the DNS records selected by AAP retirement without changing them
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  no_log: true
+  tasks:
+    - name: Require one existing AAP on the explicitly expected hypervisor
+      ansible.builtin.assert:
+        that:
+          - vm_names is string and vm_names is match('^aap[0-9]+-v[0-9]{2}$')
+          - vm_names in groups.get('aap_vms', [])
+          - retire_dns_expected_owner in groups.get('hypervisors', [])
+          - hostvars[vm_names].vm_hypervisor == retire_dns_expected_owner
+          - hostvars[vm_names].aap_vm_version == vm_names.split('-')[-1]
+        fail_msg: Supply one existing AAP and its expected inventory hypervisor.
+        quiet: true
+
+    - name: Read one complete page of the zone A records using the existing DNS credential
+      ansible.builtin.uri:
+        url: >-
+          https://api.godaddy.com/v3/domains/zones/{{ hostvars[vm_names].dns_zone | urlencode
+          }}/dns-records?type=A&page=1&pageSize=100&totalRequired=true
+        headers:
+          Authorization: "Bearer {{ dns_godaddy_token }}"
+        method: GET
+        follow_redirects: none
+        unredirected_headers: [Authorization]
+        use_netrc: false
+        validate_certs: true
+        timeout: 30
+      register: retire_dns_response
+      check_mode: false
+      changed_when: false
+
+    - name: Check the exact deletion selection and report a protected summary
+      ansible.builtin.import_tasks: tasks/aap-retirement-dns-plan.yml
+      vars:
+        retire_dns_version: "{{ hostvars[vm_names].aap_vm_version }}"
+        retire_dns_owner_ip: "{{ hostvars[retire_dns_expected_owner].robot_expected_server_ip }}"
