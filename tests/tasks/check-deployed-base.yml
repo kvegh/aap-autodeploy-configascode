@@ -11,7 +11,7 @@
         playbook: playbooks/usecase-deploy.yml
         inventory: AAP Base
         credentials: [AutoDeploy - CaC repository, aap_autodeploy_configascode-secrets CaC vault cred]
-      Update Use Case Survey:
+      Update Deployable AAP UseCase Catalog:
         playbook: playbooks/usecase-survey-update.yml
         inventory: AAP Base
         credentials: [AutoDeploy - CaC repository, AutoDeploy - AAP API]

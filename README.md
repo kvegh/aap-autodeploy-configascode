@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.10.3** is in development. We are porting AutoDeploy stage by
+Version **1.10.4** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -23,7 +23,7 @@ The agreed design has two parts.
 **Deploy defined UseCases to AAP** job template. Each managed AAP must be able to
 deploy selected AAP use cases to itself or any other managed AAP.
 
-Base also provides **Update Use Case Survey**. The first
+Base also provides **Update Deployable AAP UseCase Catalog**. The first
 **Deploy defined UseCases to AAP** form must offer `autodeploy` and `tra-dev` with
 no preselection. Enter one target AAP inventory name. Selecting
 [TRA-dev](#optional-tra-dev-deployment) installs a template for later use.
@@ -172,8 +172,7 @@ AutoDeploy uses the same repository and ref as Base. It reads its own
 stages under `usecases/autodeploy/` so Base stays separate.
 
 Stage 70 reads the catalog, installs the survey and verifies it. After
-publishing reviewed catalog changes, run **Update Use Case
-Survey** on each AAP that offers the choices. It takes no input and reads
+publishing reviewed catalog changes, run **Update Deployable AAP UseCase Catalog** on each AAP that offers the choices. It takes no input and reads
 the private repository and the local AAP API using the Base credentials.
 It updates only the existing **Deploy defined UseCases to AAP** survey. It stops
 on missing or invalid entries. No assignment, Hub sync or guest creation

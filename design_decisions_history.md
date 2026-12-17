@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Update Deployable AAP UseCase Catalog — 2026-12-17 14:09 CET
+
+The user chose **Update Deployable AAP UseCase Catalog** to describe
+the choices operators see. This replaces the interim title **Update Use
+Case Survey**. Keep the existing job identity and behavior. It reads
+the private catalog and updates the local deployment survey.
+The job does not change the catalog in Git.
+
 ## Use Update Use Case Survey in Base — 2026-12-17 14:08 CET
 
 The user requested removal of the last AutoDeploy prefix from the seven
