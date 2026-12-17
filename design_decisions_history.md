@@ -12,6 +12,13 @@ Retain the protected inputs and the existing controller login boundary.
 Per user direction, inspect the original jobs through direct controller APIs.
 The proposed diagnostic playbook extension was withdrawn and never published.
 
+Implementation `08caa01` (1.18.3) was verified on main on 2026-12-18 CET.
+The encrypted reference test passed with the expected rejection of a
+controller override. All five synthetic preflight cases passed, including
+deferred references. Three entry points passed syntax checks. Strict
+production lint passed on the five selected files with local collections.
+Live acceptance was still pending at publication.
+
 ## Exercise the primary controller through a native test entry — 2026-12-17 CET
 
 Version1.18.0 adds the missing bounded acceptance entry for the already approved
