@@ -1,0 +1,25 @@
+---
+# Read the explicit latest-task window only, not older pages or event content.
+- name: Read the latest task event metadata through the native controller lookup
+  ansible.builtin.set_fact:
+    acceptance_progress_task_page: >-
+      {{ query('ansible.controller.controller_api', 'jobs/' ~ acceptance_progress_current_job.id ~ '/job_events',
+               query_params={'event': 'playbook_on_task_start', 'order_by': '-counter', 'page_size': 1},
+               return_objects=false, **acceptance_progress_login) | first }}
+
+- name: Require the requested latest-task window without accepting other event types
+  ansible.builtin.assert:
+    that:
+      - acceptance_progress_task_page.results | length <= 1
+      - acceptance_progress_task_page.results | rejectattr('event', 'equalto', 'playbook_on_task_start') | list | length == 0
+    quiet: true
+
+- name: Report only the latest task timestamp
+  ansible.builtin.debug:
+    msg:
+      job_id: "{{ acceptance_progress_current_job.id }}"
+      job_name: "{{ acceptance_progress_current_job.name }}"
+      latest_task_started: >-
+        {{ (acceptance_progress_task_page.results | first).created
+           if acceptance_progress_task_page.results | length else none }}
+  no_log: false

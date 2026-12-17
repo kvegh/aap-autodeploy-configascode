@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.18.0** is in development. We are porting AutoDeploy stage by
+Version **1.18.1** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -114,6 +114,19 @@ and three expected rejection rescues: existing secondary, changed counter and
 wrong owner. Syntax and focused strict production lint passed. Live execution
 remains unverified until the fixed source job runs. Four successful automation
 stages still require separate actual TRA guest and CCNG functional acceptance.
+
+### Check a primary operation
+
+Use `playbooks/check-primary-secondary-progress.yml` from the source with the
+same fixed identities, private repository and credentials as the acceptance
+entry. Supply the primary operation type (`workflow_jobs` or `jobs`) and
+positive integer ID reported by the test. The playbook checks the root name
+and use-case selection where applicable. It reads a maximum of 30 nodes per
+workflow and one nested workflow level. It reports names, IDs, state and
+timestamps only. A missing child has no observed start. A failed read does
+not establish a deployment failure. Never repeat the launch to obtain status.
+Run `ansible-playbook -i localhost, tests/check-primary-secondary-progress.yml`
+to check selection and pagination without a controller. Expect zero failures.
 
 ## Read-only TRA-dev input preflight
 
@@ -892,7 +905,7 @@ Deferred removal, configuration reversal and shared-setting ownership topics
 are recorded in the [Git future-work list](TODO.md).
 They do not block deployment and require no current method choice.
 
-## Approved follow-on requirements and pending CMDB design
+## Approved follow-on requirements and unified CMDB design
 
 After the current primary/secondary AAP and TRA-dev milestone, provide a generic
 DNS A-record publisher job in Base with `aap_base`, using the existing DNS
@@ -906,10 +919,11 @@ their implementation has not started.
 The user separately requires shared VM deployment and retirement jobs to update
 the actual CMDB, independently of CaC inventory. Current `cmdb_state.yml` has
 AAP assignments under each hypervisor's `aap_vms`; generic VM jobs write only
-inventory definitions. Adding a sibling `vms` map is a proposal awaiting user
-approval. A unified VM map would require an AAP-data migration. No schema has
-changed. Generic retirement currently keeps the inventory definition; AAP
-retirement removes its assignment before physical cleanup. This source behavior
+inventory definitions. The user chose one `vms` map for all guests. Migrate
+AAP roles and use cases without resetting the counter. Keep inventory groups
+unchanged. Migration must wait for the active test to finish. Generic retirement
+keeps the inventory definition. AAP retirement removes its assignment before
+physical cleanup. This source behavior
 must be distinguished from proof that a VM currently exists or cleanup succeeded.
 
 The proposed download optimization is to verify the RHEL image and AAP bundle,

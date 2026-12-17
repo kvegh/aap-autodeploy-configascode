@@ -1,0 +1,68 @@
+---
+- name: Check actual progress pagination guards without controller access
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Accept one complete bounded workflow page
+      ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-progress-page.yml
+      vars:
+        acceptance_progress_page: {next: null, count: 1, results: [{id: 1}]}
+
+    - name: Reject a partial page
+      block:
+        - name: Execute the actual guard on a paginated response
+          ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-progress-page.yml
+          vars:
+            acceptance_progress_page: {next: '/api/controller/v2/example/?page=2', count: 2, results: [{id: 1}]}
+        - name: Reject unexpectedly accepted pagination
+          ansible.builtin.fail:
+            msg: Pagination was incorrectly accepted.
+      rescue:
+        - name: Require the production page guard to reject incomplete coverage
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Refuse unknown or incomplete workflow node pagination'
+            quiet: true
+
+    - name: Accept the exact primary VM workflow without API access
+      ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-progress-root.yml
+      vars:
+        acceptance_operation_type: workflow_jobs
+        acceptance_operation_id: 7
+        acceptance_progress_root: {id: 7, type: workflow_job, name: AutoDeploy - Deploy AAP VM through Base}
+
+    - name: Accept an approved primary self-deployment job
+      ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-progress-root.yml
+      vars:
+        acceptance_primary: aap27-v40
+        acceptance_secondary: aap27-v41
+        acceptance_operation_type: jobs
+        acceptance_operation_id: 8
+        acceptance_progress_root:
+          id: 8
+          type: job
+          name: Deploy defined UseCases to AAP
+          extra_vars: '{"usecase_name":"aap_autodeploy","usecase_target_aap":"aap27-v40"}'
+
+    - name: Reject a job targeting an unrelated AAP
+      block:
+        - name: Execute the actual root selection guard
+          ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-progress-root.yml
+          vars:
+            acceptance_primary: aap27-v40
+            acceptance_secondary: aap27-v41
+            acceptance_operation_type: jobs
+            acceptance_operation_id: 9
+            acceptance_progress_root:
+              id: 9
+              type: job
+              name: Deploy defined UseCases to AAP
+              extra_vars: '{"usecase_name":"tra-dev","usecase_target_aap":"aap27-v42"}'
+        - name: Reject unexpectedly accepted unrelated target access
+          ansible.builtin.fail:
+            msg: The unrelated target was incorrectly accepted.
+      rescue:
+        - name: Require rejection at the actual selection guard
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Restrict root jobs to the three authorized use-case selections'
+            quiet: true

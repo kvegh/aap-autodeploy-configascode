@@ -2374,3 +2374,16 @@ performed. Local Cryptography dependency warnings remain visible.
 
 This is focused source validation, not a formal review, live VM acceptance
 or a successful CCNG deployment. The protected profile mismatch remains held.
+
+## Read primary deployment progress and preserve the current CMDB — 2026-12-17 CET
+
+The outer acceptance job waits for another controller. Version 1.18.1 uses
+the existing Controller lookup with the same protected inputs for one bounded
+metadata read. It avoids exporting a token or repeating any deployment. The
+local syntax check, strict lint and guard tests passed with two expected
+rejections. Live verification is pending.
+
+The user chose one VM map per hypervisor instead of separate maps. This
+requires migration and keeps AAP roles, use cases and the global counter.
+Inventory remains separate. The active acceptance test reads the old schema,
+so this decision does not change data or consumers in this patch.

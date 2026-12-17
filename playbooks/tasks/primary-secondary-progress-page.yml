@@ -1,0 +1,10 @@
+---
+- name: Refuse unknown or incomplete workflow node pagination
+  ansible.builtin.assert:
+    that:
+      - acceptance_progress_page is mapping
+      - acceptance_progress_page.next is none
+      - acceptance_progress_page.count is integer and acceptance_progress_page.count <= 30
+      - acceptance_progress_page.results | length == acceptance_progress_page.count
+    quiet: true
+    fail_msg: Workflow nodes exceed this bounded diagnostic. Stop rather than report incomplete coverage.
