@@ -129,7 +129,7 @@ list is restricted to undefined VMs. A run
 that failed before `virt_install` copies a fresh disk and prepares it again.
 Values changed later in the list (size, memory, address) are not applied to
 existing VMs: rebuild the VM. Removal (registration, destroy, DHCP entry)
-is the generic job template "AutoDeploy - Retire VMs" (role `libvirt_vm`). The setup entry point is not idempotent by design
+is the generic job template "Retire VMs" (role `libvirt_vm`). The setup entry point is not idempotent by design
 (update and possible reboot): run it on new VMs.
 
 The root filesystem device comes from the mount facts (no LVM support; the

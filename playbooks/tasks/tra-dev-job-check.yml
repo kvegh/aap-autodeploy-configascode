@@ -1,11 +1,11 @@
 ---
-# AAP can ignore a launch input missing from a survey. For Deploy VMs
+# AAP can ignore a launch input missing from a survey. For Deploy defined VMs
 # that would request every missing guest instead of the selected one.
 - name: Verify the shared Base jobs for development deployment
   no_log: true
   vars:
     tra_expected:
-      AutoDeploy - Define VM:
+      Define new VM:
         playbook: playbooks/vm-define.yml
         inventory: AAP Base
         extra_vars:
@@ -22,7 +22,7 @@
           - define_vm_address
         types: [text, text, multiplechoice, integer, integer, integer, text, text]
         optional: [define_vm_disk_gib]
-      AutoDeploy - Deploy VMs:
+      Deploy defined VMs:
         playbook: playbooks/vm-deploy.yml
         inventory: AutoDeploy
         inputs: [deploy_vm_name]
@@ -81,19 +81,19 @@
       loop_control:
         loop_var: job
 
-    - name: Require the Base images in the Define VM survey
+    - name: Require the Base images in the Define new VM survey
       ansible.builtin.assert:
         that:
           - (images.splitlines() if images is string else images) == ['rhel-9.9', 'rhel-9.4', 'windows-2022', 'windows-2025']
         quiet: true
       vars:
-        images: "{{ tra_surveys['AutoDeploy - Define VM'].spec[2].choices }}"
+        images: "{{ tra_surveys['Define new VM'].spec[2].choices }}"
 
     - name: Return the validated numeric job template IDs
       ansible.builtin.set_fact:
         tra_job_ids:
-          define: "{{ ids['AutoDeploy - Define VM'] }}"
-          create: "{{ ids['AutoDeploy - Deploy VMs'] }}"
+          define: "{{ ids['Define new VM'] }}"
+          create: "{{ ids['Deploy defined VMs'] }}"
           setup: "{{ ids['AutoDeploy - Configure RHEL OS'] }}"
       vars:
         ids: "{{ tra_templates | items2dict(key_name='name', value_name='id') }}"

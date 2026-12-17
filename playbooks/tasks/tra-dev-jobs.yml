@@ -1,5 +1,5 @@
 ---
-# Resolve all three launch targets before Define VM can change Git.
+# Resolve all three launch targets before Define new VM can change Git.
 - name: Require explicit authenticated access to the HTTPS Gateway
   ansible.builtin.assert:
     that:
@@ -21,7 +21,7 @@
     tra_templates: >-
       {{ query('ansible.controller.controller_api', 'job_templates',
                query_params={'organization__name': 'Default',
-                             'name__in': 'AutoDeploy - Define VM,AutoDeploy - Deploy VMs,AutoDeploy - Configure RHEL OS'},
+                             'name__in': 'Define new VM,Deploy defined VMs,AutoDeploy - Configure RHEL OS'},
                **tra_login) }}
     tra_surveys: {}
   no_log: true

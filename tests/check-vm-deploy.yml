@@ -34,7 +34,7 @@
       first: [demo, other]
       second: [remote]
   tasks:
-    - name: Apply the same selection as Deploy VMs
+    - name: Apply the same selection as Deploy defined VMs
       ansible.builtin.import_tasks: ../playbooks/tasks/vm-deploy-selection.yml
 
     - name: Verify the exact guest list and role inputs on each hypervisor

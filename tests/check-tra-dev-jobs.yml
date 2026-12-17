@@ -62,7 +62,7 @@
       id: 32
       inventory: 22
       extra_vars: '{}'
-      name: AutoDeploy - Deploy VMs
+      name: Deploy defined VMs
       playbook: playbooks/vm-deploy.yml
     tra_templates:
       - <<: *base_job
@@ -74,7 +74,7 @@
       - "{{ create_job | combine(job_case.job | default({})) }}"
       - <<: *base_job
         id: 31
-        name: AutoDeploy - Define VM
+        name: Define new VM
         inventory: 21
         playbook: playbooks/vm-define.yml
         extra_vars: |
@@ -82,7 +82,7 @@
           cac_repository_ref: "{{ job_case.branch | default('main') }}"
     create_input: {variable: deploy_vm_name, type: text, required: false, min: 1, default: ''}
     tra_surveys:
-      AutoDeploy - Define VM:
+      Define new VM:
         spec:
           - {variable: define_vm_name, type: text, required: true, default: ''}
           - {variable: define_vm_hypervisor, type: text, required: true, default: ''}
@@ -96,7 +96,7 @@
           - {variable: define_vm_disk_gib, type: integer, required: false, default: ''}
           - {variable: define_vm_range, type: text, required: true, default: ''}
           - {variable: define_vm_address, type: text, required: true, default: ''}
-      AutoDeploy - Deploy VMs:
+      Deploy defined VMs:
         spec:
           - "{{ create_input | combine(job_case.question | default({})) }}"
       AutoDeploy - Configure RHEL OS:

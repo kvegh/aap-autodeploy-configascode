@@ -1,5 +1,5 @@
 ---
-# Retire VMs (job template "AutoDeploy - Retire VMs"; user decisions
+# Retire VMs (job template "Retire VMs"; user decisions
 # 2026-12-09 and 2026-12-15): unregister the RHEL guests from Red Hat if they
 # answer (an unreachable guest is skipped), then on each VM's hypervisor
 # power the VM off at once and remove its definition, its files by name and

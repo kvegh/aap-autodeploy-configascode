@@ -137,7 +137,7 @@
       ansible.builtin.assert:
         that: (tra_definition is defined) == (tra_case.reject is not defined)
 
-    - name: Verify the exact Define VM arguments and saved host comparison
+    - name: Verify the exact Define new VM arguments and saved host comparison
       ansible.builtin.assert:
         that:
           - tra_definition == tra_expected_request

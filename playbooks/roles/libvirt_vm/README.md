@@ -1,8 +1,8 @@
 # Role libvirt_vm
 
 Shuts down and retires VMs on the libvirt hypervisor, for every OS. Used by
-the generic job templates "AutoDeploy - Shutdown VMs"
-(`playbooks/vm-shutdown.yml`) and "AutoDeploy - Retire VMs"
+the generic job templates "Shutdown VMs"
+(`playbooks/vm-shutdown.yml`) and "Retire VMs"
 (`playbooks/vm-retire.yml`). User decisions of 2026-12-09 (design history:
 "Generic VM job templates"). Creation stays in `rhel_vm` and `windows_vm`.
 

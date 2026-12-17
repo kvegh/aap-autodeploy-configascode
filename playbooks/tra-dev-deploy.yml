@@ -72,7 +72,7 @@
             file: "{{ tra_credentials }}/{{ item }}"
           loop: [all_creds.yml, tra-dev.yml]
 
-        # Match the inventory resolution used by Define VM. Never publish
+        # Match the inventory resolution used by Define new VM. Never publish
         # this output as job artifacts or pass it to the child templates.
         - name: Read the private YAML inventory with Ansible
           ansible.builtin.command:
@@ -126,7 +126,7 @@
           failed_when: tra_registration is failed or tra_registration.status | default('') != 'successful'
           when: not tra_defined
 
-        # Define VM already refreshed new entries. On a retry the prior
+        # Define new VM already refreshed new entries. On a retry the prior
         # run may have committed the definition but failed before import.
         - name: Recover an incomplete import and check the exact guest
           ansible.builtin.import_tasks: tasks/vm-inventory-sync.yml

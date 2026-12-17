@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.10.0** is in development. We are porting AutoDeploy stage by
+Version **1.10.1** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -20,11 +20,11 @@ The agreed design has two parts.
 ### What each new AAP must receive
 
 **Base** includes the shared VM deployment job templates and the
-**Deploy AAP UseCases** job template. Each managed AAP must be able to
+**Deploy defined UseCases to AAP** job template. Each managed AAP must be able to
 deploy selected AAP use cases to itself or any other managed AAP.
 
 Base also provides **AutoDeploy - Update Use Case Survey**. The first
-**Deploy AAP UseCases** form must offer `autodeploy` and `tra-dev` with
+**Deploy defined UseCases to AAP** form must offer `autodeploy` and `tra-dev` with
 no preselection. Enter one target AAP inventory name. Selecting
 [TRA-dev](#optional-tra-dev-deployment) installs a template for later use.
 
@@ -42,7 +42,7 @@ job template to create the AAP VM.
 
 ### Optional TRA-dev deployment
 
-Selecting **tra-dev** in **Deploy AAP UseCases** installs a single job
+Selecting **tra-dev** in **Deploy defined UseCases to AAP** installs a single job
 template on the chosen AAP. The catalog entry must point to the same
 private repository and branch as Base. Use the label `tra_dev` and only
 the `aap-content` stage. Do not assign a VM during Base setup or add an
@@ -58,9 +58,9 @@ inventory stable for the duration of a deployment.
 1. Require one matching inventory owner and a whole-file Vault profile
    in `credentials/tra-dev.yml`. Validate its SSH accounts, addresses,
    resource sizes, RHEL image, shared MAC calculation and authorized keys.
-   **Define VM** registers a missing entry. An identical existing entry
+   **Define new VM** registers a missing entry. An identical existing entry
    triggers a fresh inventory import. A conflicting definition stops the job.
-2. **Deploy VMs** receives `deploy_vm_name` for exactly that guest.
+2. **Deploy defined VMs** receives `deploy_vm_name` for exactly that guest.
    Omitting this field on a direct launch creates all missing guests.
 3. **Configure RHEL OS** receives the same name as `vm_names`. The caller
    waits for each job and stops if any job fails.
@@ -116,10 +116,10 @@ fixed. The CMDB has no per-stage path settings.
 Each project declares its own Ansible collection requirements in its
 repository.
 
-The **source AAP** is where the operator launches **Deploy AAP UseCases**.
+The **source AAP** is where the operator launches **Deploy defined UseCases to AAP**.
 The source and target can be the same AAP.
 
-One generic **Deploy AAP UseCases** job template on the source deploys
+One generic **Deploy defined UseCases to AAP** job template on the source deploys
 one catalog entry to one target per run. Each use case supplies its own
 CaC. Launch the same template again for another use case.
 Skip stages the project omits. Stop at the first failure.
@@ -137,7 +137,7 @@ For a use case with an infrastructure stage, follow these steps.
 3. Wait for the job or workflow to succeed before applying the remaining
    AAP configuration and content. Stop on failure.
 
-On each deployment, **Deploy AAP UseCases** must immediately apply the
+On each deployment, **Deploy defined UseCases to AAP** must immediately apply the
 enabled or disabled state declared in the project's CaC for each schedule
 and rulebook activation. An enabled schedule or rulebook activation can
 start jobs automatically when its conditions are met.
@@ -149,7 +149,7 @@ The current rewrite excludes automatic checks for conflicting AAP
 settings across use cases. If two use cases set different values for
 the same setting, a later deployment can overwrite the earlier value.
 
-The **Deploy AAP UseCases** form must show every implemented and reviewed
+The **Deploy defined UseCases to AAP** form must show every implemented and reviewed
 use case in the catalog. Choose one target AAP and one use case.
 An empty selection ends the job before repository access.
 
@@ -175,7 +175,7 @@ Stage 70 reads the catalog, installs the survey and verifies it. After
 publishing reviewed catalog changes, run **AutoDeploy - Update Use Case
 Survey** on each AAP that offers the choices. It takes no input and reads
 the private repository and the local AAP API using the Base credentials.
-It updates only the existing **Deploy AAP UseCases** survey. It stops
+It updates only the existing **Deploy defined UseCases to AAP** survey. It stops
 on missing or invalid entries. No assignment, Hub sync or guest creation
 occurs during a survey update. To test it, compare the two required fields
 and all choices with the catalog. Run it again and verify no changes.
@@ -187,7 +187,7 @@ success. The rewrite keeps no other use case state.
 
 ### Use case launcher
 
-[Deploy AAP UseCases](playbooks/usecase-deploy.yml) takes a single catalog
+[Deploy defined UseCases to AAP](playbooks/usecase-deploy.yml) takes a single catalog
 key (`usecase_name`) and a CMDB VM name (`usecase_target_aap`). Lists and
 the old `usecase_names` input are rejected. Launch the Base job without
 a host limit. Base supplies the private repository,
@@ -458,7 +458,7 @@ use case entry. Reserve AAP names and addresses for stage 30.
    resources and installed images. In `inventory/group_vars/all/network.yml`,
    choose the project key in `net_internal.address_ranges`. Reserve an unused
    IPv4 address in that range. Check for unmanaged devices separately.
-2. In Base, start **AutoDeploy - Define VM**. Supply the inventory name of
+2. In Base, start **Define new VM**. Supply the inventory name of
    the hypervisor, a new lowercase DNS label, the address range key and
    the IPv4 address. Use up to 63 characters for RHEL. For Windows, use
    up to 15 and include a letter. Avoid group names and special names.
@@ -470,7 +470,7 @@ use case entry. Reserve AAP names and addresses for stage 30.
    syncs **AutoDeploy Inventory from Git** and checks the enabled host,
    owner, OS group and VM settings in **AutoDeploy**. It needs no SSH
    access and creates no disk, DNS record, DHCP reservation or running VM.
-5. To provision, start **AutoDeploy - Deploy VMs** with exactly that name.
+5. To provision, start **Deploy defined VMs** with exactly that name.
    **Leaving the name blank in the form creates all missing VMs.**
    An API caller must omit `deploy_vm_name` for that behavior. A supplied
    empty string, wildcard, list or unknown name fails. For RHEL, run
@@ -528,7 +528,7 @@ vm:                           # role entry of rhel_vm or windows_vm, without nam
 
 | Playbook | Runs on | Input | Does |
 | --- | --- | --- | --- |
-| `vm-define.yml` | localhost | Define VM form | registers one new guest and verifies the inventory |
+| `vm-define.yml` | localhost | Define new VM form | registers one new guest and verifies the inventory |
 | `vm-deploy.yml` | `hypervisors` | optional `deploy_vm_name` | creates one named guest or all missing guests |
 | `vm-setup-rhel.yml` | the named VMs | `vm_names` | registers, grows and updates new RHEL VMs (after an inventory sync) |
 | `vm-shutdown.yml` | the named VMs, delegated to their hypervisor | `vm_names` | shuts down: guest, ACPI, power off (role `libvirt_vm`) |
@@ -562,12 +562,12 @@ Base supplies the Linux and local Windows pairs before optional AutoDeploy
 is installed. The Active Directory pair belongs to its use case. Stage 70
 applies the shared credentials from `aap-content/base/`. The second tree,
 `aap-content/usecase-deployer/`, defines the Git inventory source and the
-five VM job templates. Define VM uses the repository and AAP API credentials.
+five VM job templates. Define new VM uses the repository and AAP API credentials.
 The other four use AutoDeploy - Hypervisor SSH.
 
 | VM job | Additional credential | Selection |
 | --- | --- | --- |
-| Deploy VMs | Windows secondary login | One named guest or all missing guests |
+| Deploy defined VMs | Windows secondary login | One named guest or all missing guests |
 | Configure RHEL OS | Red Hat Subscription | `vm_names` |
 | Shutdown VMs | Windows secondary login | `vm_names` |
 | Retire VMs | None | `vm_names` |
@@ -592,7 +592,7 @@ check. Stop at a failed stage and inspect the result before continuing.
 1. Run hypervisor stages 11, 12, 13, 14, 20, 21 and 22 in order.
 2. Run stage 30 once for a new assignment. Check the returned version,
    CMDB and VM file. To resume, enter the assigned version. Refresh
-   the Git inventory and verify the host list before Deploy VMs, which
+   the Git inventory and verify the host list before Deploy defined VMs, which
    creates all missing guests. Run Configure RHEL OS and stage 40 with
    the exact new VM name.
 3. Use the assigned version for 50 and 51. Stage 50 shares the DNS
@@ -628,7 +628,7 @@ ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base
 Expect exit code zero and no failed tasks. The check verifies project
 sync results, the default execution environment for standard installs,
 both inventories and their labels, the Git source settings, all seven Base
-templates and the Define VM and Deploy VMs surveys. It checks each job
+templates and the Define new VM and Deploy defined VMs surveys. It checks each job
 for the expected playbook, credentials and label. It does not launch a VM job,
 refresh the inventory or deploy an optional use case.
 
@@ -681,7 +681,7 @@ Open steps (the step numbers are the ones the history uses):
 4. The separate rebuild and retirement workflows are defined. A fresh
    end-to-end run through Base must still pass without intervention.
 5. Test VM order playbook and workflow.
-- [Deploy AAP UseCases](#use-case-launcher) has a generic playbook and Base
+- [Deploy defined UseCases to AAP](#use-case-launcher) has a generic playbook and Base
   template. Base offers the two reviewed choices. The
   live use case test is pending.
 6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided

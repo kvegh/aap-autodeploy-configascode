@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Rename five Base job templates — 2026-12-17 13:53–13:57 CET
+
+The user chose **Define new VM**, **Deploy defined VMs**, **Retire VMs**
+and **Shutdown VMs** without the AutoDeploy prefix. The user also chose
+**Deploy defined UseCases to AAP**. The survey updater must find this
+name. Keep the existing form file path for compatibility with callers.
+Keep the existing ownership label. Match
+the survey titles to the template names. Preserve inputs, VM selection,
+the optional deployment name, credentials and all safeguards.
+
+The TRA-dev caller introduced in public `144120e` resolves the first two
+templates by name. The rebuild definition also references the deployment
+job. Update these references together with the Base definitions. On the
+selected installation rename the existing objects in place to retain the
+IDs and history. Reapplying all of Base could create duplicate templates
+and modify unrelated resources. Leave other installations unchanged.
+
 ## Clarify the RHEL configuration job — 2026-12-17 13:48 CET
 
 The user chose **AutoDeploy - Configure RHEL OS** to distinguish existing

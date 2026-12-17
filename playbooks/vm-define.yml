@@ -124,5 +124,5 @@
 
     - name: Confirm registration without provisioning
       ansible.builtin.debug:
-        msg: "The inventory contains the verified VM definition. Run Deploy VMs with the exact name to provision it."
+        msg: "The inventory contains the verified VM definition. Run Deploy defined VMs with the exact name to provision it."
       no_log: false  # Constant text only.

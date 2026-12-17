@@ -1,6 +1,6 @@
 ---
 # Create the VMs of the CaC inventory that do not exist yet (job template
-# "AutoDeploy - Deploy VMs"). Set deploy_vm_name for one exact inventory VM.
+# "Deploy defined VMs"). Set deploy_vm_name for one exact inventory VM.
 # Omit it for every hypervisor to create its own VMs (host variable
 # vm_hypervisor) that libvirt does not list. An
 # existing VM is left as it is, so a rerun changes nothing. Only the bare VM:

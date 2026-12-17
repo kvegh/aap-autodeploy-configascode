@@ -7,7 +7,7 @@
       verify_ssl: true
     base_ee_name: "{{ aap_bootstrap_job_environment if aap_bootstrap_image_free | default(false) | bool else 'ee-proj-aap-cac' }}"
     base_jobs:
-      Deploy AAP UseCases:
+      Deploy defined UseCases to AAP:
         playbook: playbooks/usecase-deploy.yml
         inventory: AAP Base
         credentials: [AutoDeploy - CaC repository, aap_autodeploy_configascode-secrets CaC vault cred]
@@ -15,11 +15,11 @@
         playbook: playbooks/usecase-survey-update.yml
         inventory: AAP Base
         credentials: [AutoDeploy - CaC repository, AutoDeploy - AAP API]
-      AutoDeploy - Define VM:
+      Define new VM:
         playbook: playbooks/vm-define.yml
         inventory: AAP Base
         credentials: [AutoDeploy - CaC repository, AutoDeploy - AAP API]
-      AutoDeploy - Deploy VMs:
+      Deploy defined VMs:
         playbook: playbooks/vm-deploy.yml
         inventory: AutoDeploy
         credentials: &windows_credentials [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login]
@@ -27,11 +27,11 @@
         playbook: playbooks/vm-setup-rhel.yml
         inventory: AutoDeploy
         credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Red Hat Subscription]
-      AutoDeploy - Shutdown VMs:
+      Shutdown VMs:
         playbook: playbooks/vm-shutdown.yml
         inventory: AutoDeploy
         credentials: *windows_credentials
-      AutoDeploy - Retire VMs:
+      Retire VMs:
         playbook: playbooks/vm-retire.yml
         inventory: AutoDeploy
         credentials: [AutoDeploy - Hypervisor SSH]
@@ -121,7 +121,7 @@
       ansible.builtin.include_tasks: ../../playbooks/tasks/usecase-survey-verify.yml
       when: aap_base_cmdb is defined
       vars:
-        launcher: "{{ base_templates | selectattr('name', 'equalto', 'Deploy AAP UseCases') | first }}"
+        launcher: "{{ base_templates | selectattr('name', 'equalto', 'Deploy defined UseCases to AAP') | first }}"
 
     - name: Verify that the VM forms offer only their intended inputs
       ansible.builtin.assert:
@@ -137,7 +137,7 @@
         job: "{{ base_templates | selectattr('name', 'equalto', item.name) | first }}"
         form: "{{ query('ansible.controller.controller_api', 'job_templates/' ~ job.id ~ '/survey_spec', **base_login) | first }}"
       loop:
-        - name: AutoDeploy - Define VM
+        - name: Define new VM
           inputs:
             - define_vm_name
             - define_vm_hypervisor
@@ -148,7 +148,7 @@
             - define_vm_range
             - define_vm_address
           optional: define_vm_disk_gib
-        - name: AutoDeploy - Deploy VMs
+        - name: Deploy defined VMs
           inputs: [deploy_vm_name]
           optional: deploy_vm_name
       no_log: true

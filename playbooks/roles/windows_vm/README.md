@@ -109,6 +109,6 @@ to undefined VMs). A run that failed before `virt_install` converts the
 image again over the leftover disk. Values changed later are not applied to
 existing VMs. Snapshots and activation stay in the projects; removal
 (including the UEFI NVRAM file, the stage snapshot files and the DHCP
-entries) is the generic job template "AutoDeploy - Retire VMs" (role
+entries) is the generic job template "Retire VMs" (role
 `libvirt_vm`). The former NIC check of
 existing VMs (Active Directory) is dropped (user decision 2026-12-08).

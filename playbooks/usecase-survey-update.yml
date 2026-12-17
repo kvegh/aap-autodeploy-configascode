@@ -1,6 +1,6 @@
 ---
 # No target input. The Base API credential belongs to the local AAP.
-- name: Update the local Deploy AAP UseCases survey from the shared catalog
+- name: Update the local Deploy defined UseCases to AAP survey from the shared catalog
   hosts: localhost
   connection: local
   gather_facts: false
@@ -35,7 +35,7 @@
           ansible.builtin.set_fact:
             survey_job: >-
               {{ query('ansible.controller.controller_api', 'job_templates',
-                 query_params={'organization__name': 'Default', 'name': 'Deploy AAP UseCases'},
+                 query_params={'organization__name': 'Default', 'name': 'Deploy defined UseCases to AAP'},
                  expect_one=true, **base_login) | first }}
 
         - name: Refuse a different launcher or configuration repository

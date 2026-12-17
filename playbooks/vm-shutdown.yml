@@ -1,5 +1,5 @@
 ---
-# Shut VMs down (job template "AutoDeploy - Shutdown VMs"). OS-independent,
+# Shut VMs down (job template "Shutdown VMs"). OS-independent,
 # escalating (user decision 2026-12-09): from inside the guest, at most one
 # minute; still running: ACPI power button, at most one minute; still
 # running: power off (role libvirt_vm, tasks_from shutdown, on the VM's
