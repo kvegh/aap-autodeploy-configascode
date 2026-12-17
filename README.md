@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.16.2** is in development. We are porting AutoDeploy stage by
+Version **1.17.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -27,9 +27,59 @@ Both installations must retain a snapshot immediately before Base.
 The primary AAP deploys `aap_autodeploy` to itself, then deploys
 `aap_autodeploy` and `tra-dev` to the secondary AAP. Verify the actual TRA guest
 and CCNG functional workflows, job outcomes and preservation boundaries.
-This is the planned acceptance scope. It has not started or passed. Exact
+This is the acceptance scope. The authorized rebuild has started; the complete
+sequence has not passed. Exact
 targets, destructive authorization and execution state belong in protected
 project records. This plan adds no runtime workflow or address-management table.
+
+## TRA-dev profile alignment
+
+`playbooks/tra-dev-cac-align.yml` maintains only encrypted
+`credentials/tra-dev.yml` in the selected private repository. Use a fixed normal
+AAP job with an empty inventory, the existing repository credential, native Vault
+credential and the verified project EE. Fix `cac_repository`,
+`cac_repository_ref` and `tra_align_owner` in private CaC. No controller API or
+SSH credential is required. This maintenance job does not deploy a guest.
+
+Check mode builds and validates a candidate without writing Git. A normal run
+commits only when the profile needs the approved changes: RHEL 9.9 image,
+selected owner's Base automation address/user/port, matching guest automation
+user/keys, and a literal reference to the existing Linux automation private key.
+For HTTPS, it also aligns the declared public IPv4 with that owner. It preserves
+VM name, fixed MAC/IP, resources, public FQDN, SSH arguments, host checking,
+persistent Git-key fields/references and every other setting. Shared credentials
+remain byte-identical. An incompatible unchanged setting still stops the job.
+
+The job pins the branch and profile blob, validates the existing shared Vault
+password against the encrypted profile, and parses raw data without expanding
+its references. `!unsafe`/`!vault` markers are refused before editing. A tiny
+public reference YAML file is read as data because a trusted Jinja constant
+could otherwise materialize the automation key. Only encrypted candidate and
+unchanged credential bytes enter mode-0600 scratch files. The actual deployment
+loader, shared VM/profile checks and existing Setup routing guards must pass.
+Setup-owned scratch references remain deferred; mapping-type and allowed-field
+checks inspect keys without rendering complete connection dictionaries.
+
+The native collections do not expose the atomic GitHub cross-file branch-head
+comparison needed here. The job reuses the existing GraphQL
+[`expectedHeadOid` operation](https://docs.github.com/en/graphql/reference/commits#createcommitonbranchinput)
+from Define new VM, adding only the ciphertext profile. A concurrent change
+fails without retry. Fresh branch and ciphertext readback are required after
+submission. A readback failure can follow a successful commit: inspect the
+private branch before retrying. An already aligned profile causes no Git write.
+All job-created scratch is removed on success or task failure; protected values
+and raw errors remain hidden.
+
+Run `ansible-playbook -i localhost, tests/check-tra-dev-align.yml` with the
+existing project EE dependencies. It uses synthetic encrypted profiles only,
+checks candidate-only behavior without a Git credential, identity/key/reference
+preservation, unchanged source/shared bytes, unsupported-marker and incompatible
+network refusals, semantic idempotence and the actual CAS-result rejection guard.
+Expect 14 OK, zero failures and one expected rescued CAS refusal.
+The profile/preflight regressions also cover deferred Setup scratch references
+and rejection of unsupported SSH fields. Live AAP execution and a real GitHub
+CAS conflict are separate unverified checks; source fixtures are not full formal
+review or guest/CCNG acceptance.
 
 ## Read-only TRA-dev input preflight
 

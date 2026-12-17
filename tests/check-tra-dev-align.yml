@@ -1,0 +1,178 @@
+---
+# All files and secrets below are synthetic; no Git/API credential is supplied.
+- name: Verify native encrypted profile candidate and refusal behavior
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    fixture_owner:
+      host_automation_user: automation
+      host_authorized_keys:
+        automation:
+          - synthetic-public
+      ansible_connection: ssh
+      ansible_host: 192.0.2.10
+      ansible_port: 2222
+      host_ssh_port: 2222
+      images_download:
+        - dest: /opt/images/rhel-9.9-x86_64-kvm.qcow2
+      net_internal:
+        domain: example.invalid
+        address: 198.51.100.1
+        netmask: 255.255.255.0
+        mac: '52:54:00:00:00:01'
+        dhcp_start: 198.51.100.200
+        dhcp_end: 198.51.100.254
+        aap_address_range:
+          start: 198.51.100.100
+          end: 198.51.100.199
+        address_ranges:
+          dev_tra_misc:
+            start: 198.51.100.70
+            end: 198.51.100.79
+  tasks:
+    - name: Create the isolated test tree
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .tra-align-test
+      register: fixture_root
+
+    - name: Exercise candidate-only validation and refusal without Git access
+      block:
+        - name: Create synthetic repository directories
+          ansible.builtin.file:
+            path: "{{ fixture_root.path }}/{{ item }}"
+            state: directory
+            mode: '0700'
+          loop:
+            - valid/credentials
+            - valid/inventory
+            - tagged/credentials
+            - tagged/inventory
+            - drift/credentials
+            - drift/inventory
+            - aligned/credentials
+            - aligned/inventory
+
+        - name: Read the literal synthetic profile without templating it
+          ansible.builtin.slurp:
+            src: "{{ playbook_dir }}/fixtures/tra-dev-align-profile.yml"
+          register: fixture_profile
+
+        - name: Write encrypted profile variants
+          ansible.builtin.copy:
+            content: "{{ plaintext | ansible.builtin.vault('fixture-password', vault_id='cac') }}"
+            dest: "{{ fixture_root.path }}/{{ item }}/credentials/tra-dev.yml"
+            decrypt: false
+            mode: '0600'
+          vars:
+            aligned_plaintext: >-
+              {{ fixture_profile.content | b64decode
+                 | replace('rhel-9.4-', 'rhel-9.9-') | replace('192.0.2.99', '192.0.2.10')
+                 | replace('ansible_user: legacy', 'ansible_user: automation') | replace('rhel_vm_user: legacy', 'rhel_vm_user: automation')
+                 | replace('legacy-public', 'synthetic-public') | replace('vaulted_legacy_login', 'vaulted_linux_login') }}
+            plaintext: >-
+              {{ aligned_plaintext if item == 'aligned' else
+                 ((fixture_profile.content | b64decode | regex_replace('rhel_vm_network: internal', 'rhel_vm_network: other'))
+                 if item == 'drift' else (fixture_profile.content | b64decode ~
+                 ('\ncommand_center_fixture_marker: "!unsafe marker"\n' if item == 'tagged' else ''))) }}
+          loop: [valid, tagged, drift, aligned]
+          no_log: true
+
+        - name: Write only synthetic shared sources
+          ansible.builtin.copy:
+            content: "{{ fixture_credentials | to_nice_yaml }}"
+            dest: "{{ fixture_root.path }}/{{ item }}/credentials/all_creds.yml"
+            mode: '0600'
+          vars:
+            fixture_credentials:
+              vaulted_cac_vault_password: fixture-password
+              vaulted_linux_login: synthetic-automation-key
+              vaulted_existing_git_private: synthetic-persistent-git-private
+              vaulted_existing_git_public: synthetic-persistent-git-public
+          loop: [valid, tagged, drift, aligned]
+
+        - name: Write the selected synthetic owner inventory
+          ansible.builtin.copy:
+            content: "{{ {'all': {'children': {'hypervisors': {'hosts': {'first': fixture_owner}}, 'rhel_vms': {'hosts': {}}}}} | to_nice_yaml }}"
+            dest: "{{ fixture_root.path }}/{{ item }}/inventory/hosts.yml"
+            mode: '0600'
+          loop: [valid, tagged, drift, aligned]
+
+        - name: Write a temporary synthetic Vault password
+          ansible.builtin.copy:
+            content: fixture-password
+            dest: "{{ fixture_root.path }}/password"
+            mode: '0600'
+
+        - name: Remember all source credential bytes before candidate-only runs
+          ansible.builtin.slurp:
+            src: "{{ fixture_root.path }}/{{ item }}"
+          loop: [valid/credentials/tra-dev.yml, valid/credentials/all_creds.yml, tagged/credentials/tra-dev.yml, drift/credentials/tra-dev.yml]
+          register: original_bytes
+
+        - name: Run the real alignment entry without a repository credential
+          ansible.builtin.command:
+            argv:
+              - ansible-playbook
+              - -i
+              - localhost,
+              - "{{ playbook_dir }}/../playbooks/tra-dev-cac-align.yml"
+              - --check
+              - --vault-password-file
+              - "{{ fixture_root.path }}/password"
+              - -e
+              - >-
+                {{ {'cac_repository':'example/config', 'cac_repository_ref':'main', 'tra_align_owner':'first',
+                    'cac_repository_path':fixture_root.path ~ '/' ~ item} | to_json }}
+          loop: [valid, tagged, drift, aligned]
+          register: alignment_runs
+          failed_when: false
+          changed_when: false
+
+        - name: Require actual candidate acceptance and both early refusals
+          ansible.builtin.assert:
+            that:
+              - alignment_runs.results[0].rc == 0
+              - "'Jinja constant strings' not in alignment_runs.results[0].stderr"
+              - "'\"candidate_only\": true' in alignment_runs.results[0].stdout"
+              - alignment_runs.results[1].rc != 0
+              - alignment_runs.results[2].rc != 0
+              - alignment_runs.results[3].rc == 0
+              - "'\"profile_change_required\": false' in alignment_runs.results[3].stdout"
+            fail_msg: "{{ alignment_runs.results[0].stdout ~ alignment_runs.results[0].stderr }}"
+
+        - name: Recheck all original bytes after validation
+          ansible.builtin.slurp:
+            src: "{{ fixture_root.path }}/{{ item }}"
+          loop: [valid/credentials/tra-dev.yml, valid/credentials/all_creds.yml, tagged/credentials/tra-dev.yml, drift/credentials/tra-dev.yml]
+          register: preserved_bytes
+
+        - name: Require no source or shared-key write in check mode
+          ansible.builtin.assert:
+            that: original_bytes.results | map(attribute='content') | list == preserved_bytes.results | map(attribute='content') | list
+      always:
+        - name: Remove only this test tree
+          ansible.builtin.file:
+            path: "{{ fixture_root.path }}"
+            state: absent
+
+- name: Reject a Git CAS conflict without treating it as success
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Exercise the same native publication result guard
+      block:
+        - name: Check a simulated GitHub head conflict
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-align-commit-result.yml
+          vars:
+            tra_align_commit: {status: 200, json: {errors: [{message: simulated-conflict}]}}
+        - name: Stop if the conflict was accepted
+          ansible.builtin.fail:
+            msg: The Git head conflict must fail without a retry.
+      rescue:
+        - name: Require rejection at the actual commit-result guard
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the atomic candidate commit to succeed'
+            quiet: true

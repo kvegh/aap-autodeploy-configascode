@@ -1,0 +1,9 @@
+---
+- name: Require the atomic candidate commit to succeed
+  ansible.builtin.assert:
+    that:
+      - tra_align_commit.status | default(0) == 200
+      - tra_align_commit.json.errors is not defined
+      - tra_align_commit.json.data.createCommitOnBranch.commit.oid is defined
+    quiet: true
+    fail_msg: Encrypted profile publication failed or the repository changed. No retry was attempted.

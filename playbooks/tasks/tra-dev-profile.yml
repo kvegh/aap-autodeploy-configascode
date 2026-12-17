@@ -30,16 +30,17 @@
   block:
     # Setup passes these mappings to Ansible. Extra connection variables
     # could redirect a job even if the declared address and user match.
+    # Inspect keys directly: Setup defines deferred scratch paths later.
+    # A loop over whole mappings would prematurely render those nested values.
     - name: Restrict the profile to the supported SSH connection fields
       ansible.builtin.assert:
         that:
-          - item is mapping
-          - item.keys() | difference(tra_connection_keys) | length == 0
+          - agentic_hypervisor_connection is mapping
+          - agentic_hypervisor_connection.keys() | difference(tra_connection_keys) | length == 0
+          - agentic_guest_connection is mapping
+          - agentic_guest_connection.keys() | difference(tra_connection_keys) | length == 0
         quiet: true
         fail_msg: Supply only the supported development SSH connection fields.
-      loop:
-        - "{{ agentic_hypervisor_connection }}"
-        - "{{ agentic_guest_connection }}"
 
     - name: Require an explicit RHEL profile and exactly one matching hypervisor address
       ansible.builtin.assert:

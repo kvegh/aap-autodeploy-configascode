@@ -1,5 +1,47 @@
 # Design decisions history
 
+## Align only the approved TRA-dev provisioning fields — 2026-12-17 CET
+
+Version 1.17.0 supplies a native maintenance job using the existing repository
+and Vault credentials. The user reaffirmed the standing RHEL 9.9 choice; the
+existing Base automation identity and selected-owner test scope already apply.
+No new OS, access, credential source or provisioner is selected. Only the
+approved profile leaves change. Fixed VM identity/resources, persistent Git
+keys, SSH trust/arguments, FQDN and all other settings remain protected by
+preservation checks. Native filters/modules and the existing GraphQL CAS pattern
+are sufficient; no custom helper or migration framework is introduced.
+
+Actual diagnostics identified a Setup-owned deferred scratch reference, rather
+than an unsupported SSH key. The wrapper's loop over entire connection mappings
+rendered that value before Setup created the directory. Inspect mapping types
+and key sets directly instead. All original schema restrictions remain; no
+field is removed and no trust option changes. Synthetic regressions distinguish
+valid deferred references from required undefined inputs and unsupported fields.
+
+The alignment job validates the existing encryption source, pins the branch and
+blob, preserves literal template references, stages encrypted candidate data and
+unchanged shared bytes privately, runs actual profile/VM/Setup guards before a
+write, and commits only ciphertext with an exact branch comparison. Normal
+unchanged state skips writing; check mode never writes Git. Fresh remote branch
+and ciphertext checks follow submission. Conflicts fail without retries.
+
+A synthetic fixture caught early key materialization from a trusted Jinja
+constant. A three-line public reference YAML file read through slurp/from_yaml
+preserves that reference as untrusted data instead. Candidate checks explicitly
+reject materialized key data. This fix preceded any real profile write.
+Independent read-only agent review found no further concrete blocker in the
+bounded candidate/write/readback path; it did not establish runtime acceptance.
+The alignment fixture passed 14 OK, zero failures and one expected rescued CAS
+refusal. It covered candidate-only execution without a Git credential, identity
+and shared-byte preservation, literal references, marker/network refusals and
+an already aligned profile reporting no required Git change. Existing profile
+and preflight regressions passed, including genuine deferred Setup scratch and
+required-undefined cases. Focused offline strict production lint passed 13
+files. The existing external Cryptography DSA warning remains. No real profile
+or GitHub operation was performed during source validation; live AAP/CAS and
+full formal acceptance remain unverified. Implementation commit: pending publication.
+
+
 ## Classify lazy connection-reference failures safely — 2026-12-17 CET
 
 Patch 1.16.2 keeps all profile, type and SSH guards intact. A connection mapping

@@ -1,0 +1,55 @@
+---
+# Raw data comes from slurp/unvault/from_yaml, not include_vars: preserve literal
+# Jinja references while changing only the approved Base provisioning fields.
+- name: Require an explicit existing Base owner and automation identity
+  ansible.builtin.assert:
+    that:
+      - tra_align_owner in vm_catalog.hypervisors.hosts
+      - tra_align_base.host_automation_user is string and tra_align_base.host_automation_user | length > 0
+      - tra_align_base.host_authorized_keys[tra_align_base.host_automation_user] | length > 0
+      - "'/opt/images/rhel-9.9-x86_64-kvm.qcow2' in tra_align_base.images_download | map(attribute='dest') | list"
+      - tra_align_original.keys() | reject('match', '^(agentic_|command_center_|rhel_vm_)') | list == []
+      - tra_align_original.agentic_hypervisor_connection is mapping
+      - tra_align_original.agentic_guest_connection is mapping
+      - tra_align_original.agentic_vm is mapping
+    quiet: true
+
+- name: Build only the approved Base provisioning changes
+  ansible.builtin.set_fact:
+    tra_align_candidate: >-
+      {{ tra_align_original | combine({
+           'agentic_vm': tra_align_original.agentic_vm | combine({'image':'/opt/images/rhel-9.9-x86_64-kvm.qcow2'}),
+           'agentic_hypervisor_connection': tra_align_original.agentic_hypervisor_connection | combine({
+              'ansible_host':tra_align_address, 'ansible_user':tra_align_base.host_automation_user, 'ansible_port':tra_align_port}),
+           'agentic_guest_connection': tra_align_original.agentic_guest_connection | combine({'ansible_user':tra_align_base.host_automation_user}),
+           'rhel_vm_user':tra_align_base.host_automation_user,
+           'rhel_vm_user_keys':tra_align_base.host_authorized_keys[tra_align_base.host_automation_user],
+           'agentic_ssh_private_key':tra_align_reference.agentic_ssh_private_key
+         }, {'agentic_public_ipv4':tra_align_address} if tra_align_original.agentic_publish_https | default(false) | bool else {}) }}
+
+- name: Require exact preservation outside the approved paths
+  ansible.builtin.assert:
+    that:
+      - tra_align_candidate.agentic_ssh_private_key == tra_align_reference.agentic_ssh_private_key
+      - tra_align_candidate.agentic_ssh_private_key.startswith('{')
+      - tra_align_candidate.agentic_ssh_private_key != vaulted_linux_login
+      - tra_align_candidate.agentic_vm | combine({'image':tra_align_original.agentic_vm.image}) == tra_align_original.agentic_vm
+      - >-
+        tra_align_candidate.agentic_hypervisor_connection | dict2items | rejectattr('key','in', ['ansible_host','ansible_user','ansible_port']) | items2dict ==
+        tra_align_original.agentic_hypervisor_connection | dict2items | rejectattr('key','in', ['ansible_host','ansible_user','ansible_port']) | items2dict
+      - >-
+        tra_align_candidate.agentic_guest_connection | combine({'ansible_user':tra_align_original.agentic_guest_connection.ansible_user})
+        == tra_align_original.agentic_guest_connection
+      - >-
+        tra_align_candidate | dict2items | rejectattr('key','in', tra_align_fields) | items2dict ==
+        tra_align_original | dict2items | rejectattr('key','in', tra_align_fields) | items2dict
+    quiet: true
+  vars:
+    tra_align_fields:
+      - agentic_vm
+      - agentic_hypervisor_connection
+      - agentic_guest_connection
+      - rhel_vm_user
+      - rhel_vm_user_keys
+      - agentic_ssh_private_key
+      - agentic_public_ipv4

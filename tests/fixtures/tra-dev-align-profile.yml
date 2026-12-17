@@ -1,0 +1,38 @@
+---
+# Synthetic protected profile input. Read with slurp before fixture encryption.
+agentic_target: example-dev
+agentic_vm:
+  name: example-dev
+  image: /opt/images/rhel-9.4-x86_64-kvm.qcow2
+  ip: 198.51.100.70
+  mac: '52:54:00:11:22:33'
+  vcpus: 2
+  memory_mib: 8192
+  disk_size: 20G
+agentic_hypervisor_connection:
+  ansible_host: 192.0.2.99
+  ansible_user: legacy
+  ansible_port: 2222
+  ansible_host_key_checking: true
+  ansible_ssh_common_args: '-o UserKnownHostsFile={{ agentic_deployment_scratch.path }}/known_hosts -o StrictHostKeyChecking=yes'
+agentic_guest_connection:
+  ansible_host: 198.51.100.70
+  ansible_user: legacy
+  ansible_port: 22
+  ansible_ssh_common_args: '-o UserKnownHostsFile={{ agentic_deployment_scratch.path }}/known_hosts -o StrictHostKeyChecking=yes'
+rhel_vm_user: legacy
+rhel_vm_user_keys: [legacy-public]
+rhel_vm_domain: example.invalid
+rhel_vm_network: internal
+agentic_ssh_private_key: '{{ vaulted_legacy_login }}'
+agentic_git_ssh_private_key: '{{ vaulted_existing_git_private }}'
+agentic_git_ssh_public_key: '{{ vaulted_existing_git_public }}'
+agentic_user: development
+agentic_home: /home/development
+agentic_publish_https: true
+agentic_public_ipv4: 192.0.2.99
+agentic_public_fqdn: development.example.invalid
+command_center_user: development
+command_center_revision: main
+command_center_public_origin: https://development.example.invalid
+command_center_shared_instructions_file: /home/development/ccng-wd/AGENTS.md
