@@ -1,0 +1,64 @@
+---
+- name: Check rebuild selection without a provider, VM or controller
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    aap_version_short: '27'
+    autodeploy_deployment_version: v43
+    vm_names: aap27-v43
+  tasks:
+    - name: Define a sample empty hypervisor
+      ansible.builtin.add_host:
+        name: localhost
+        groups: hypervisors
+
+    - name: Allow an empty target before reinstall
+      ansible.builtin.import_tasks: ../playbooks/tasks/rebuild-inventory.yml
+      vars:
+        rebuild_before_install: true
+
+    - name: Add the assigned guest to the sample inventory
+      ansible.builtin.add_host:
+        name: aap27-v43
+        groups: [vms, aap_vms, rhel_vms]
+        vm_hypervisor: localhost
+
+    - name: Allow the assigned guest after synchronization
+      ansible.builtin.import_tasks: ../playbooks/tasks/rebuild-inventory.yml
+      vars:
+        rebuild_before_install: false
+
+    - name: Check the rejection of a guest before reinstall
+      block:
+        - name: Check a populated target
+          ansible.builtin.import_tasks: ../playbooks/tasks/rebuild-inventory.yml
+          vars:
+            rebuild_before_install: true
+      rescue:
+        - name: Record the expected rejection of the populated target
+          ansible.builtin.set_fact:
+            populated_rejected: true
+
+    - name: Add a leftover guest
+      ansible.builtin.add_host:
+        name: aap27-v42
+        groups: [vms, aap_vms, rhel_vms]
+        vm_hypervisor: localhost
+
+    - name: Check the rejection of an additional guest
+      block:
+        - name: Check the inventory with the leftover guest
+          ansible.builtin.import_tasks: ../playbooks/tasks/rebuild-inventory.yml
+          vars:
+            rebuild_before_install: false
+      rescue:
+        - name: Record the expected rejection of the extra guest
+          ansible.builtin.set_fact:
+            extra_rejected: true
+
+    - name: Verify both invalid inventories were rejected
+      ansible.builtin.assert:
+        that:
+          - populated_rejected | default(false)
+          - extra_rejected | default(false)

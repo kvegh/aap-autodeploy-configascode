@@ -1,0 +1,17 @@
+---
+# The rebuild workflow is for one dedicated hypervisor. The shared VM job
+# normally creates every missing guest. Refuse stale or unrelated entries.
+- name: Verify the rebuild inventory for this stage
+  ansible.builtin.assert:
+    that:
+      - groups['hypervisors'] == [inventory_hostname]
+      - groups.get('vms', []) == expected_guests
+      - groups.get('aap_vms', []) == expected_guests
+      - rebuild_before_install or autodeploy_deployment_version is match('^v[0-9]{2}$')
+      - rebuild_before_install or vm_names == 'aap' ~ aap_version_short ~ '-' ~ autodeploy_deployment_version
+      - rebuild_before_install or vm_names in groups.get('rhel_vms', [])
+      - rebuild_before_install or hostvars[vm_names].vm_hypervisor == inventory_hostname
+    fail_msg: Check the retirement result, version assignment and inventory sync before continuing the rebuild.
+    quiet: true
+  vars:
+    expected_guests: "{{ [] if rebuild_before_install else [vm_names] }}"

@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.6.1** is in development. We are porting AutoDeploy stage by
+Version **1.7.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -254,6 +254,42 @@ username and password, GoDaddy token and Drive configuration. This reduces
 the number of credential definitions but gives each job access to all four
 protected inputs. Keep all four values encrypted in the private CaC.
 
+## Rebuild through Base and retire a test AAP
+
+Use a dedicated test hypervisor with a verified provider identity, its
+private inventory and the credentials described in the companion CaC.
+Make sure there are no unrelated guests or active deployments. Keep one
+allocator active. Confirm authorization for the server erase and certificate
+registration before starting.
+
+- **AutoDeploy - Rebuild through Base** erases the selected server. Enter
+  its provider number, primary IPv4 address and `ERASE` followed by a space
+  and the server number. The workflow sets `autodeploy_rebuild: true`.
+  It requires one hypervisor and no inventory guests before reinstall.
+  Stage 30 requires an empty AAP assignment and allocates the next number.
+  Its results supply the VM name and deployment version. After inventory
+  sync, the VM job requires exactly that guest on the same hypervisor.
+  All 18 nodes must succeed through the stage 70 functional test.
+- **AutoDeploy - Retire AAP** is a separate, destructive workflow.
+  Configure the test job with `autodeploy_test_retirement: true` and
+  `retire_hypervisor` fixed to the test host. Enter one exact AAP VM name.
+  The job checks the last allocation, guest ownership and DNS destination.
+  It removes the CMDB entry, guest, associated files, web configuration,
+  certificate, A record and guest credentials. It removes the inventory
+  file last. The second node refreshes the inventory. Verify removal and
+  an unchanged counter before the next test. Retirement never starts a
+  rebuild.
+
+On failure, check the last completed operation before retrying. Repair the
+affected stage and finish the current deployment with the assigned version.
+During consecutive testing, retire that test instance only after Base
+passes. Leave the first uninterrupted successful rebuild running.
+
+With the project collections, run `ansible-playbook -i localhost,` with
+`tests/check-rebuild-inventory.yml` and `tests/check-retirement.yml`
+separately. Both use synthetic data and must succeed. Adding
+`-e vm_names=all` to the retirement test must fail before removal.
+
 ## Generic VM jobs
 
 All VMs are hosts in the private CaC inventory, in the group of their OS
@@ -405,8 +441,8 @@ Open steps (the step numbers are the ones the history uses):
    Gateway login for initial configuration. The AAP 2.7 installer requires
    the Metrics service with Controller. Dashboard configuration belongs
    to the Dashboard use case.
-4. The installation templates are defined. Workflow integration and
-   inventory refresh after instance retirement remain open.
+4. The separate rebuild and retirement workflows are defined. A fresh
+   end-to-end run through Base must still pass without intervention.
 5. Test VM order playbook and workflow.
 - [Deploy AAP UseCases](#use-case-launcher) has a generic playbook and Base
   template. The catalog is empty until a use case completes review. The

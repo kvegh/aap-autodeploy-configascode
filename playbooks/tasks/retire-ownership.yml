@@ -1,0 +1,24 @@
+---
+# A partial retirement can leave only the inventory file. The allocation
+# counter stays unchanged and ties a retry to the same last test guest.
+- name: Verify the last allocation and its inventory file before removing anything
+  ansible.builtin.assert:
+    that:
+      - retire_guest_file.aap_vms.hosts.keys() | list == [inventory_hostname]
+      - retire_guest_file.rhel_vms.hosts.keys() | list == [inventory_hostname]
+      - retire_guest_file.aap_vms.hosts[inventory_hostname].vm_hypervisor == retire_hypervisor
+      - cmdb_data.autodeploy_deployment_counter_next == (inventory_hostname[-2:] | int + 1)
+      - cmdb_data.hypervisors[retire_hypervisor].aap_vms is mapping
+      - cmdb_aap_vms == {} or cmdb_aap_vms.keys() | list == [inventory_hostname]
+      - cmdb_aap_vms == {} or cmdb_aap_vms[inventory_hostname].roles == ['guest']
+      - cmdb_aap_vms == {} or cmdb_aap_vms[inventory_hostname].usecases == []
+    fail_msg: Retirement requires the latest test guest, its matching inventory file and no assigned use cases.
+    quiet: true
+  vars:
+    retire_guest_file: "{{ (retire_inventory.json.content | b64decode | from_yaml).all.children }}"
+
+- name: Reject a conflicting CMDB assignment on another hypervisor
+  ansible.builtin.assert:
+    that: inventory_hostname not in cmdb_data.hypervisors[item].aap_vms
+    quiet: true
+  loop: "{{ cmdb_data.hypervisors.keys() | difference([retire_hypervisor]) }}"

@@ -27,6 +27,12 @@
       {%- endfor -%}
       {{ entries }}
   tasks:
+    - name: Require exactly the newly assigned VM after the inventory sync
+      ansible.builtin.import_tasks: tasks/rebuild-inventory.yml
+      vars:
+        rebuild_before_install: false
+      when: autodeploy_rebuild | default(false) | bool
+
     - name: Create the missing RHEL VMs
       ansible.builtin.include_role:
         name: rhel_vm

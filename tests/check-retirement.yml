@@ -1,0 +1,71 @@
+---
+# Supply overrides for negative checks, e.g. -e vm_names=all or -e counter=48.
+# Only in-memory inventory and production assertions run. No API requests.
+- name: Create a synthetic inventory for test retirement
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    autodeploy_test_retirement: true
+    retire_hypervisor: sample
+    vm_names: aap27-v43
+  tasks:
+    - name: Add the test hypervisor
+      ansible.builtin.add_host:
+        name: sample
+        groups: hypervisors
+        dns_host_ipv4: 192.0.2.1
+        robot_expected_server_ip: 192.0.2.1
+        robot_protected_server_ips: [192.0.2.2]
+
+    - name: Add the selected test guest
+      ansible.builtin.add_host:
+        name: aap27-v43
+        groups: [vms, rhel_vms, aap_vms]
+        vm_name: aap27-v43
+        vm_hypervisor: sample
+        dns_zone: example.invalid
+        vm_fqdn: aap27.v43.example.invalid
+
+    - name: Check the target against the synthetic inventory
+      ansible.builtin.import_tasks: ../playbooks/tasks/retire-target.yml
+
+- name: Verify the guest data when delegating checks to localhost
+  hosts: aap_vms
+  gather_facts: false
+  vars:
+    retire_hypervisor: sample
+    cmdb_aap_vms: "{{ {} if retry | default(false) | bool else {'aap27-v43': guest} }}"
+    guest:
+      roles: [guest]
+      usecases: "{{ assignments | default([]) }}"
+    cmdb_data:
+      autodeploy_deployment_counter_next: "{{ counter | default(44) | int }}"
+      hypervisors:
+        sample:
+          aap_vms: "{{ cmdb_aap_vms }}"
+    guest_file:
+      all:
+        children:
+          aap_vms:
+            hosts:
+              aap27-v43:
+                vm_hypervisor: "{{ file_owner | default('sample') }}"
+          rhel_vms:
+            hosts:
+              aap27-v43:
+    retire_inventory:
+      json:
+        content: "{{ guest_file | to_yaml | b64encode }}"
+    dns_records:
+      json:
+        items: "{{ records | default([{'name': 'aap27.v43', 'data': '192.0.2.1', 'recordId': 'example'}]) }}"
+  tasks:
+    - name: Verify inventory ownership and the latest allocation
+      ansible.builtin.import_tasks: ../playbooks/tasks/retire-ownership.yml
+      delegate_to: localhost
+
+    - name: Verify DNS ownership
+      ansible.builtin.import_tasks: ../playbooks/tasks/retire-dns-record.yml
+      delegate_to: localhost

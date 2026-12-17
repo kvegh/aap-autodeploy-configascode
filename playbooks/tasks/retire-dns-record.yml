@@ -1,0 +1,14 @@
+---
+- name: Require only the exact AAP record at the test hypervisor address
+  ansible.builtin.assert:
+    that:
+      - retire_records is sequence and retire_records is not string and retire_records is not mapping
+      - retire_records | length <= 1
+      - retire_records | length == 0 or retire_records[0].type | default('A') == 'A'
+      - retire_records | length == 0 or retire_records[0].name == inventory_hostname.replace('-v', '.v')
+      - retire_records | length == 0 or retire_records[0].data == hostvars[retire_hypervisor].dns_host_ipv4
+      - retire_records | length == 0 or retire_records[0].recordId is match('^[a-zA-Z0-9_-]+$')
+    fail_msg: The selected AAP name has an unexpected DNS record. No DNS change was made.
+    quiet: true
+  vars:
+    retire_records: "{{ dns_records.json['items'] }}"

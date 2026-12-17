@@ -32,6 +32,12 @@
   gather_facts: false
   become: false
   tasks:
+    - name: Require an empty rebuild inventory before touching the provider
+      ansible.builtin.import_tasks: tasks/rebuild-inventory.yml
+      vars:
+        rebuild_before_install: true
+      when: autodeploy_rebuild | default(false) | bool
+
     - name: Query the selected dedicated server
       community.hrobot.server_info:
         hetzner_user: "{{ robot_username }}"

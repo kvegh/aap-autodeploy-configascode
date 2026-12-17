@@ -1,5 +1,37 @@
 # Design decisions history
 
+## Simplify where the rewrite helps — 2026-12-17 09:40 CET
+
+The user confirmed that an old feature need not be ported solely because
+it exists. Reuse an existing implementation where useful. Rewrite it when
+that simplifies the project. Keep the focused checks and README here.
+Leave the old verification playbooks and guides in the previous repository
+unless a specific coverage gap justifies bringing a check across. This
+resolves the open documentation question below.
+
+## Separate retirement from a complete rebuild — 2026-12-17 09:39 CET
+
+The user directed that retirement must run separately. During testing,
+finish the current deployment through Base, retire only the previous
+test AAP, then rebuild with the next consecutive number. Stop cycling
+after the first uninterrupted success. Investigate failures and resume
+the affected stage before proceeding. This keeps removal out of the
+operator's rebuild action and avoids recreating an old guest. It requires
+an inventory refresh and verification between runs. The exact decision
+time is unknown. The time above records this update.
+
+The user previously chose one VM model, a single project label source,
+and focused tests. The deployer and credentials were reviewed together.
+Removal of individual use cases, reversal of their settings and conflict
+handling for shared AAP settings remain deferred. Retaining separate legacy
+verification playbooks and guides remains under discussion.
+
+The provider and shared VM jobs now check the rebuild inventory.
+The test retirement path checks the latest guest, its private inventory
+and exact DNS destination before mutation. The generic jobs remain
+available independently. Offline guard checks passed. Live verification
+of both workflows remains pending.
+
 ## Verification implementation — 2026-12-17 09:16 CET
 
 Commit `9395492` adds the stage 70 and standalone checks. Syntax and

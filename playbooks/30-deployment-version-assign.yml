@@ -91,6 +91,16 @@
           - cmdb_rerun_number == '' or cmdb_vm_name in cmdb_aap_vms
         fail_msg: The counter is past v99, or {{ cmdb_vm_name }} is not an AAP VM of {{ inventory_hostname }} in cmdb_state.yml.
 
+    - name: Require a new assignment on the cleared hypervisor for the rebuild workflow
+      ansible.builtin.assert:
+        that:
+          - cmdb_rerun_number == ''
+          - cmdb_data.autodeploy_deployment_counter_next | int >= 1
+          - inventory_hostname in cmdb_data.hypervisors
+          - cmdb_aap_vms == {}
+        fail_msg: Check the prior retirement and the version counter before assigning a new AAP.
+      when: autodeploy_rebuild | default(false) | bool
+
     - name: Write the next number and the new AAP VM
       ansible.builtin.uri:
         url: "{{ cmdb_api_url }}"

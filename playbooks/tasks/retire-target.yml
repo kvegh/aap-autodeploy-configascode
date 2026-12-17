@@ -1,0 +1,26 @@
+---
+# An unmatched host pattern skips guest plays. Validate on localhost first.
+- name: Require exact AAP inventory names
+  ansible.builtin.assert:
+    that:
+      - vm_names is string
+      - vm_names.split(',') | map('trim') | difference(groups['aap_vms'] | default([])) | length == 0
+    fail_msg: Supply existing AAP VM names, without groups or patterns.
+    quiet: true
+
+- name: Require a single test guest on the specified hypervisor
+  ansible.builtin.assert:
+    that:
+      - groups['hypervisors'] == [retire_hypervisor]
+      - groups['aap_vms'] == [vm_names]
+      - groups['vms'] == [vm_names]
+      - vm_names is match('^aap[0-9]+-v[0-9]{2}$')
+      - vm_names in groups['rhel_vms']
+      - hostvars[vm_names].vm_hypervisor == retire_hypervisor
+      - hostvars[vm_names].vm_name == vm_names
+      - hostvars[vm_names].vm_fqdn == vm_names.replace('-v', '.v') ~ '.' ~ hostvars[vm_names].dns_zone
+      - hostvars[retire_hypervisor].dns_host_ipv4 == hostvars[retire_hypervisor].robot_expected_server_ip
+      - hostvars[retire_hypervisor].dns_host_ipv4 not in hostvars[retire_hypervisor].robot_protected_server_ips
+    fail_msg: Supply exactly one test AAP VM on the configured test hypervisor.
+    quiet: true
+  when: autodeploy_test_retirement | default(false) | bool

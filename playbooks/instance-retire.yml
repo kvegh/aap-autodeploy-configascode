@@ -10,7 +10,8 @@
 # VM's hypervisor.
 #
 # Input: vm_names, the AAP VMs' inventory hosts, for example aap27-v43
-# (survey, required). No launch limit; sync the inventory source on launch.
+# (survey, required). No launch limit. Sync the inventory source on launch.
+# Test template constants: autodeploy_test_retirement=true, retire_hypervisor.
 #
 # Credentials: the machine credential (hypervisors, guests), "AutoDeploy -
 # CaC repository" (counter_git_username, counter_git_token; read and write)
@@ -22,6 +23,15 @@
 #   dns_zone                           DNS zone of the AAP names
 #   vm_fqdn, aap_vm_version            from group_vars/aap_vms
 
+- name: Validate retirement targets before selecting hosts or writing to Git
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Validate the requested AAP inventory names
+      ansible.builtin.import_tasks: tasks/retire-target.yml
+
 # serial: one AAP VM at a time through this play, so each read-modify-write
 # of cmdb_state.yml uses the current blob SHA.
 - name: Remove the AAP VMs from cmdb_state.yml
@@ -29,9 +39,10 @@
   serial: 1
   gather_facts: false
   vars:
+    vm_file_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/inventory/vms/{{ inventory_hostname }}.yml"
     cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
     # This VM's hypervisor entry in cmdb_state.yml, before and after.
-    cmdb_hypervisor: "{{ cmdb_data.hypervisors[vm_hypervisor] | default({}) }}"
+    cmdb_hypervisor: "{{ cmdb_data.hypervisors[hostvars[inventory_hostname].vm_hypervisor] | default({}) }}"
     cmdb_aap_vms: "{{ cmdb_hypervisor.aap_vms | default({}, true) }}"
     cmdb_aap_vms_after: "{{ cmdb_aap_vms | dict2items | rejectattr('key', 'equalto', inventory_hostname) | items2dict }}"
   tasks:
@@ -41,7 +52,7 @@
         fail_msg: "{{ inventory_hostname }} is not in group aap_vms."
         quiet: true
 
-    - name: Remove the AAP VM from its hypervisor in cmdb_state.yml
+    - name: Read the current CMDB and check the test allocation
       delegate_to: localhost
       module_defaults: &github
         ansible.builtin.uri:
@@ -64,23 +75,43 @@
           ansible.builtin.set_fact:
             cmdb_data: "{{ cmdb_file.json.content | b64decode | from_yaml }}"
 
-        # Skipped on a rerun when the AAP VM is already gone from the file.
-        - name: Write cmdb_state.yml without the AAP VM
-          ansible.builtin.uri:
-            url: "{{ cmdb_api_url }}"
-            method: PUT
-            body_format: json
-            body:
-              message: "Retire {{ inventory_hostname }}"
-              branch: "{{ cac_repository_ref }}"
-              sha: "{{ cmdb_file.json.sha }}"
-              content: >-
-                {{ (cmdb_file_comment ~ (cmdb_data | combine({'hypervisors': cmdb_data.hypervisors
-                | combine({vm_hypervisor: cmdb_hypervisor | combine({'aap_vms': cmdb_aap_vms_after})})})
-                | to_nice_yaml(indent=2))) | b64encode }}
-          changed_when: true
-          when: inventory_hostname in cmdb_aap_vms
-          no_log: true
+        - name: Verify the test guest against the latest private inventory and CMDB
+          when: autodeploy_test_retirement | default(false) | bool
+          block:
+            - name: Read the guest inventory file from the same branch
+              ansible.builtin.uri:
+                url: "{{ vm_file_api_url }}?ref={{ cac_repository_ref }}"
+              register: retire_inventory
+              check_mode: false
+              no_log: true
+
+            - name: Check ownership before removing the CMDB entry
+              ansible.builtin.import_tasks: tasks/retire-ownership.yml
+
+    # Keep the GitHub authentication defaults off the DNS calls.
+    - name: Verify the DNS destination before retiring the test guest
+      ansible.builtin.import_tasks: tasks/retire-dns-check.yml
+      when: autodeploy_test_retirement | default(false) | bool
+      delegate_to: localhost
+
+    - name: Remove the selected CMDB entry
+      delegate_to: localhost
+      module_defaults: *github
+      ansible.builtin.uri:
+        url: "{{ cmdb_api_url }}"
+        method: PUT
+        body_format: json
+        body:
+          message: "Retire {{ inventory_hostname }}"
+          branch: "{{ cac_repository_ref }}"
+          sha: "{{ cmdb_file.json.sha }}"
+          content: >-
+            {{ (cmdb_file_comment ~ (cmdb_data | combine({'hypervisors': cmdb_data.hypervisors
+            | combine({hostvars[inventory_hostname].vm_hypervisor: cmdb_hypervisor | combine({'aap_vms': cmdb_aap_vms_after})})})
+            | to_nice_yaml(indent=2))) | b64encode }}
+      changed_when: true
+      when: inventory_hostname in cmdb_aap_vms
+      no_log: true
 
 - name: Unregister and remove the AAP VMs
   ansible.builtin.import_playbook: vm-retire.yml
@@ -97,16 +128,16 @@
       ansible.builtin.systemd_service:
         name: nginx
         state: reloaded
-      delegate_to: "{{ vm_hypervisor }}"
+      delegate_to: "{{ hostvars[inventory_hostname].vm_hypervisor }}"
       become: true
   tasks:
     - name: Remove the vhost and the certificate on the hypervisor
-      delegate_to: "{{ vm_hypervisor }}"
+      delegate_to: "{{ hostvars[inventory_hostname].vm_hypervisor }}"
       become: true
       block:
         - name: Remove the AAP vhost
           ansible.builtin.file:
-            path: "/etc/nginx/conf.d/{{ vm_fqdn }}.conf"
+            path: "/etc/nginx/conf.d/{{ hostvars[inventory_hostname].vm_fqdn }}.conf"
             state: absent
           notify: Reload nginx
 
@@ -114,8 +145,17 @@
         # configuration; its own delete removes all of them. No module.
         - name: Delete the certificate of the AAP name
           ansible.builtin.command:
-            argv: [certbot, delete, --cert-name, "{{ vm_fqdn }}", --non-interactive]
-            removes: "/etc/letsencrypt/live/{{ vm_fqdn }}"
+            argv: [certbot, delete, --cert-name, "{{ hostvars[inventory_hostname].vm_fqdn }}", --non-interactive]
+            removes: "/etc/letsencrypt/live/{{ hostvars[inventory_hostname].vm_fqdn }}"
+
+    # A later DNS failure must not leave the removed vhost active in nginx.
+    - name: Apply the vhost removal before cleaning external records
+      ansible.builtin.meta: flush_handlers
+
+    - name: Recheck the test record immediately before DNS deletion
+      ansible.builtin.import_tasks: tasks/retire-dns-check.yml
+      when: autodeploy_test_retirement | default(false) | bool
+      delegate_to: localhost
 
     - name: Remove the DNS names
       delegate_to: localhost
@@ -124,26 +164,31 @@
         - name: Read all A records of the zone
           ansible.builtin.uri:
             url: >-
-              {{ dns_api_base }}/v3/domains/zones/{{ dns_zone | urlencode }}/dns-records?type=A&page=1&pageSize=100&totalRequired=true
+              {{ dns_api_base }}/v3/domains/zones/{{ hostvars[inventory_hostname].dns_zone | urlencode
+              }}/dns-records?type=A&page=1&pageSize=100&totalRequired=true
             headers:
               Authorization: "Bearer {{ dns_godaddy_token }}"
             timeout: 30
-          register: dns_records
-          failed_when: dns_records.status != 200 or dns_records.json.totalPages | default(1) | int > 1
+          when: not (autodeploy_test_retirement | default(false) | bool)
+          register: zone_records
+          failed_when: zone_records.status != 200 or zone_records.json.totalPages | default(1) | int > 1
           check_mode: false
           no_log: true
 
-        # The version as a whole label, for example host.v43 and aap27.v43,
-        # but never host.v430.
-        - name: Delete every A record named after the version
+        # Generic retirement also covers application names with a whole
+        # version label. Test retirement only removes the validated AAP name.
+        - name: Delete only the selected A records
           ansible.builtin.uri:
-            url: "{{ dns_api_base }}/v3/domains/zones/{{ dns_zone | urlencode }}/dns-records/{{ item.recordId | urlencode }}"
+            url: "{{ dns_api_base }}/v3/domains/zones/{{ hostvars[inventory_hostname].dns_zone | urlencode }}/dns-records/{{ item.recordId | urlencode }}"
             method: DELETE
             headers:
               Authorization: "Bearer {{ dns_godaddy_token }}"
             status_code: 204
             timeout: 30
-          loop: "{{ dns_records.json['items'] | selectattr('name', 'search', '(^|[.])' ~ aap_vm_version ~ '([.]|$)') | list }}"
+          loop: >-
+            {{ dns_records.json['items'] if autodeploy_test_retirement | default(false) | bool
+               else zone_records.json['items'] | selectattr('name', 'search',
+               '(^|[.])' ~ hostvars[inventory_hostname].aap_vm_version ~ '([.]|$)') | list }}
           loop_control:
             label: "{{ item.name }}"
           changed_when: true
@@ -185,6 +230,12 @@
           register: vm_file
           check_mode: false
           no_log: true
+
+        - name: Refuse to delete a replacement test VM definition
+          ansible.builtin.assert:
+            that: vm_file.json.sha == retire_inventory.json.sha
+            quiet: true
+          when: autodeploy_test_retirement | default(false) | bool
 
         - name: Delete the inventory file
           ansible.builtin.uri:
