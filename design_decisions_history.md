@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Publish the coordinated 1.13.0 runtime — 2026-12-17 CET
+
+Implementation `0dbe7ab` contains the automatic TRA-dev prerequisite runtime,
+preparation-only Setup call, protected profile ordering fix, single-guest
+CCNG inventory boundary, and the shared AAP workflow entry-point runtime.
+It was pushed and a fresh SSH remote main reference matched the full commit.
+The original held RHEL header edit was excluded and remains local.
+
+Focused strict production lint passed 20 public runtime files; the final
+profile loader and regression passed 3 files. The workflow entry-point
+checks passed separately under the same saved collection cache. Setup 0.6.0
+implementation `fa66c95` supplies the tested preparation-only interface.
+These results establish published source and focused checks. No live guest
+or CCNG deployment was run by this source delivery; protected target/profile
+reconciliation and live acceptance remain separate work.
+
 ## Three AAP deployment entry points — 2026-12-17 CET
 
 The user requires a full hypervisor rebuild, a new-AAP-VM-through-Base entry
