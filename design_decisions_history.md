@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Keep object-removal ownership records as future Git work — 2026-12-17 CET
+
+After an explanation, the user directed that the use-case removal ledger
+question also move to the Git TODO lists and close locally. No removal or
+record-keeping method was selected. Preserve the existing decision to calculate
+shared credential use at removal. Older ledger/shared_by proposals and size
+estimates are historical context, not approved requirements. Removal remains
+outside current scope.
+
 ## Keep shared-setting ownership as future Git work — 2026-12-17 CET
 
 The user explicitly directed that Ownership of shared AAP settings be kept

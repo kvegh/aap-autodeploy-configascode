@@ -43,3 +43,15 @@ overwriting another use case's requirements. No ownership, conflict or rollback
 policy is selected. Each use case continues to declare its own collection
 requirements. This topic does not block the current deployment or authorize
 new tracking machinery.
+
+## Future work: use-case object removal and ownership records
+
+User direction, 2026-12-17 CET: close the current removal-ledger question and
+keep it in Git as future work. Decide later whether removal needs detailed
+per-object ownership records or can use the existing CaC definitions and the
+configuration collection's deletion mode in reverse dependency order. Keep
+objects another use case still needs. A smaller implementation may require
+manual repair after a failed removal. No method is selected. Shared credential
+use is calculated when removal runs; an additional stored shared_by table is
+not an approved requirement. Historical code-size estimates are unverified.
+No removal implementation or live operation is resumed.
