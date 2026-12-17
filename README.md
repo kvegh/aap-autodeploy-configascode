@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.6.0** is in development. We are porting AutoDeploy stage by
+Version **1.6.1** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -348,6 +348,26 @@ check. Stop at a failed stage and inspect the result before continuing.
 The companion tests `check-install-bindings.yml`, `check-base-platform.yml`,
 `check-external-services.yml` and `check-vm-bindings.yml` use local sample
 data. They check configuration independently of the live installation.
+
+### Verify deployed Base
+
+Stage 70 runs a read-only test after applying the configuration. It uses
+the assigned AAP's existing Gateway token in memory. To repeat only the
+test, use the project's installed collections and a protected variables
+file outside Git. Set `aap_hostname` to the explicit HTTPS Gateway URL
+and `aap_oauthtoken` to a Gateway token with read access to the controller
+objects and system settings. For an image-free installation also supply
+`aap_bootstrap_image_free: true` and `aap_bootstrap_job_environment`.
+
+```sh
+ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base-check.yml
+```
+
+Expect exit code zero and no failed tasks. The check verifies project
+sync results, the default execution environment for standard installs,
+both inventories, the Git source settings and the five templates with
+their playbooks, credentials and label. It does not launch a VM job,
+refresh the inventory or deploy an optional use case.
 
 ## Acceptance tests
 

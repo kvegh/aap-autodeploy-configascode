@@ -1,0 +1,11 @@
+---
+# Supply aap_hostname and aap_oauthtoken through protected extra variables.
+# These controller lookups only read the target. They never sync or launch jobs.
+- name: Verify the deployed Base configuration through the AAP gateway
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Check Base on the selected AAP
+      ansible.builtin.import_tasks: tasks/check-deployed-base.yml

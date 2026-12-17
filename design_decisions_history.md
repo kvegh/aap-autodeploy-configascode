@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Check Base after applying it — 2026-12-17 09:15 CET
+
+For the requested Base test, 1.6.1 adds a read-only controller check to
+stage 70 and exposes the same tasks as a standalone playbook. This
+tests the new Gateway token and the actual job bindings with the pinned
+controller lookup. A successful configuration job alone does not check
+those results. The test adds read requests and fails the stage on a
+mismatch. It does not run optional or destructive jobs. Live acceptance
+depends on the first new installation.
+
 ## Installation evidence — 2026-12-17 09:12 CET
 
 Public `9cff1fa` documents the procedure and release version. The
