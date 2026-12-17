@@ -52,15 +52,16 @@
   gather_facts: false
   vars:
     retire_hypervisor: sample
-    cmdb_aap_vms: "{{ {} if retry | default(false) | bool else {'aap27-v43': guest} }}"
+    cmdb_vms: "{{ {} if retry | default(false) | bool else {'aap27-v43': guest} }}"
     guest:
+      kind: "{{ record_kind | default('aap') }}"
       roles: [guest]
       usecases: "{{ assignments | default([]) }}"
     cmdb_data:
       autodeploy_deployment_counter_next: "{{ counter | default(44) | int }}"
       hypervisors:
         sample:
-          aap_vms: "{{ cmdb_aap_vms }}"
+          vms: "{{ cmdb_vms }}"
     guest_file:
       all:
         children:

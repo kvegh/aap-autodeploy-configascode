@@ -2404,3 +2404,22 @@ source check still used the cached previous revision. After verifying the
 project refresh, the deployed reader reported the running workflow, finished
 jobs, current installation task timestamp and an unlaunched Base node.
 Nested workflow traversal and full deployment remain unverified at this point.
+
+## Integrate VM registration and retirement — 2026-12-17 CET
+
+The user chose one VM map per hypervisor to track both AAP and generic
+guests independently of inventory. Add a kind to distinguish AAP records
+from generic guests. Preserve AAP reservation and retirement timing.
+Register generic guests only after identity checks and remove them after
+verified cleanup. Matching the complete MAC set avoids relying on the
+current disk path, which can change with a snapshot. Reuse the repository
+credential and existing GitHub Contents writes with the current blob SHA.
+There is no new inventory or credential source. Live migration and validation
+remain pending until the existing deployment and its old readers finish.
+
+Local checks covered registration, repeat runs, retirement, mixed owners,
+external disk overlays and invalid assignments. The generic CMDB fixture
+passed 125 checks with eleven expected refusals. The allocator and assignment
+fixtures verified kind and owner guards. Separate Linux appliances remain
+outside VM creation and retain hypervisor-only retirement. Focused offline
+lint passed. The isolated branch is for review before the data migration.

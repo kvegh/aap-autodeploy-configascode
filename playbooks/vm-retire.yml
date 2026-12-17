@@ -12,11 +12,35 @@
 # Input: vm_names, the inventory host names of the VMs (survey, required).
 # Credentials: the machine credential (hypervisor and RHEL guests). rhc
 # unregisters with the guest's own registration; no subscription credential.
+# The CaC repository write credential removes only successfully retired
+# generic guests from cmdb_state.yml. Dedicated AAP retirement supplies its
+# fixed context and owns AAP assignments; inventory definitions stay intact.
+
+- name: Validate CMDB ownership before any guest retirement action
+  hosts: "{{ vm_names }}"
+  connection: local
+  become: false
+  gather_facts: false
+  any_errors_fatal: true
+  no_log: true
+  tasks:
+    - name: Check the exact inventory selection before retirement
+      ansible.builtin.import_tasks: tasks/vm-check-selection.yml
+
+    - name: Refuse generic retirement of AAP or ambiguously owned guests
+      ansible.builtin.include_tasks: tasks/vm-cmdb.yml
+      vars:
+        vm_cmdb_name: "{{ inventory_hostname }}"
+        vm_cmdb_owner: "{{ hostvars[inventory_hostname].vm_hypervisor }}"
+        vm_cmdb_kind: "{{ hostvars[inventory_hostname].vm_os }}"
+        vm_cmdb_action: retire
+        vm_cmdb_plan_only: true
 
 - name: Unregister the RHEL guests from Red Hat
   hosts: "{{ vm_names }}"
   become: true
   gather_facts: false
+  no_log: true
   vars:
     vm_registered: "{{ vm_os == 'rhel' and vm.register | default(true) }}"
   tasks:
@@ -40,6 +64,7 @@
 - name: Remove the VMs from their hypervisors
   hosts: "{{ vm_names }}"
   gather_facts: false
+  no_log: true
   tasks:
     - name: Remove the VM, its files and its DHCP entries
       ansible.builtin.include_role:
@@ -50,3 +75,35 @@
           become: true
       vars:
         libvirt_vm_list: ["{{ vm | combine({'name': inventory_hostname, 'os': vm_os}) }}"]
+
+    - name: Verify the guest definition is absent after successful cleanup
+      community.libvirt.virt:
+        command: list_vms
+      delegate_to: "{{ vm_hypervisor }}"
+      become: true
+      register: vm_cmdb_retired_domains
+      when: not ansible_check_mode
+
+    - name: Require verified absence before removing a CMDB record
+      ansible.builtin.assert:
+        that: inventory_hostname not in vm_cmdb_retired_domains.list_vms
+        quiet: true
+      when: not ansible_check_mode
+
+# Keep inventory definitions for the existing generic retirement contract.
+- name: Remove only successfully retired generic guests from the CMDB
+  hosts: "{{ vm_names }}"
+  connection: local
+  become: false
+  gather_facts: false
+  serial: 1
+  no_log: true
+  tasks:
+    - name: Remove the exact generic record after verified retirement
+      ansible.builtin.include_tasks: tasks/vm-cmdb.yml
+      vars:
+        vm_cmdb_name: "{{ inventory_hostname }}"
+        vm_cmdb_owner: "{{ hostvars[inventory_hostname].vm_hypervisor }}"
+        vm_cmdb_kind: "{{ hostvars[inventory_hostname].vm_os }}"
+        vm_cmdb_action: retire
+      when: not ansible_check_mode

@@ -50,7 +50,9 @@
           ansible.builtin.assert:
             that:
               - acceptance_primary != acceptance_secondary
-              - acceptance_primary in acceptance_progress_cmdb.hypervisors[acceptance_owner].aap_vms
+              - acceptance_progress_cmdb.hypervisors[acceptance_owner].aap_vms is undefined
+              - acceptance_primary in acceptance_progress_cmdb.hypervisors[acceptance_owner].vms
+              - acceptance_progress_cmdb.hypervisors[acceptance_owner].vms[acceptance_primary].kind == 'aap'
               - acceptance_progress_inventory.all.children.aap_vms.hosts[acceptance_primary].vm_hypervisor == acceptance_owner
               - acceptance_progress_dns.dns_zone is match('^[a-zA-Z0-9][a-zA-Z0-9.-]*$')
             quiet: true

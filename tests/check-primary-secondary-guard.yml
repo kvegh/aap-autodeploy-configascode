@@ -12,8 +12,8 @@
       autodeploy_deployment_counter_next: 41
       hypervisors:
         sample:
-          aap_vms:
-            aap27-v40: {roles: [guest], usecases: []}
+          vms:
+            aap27-v40: {kind: aap, roles: [guest], usecases: []}
       usecase_catalog:
         aap_autodeploy: {}
         tra-dev: {}
@@ -45,8 +45,8 @@
               autodeploy_deployment_counter_next: 42
               hypervisors:
                 sample:
-                  aap_vms:
-                    aap27-v40: {roles: [guest], usecases: []}
+                  vms:
+                    aap27-v40: {kind: aap, roles: [guest], usecases: []}
               usecase_catalog: {aap_autodeploy: {}, tra-dev: {}}
         - name: Reject an unexpectedly accepted conflicting counter
           ansible.builtin.fail:
@@ -68,6 +68,48 @@
             msg: Wrong owner was incorrectly accepted.
       rescue:
         - name: Verify ownership failure stops before allocation
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the registered primary and an unused secondary allocation'
+            quiet: true
+
+    - name: Reject a generic VM masquerading as the primary
+      block:
+        - name: Execute the guard with a non-AAP primary record
+          ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-guard.yml
+          vars:
+            acceptance_cmdb:
+              autodeploy_deployment_counter_next: 41
+              hypervisors:
+                sample:
+                  vms:
+                    aap27-v40: {kind: rhel}
+              usecase_catalog: {aap_autodeploy: {}, tra-dev: {}}
+        - name: Refuse an accepted generic primary
+          ansible.builtin.fail:
+            msg: A generic VM was incorrectly accepted as an AAP.
+      rescue:
+        - name: Verify the AAP kind restriction
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the registered primary and an unused secondary allocation'
+            quiet: true
+
+    - name: Reject an unmigrated CMDB before allocation
+      block:
+        - name: Execute the guard with the old AAP map
+          ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-guard.yml
+          vars:
+            acceptance_cmdb:
+              autodeploy_deployment_counter_next: 41
+              hypervisors:
+                sample:
+                  aap_vms:
+                    aap27-v40: {roles: [guest], usecases: []}
+              usecase_catalog: {aap_autodeploy: {}, tra-dev: {}}
+        - name: Refuse an accepted old schema
+          ansible.builtin.fail:
+            msg: An unmigrated CMDB was incorrectly accepted.
+      rescue:
+        - name: Verify the migration restriction
           ansible.builtin.assert:
             that: ansible_failed_task.name == 'Require the registered primary and an unused secondary allocation'
             quiet: true

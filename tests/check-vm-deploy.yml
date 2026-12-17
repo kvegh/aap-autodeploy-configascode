@@ -11,18 +11,20 @@
         groups: hypervisors
       loop: [first, second]
 
-    - name: Register two colocated guests and one on the second hypervisor
+    - name: Register supported guests and a separately provisioned Linux appliance
       ansible.builtin.add_host:
         name: "{{ item.name }}"
         groups: "{{ ['vms', item.os ~ '_vms'] + (extra_groups | default([]) if item.name == 'demo' else []) }}"
         vm_hypervisor: "{{ item.owner }}"
         vm_os: "{{ item.os }}"
-        vm:
-          vcpus: 2
+        # Deliberately omit the appliance's definition: deploy-all must
+        # filter it before attempting to evaluate any guest settings.
+        vm: "{{ omit if item.os == 'linux' else {'vcpus': 2} }}"
       loop:
         - {name: demo, os: rhel, owner: "{{ owner | default('first') }}"}
         - {name: other, os: windows, owner: first}
         - {name: remote, os: windows, owner: second}
+        - {name: appliance, os: linux, owner: first}
 
 - name: Check deployment selection without running VM roles
   hosts: hypervisors

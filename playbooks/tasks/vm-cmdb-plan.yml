@@ -1,0 +1,65 @@
+---
+# Pure planning: never write, and preserve AAP assignments and unrelated keys.
+- name: Require an unambiguous unified CMDB and exact inventory selection
+  ansible.builtin.assert:
+    that:
+      - vm_cmdb_action in ['deploy', 'retire']
+      - vm_cmdb_data is mapping and vm_cmdb_data.hypervisors is mapping
+      - vm_cmdb_owner in groups['hypervisors'] and vm_cmdb_owner in vm_cmdb_data.hypervisors
+      - vm_cmdb_name in groups['vms'] and vm_cmdb_name not in groups
+      - hostvars[vm_cmdb_name].vm_hypervisor == vm_cmdb_owner
+      - vm_cmdb_kind in ['rhel', 'windows'] or (vm_cmdb_action == 'retire' and vm_cmdb_kind == 'linux')
+      - vm_cmdb_kind == hostvars[vm_cmdb_name].vm_os
+      - not (vm_cmdb_aap_retirement | default(false) | bool) or (vm_cmdb_action == 'retire' and vm_cmdb_is_aap)
+    quiet: true
+    fail_msg: Require one exact inventory guest and the unified CMDB owner; dedicated retirement is only for AAP guests.
+  vars:
+    vm_cmdb_is_aap: "{{ vm_cmdb_name in groups.get('aap_vms', []) }}"
+
+- name: Reject legacy or malformed hypervisor VM maps
+  ansible.builtin.assert:
+    that:
+      - item.value is mapping
+      - item.value.aap_vms is undefined
+      - item.value.vms is mapping
+    quiet: true
+    fail_msg: Migrate legacy CMDB maps before generic VM operations.
+  loop: "{{ vm_cmdb_data.hypervisors | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Locate every CMDB owner of this exact name
+  ansible.builtin.set_fact:
+    vm_cmdb_owners: >-
+      {{ vm_cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'contains', vm_cmdb_name)
+         | map(attribute='key') | list }}
+
+- name: Refuse duplicate ownership or a different existing VM kind
+  ansible.builtin.assert:
+    that:
+      - vm_cmdb_owners in [[], [vm_cmdb_owner]]
+      - vm_cmdb_existing is mapping
+      - >-
+        (vm_cmdb_is_aap and vm_cmdb_existing.get('kind') == 'aap') or
+        (vm_cmdb_is_aap and vm_cmdb_action == 'retire' and vm_cmdb_aap_retirement | default(false) | bool and vm_cmdb_existing == {}) or
+        (not vm_cmdb_is_aap and vm_cmdb_existing in [{}, {'kind': vm_cmdb_kind}])
+      - vm_cmdb_action != 'retire' or not vm_cmdb_is_aap or vm_cmdb_aap_retirement | default(false) | bool
+      - vm_cmdb_is_aap or vm_cmdb_name is not match('^aap[0-9]+-v[0-9]+$')
+    quiet: true
+    fail_msg: Refuse ambiguous ownership, incompatible metadata or generic retirement of an AAP VM.
+  vars:
+    vm_cmdb_is_aap: "{{ vm_cmdb_name in groups.get('aap_vms', []) }}"
+    vm_cmdb_existing: "{{ vm_cmdb_data.hypervisors[vm_cmdb_owner].vms.get(vm_cmdb_name, {}) }}"
+
+- name: Plan only this generic VM record and preserve every other CMDB value
+  ansible.builtin.set_fact:
+    vm_cmdb_desired: >-
+      {{ vm_cmdb_data | combine({'hypervisors': vm_cmdb_data.hypervisors | combine({vm_cmdb_owner:
+         vm_cmdb_data.hypervisors[vm_cmdb_owner] | combine({'vms': vm_cmdb_vms_after})})}) }}
+  vars:
+    vm_cmdb_vms: "{{ vm_cmdb_data.hypervisors[vm_cmdb_owner].vms }}"
+    vm_cmdb_is_aap: "{{ vm_cmdb_name in groups.get('aap_vms', []) }}"
+    vm_cmdb_vms_after: >-
+      {{ vm_cmdb_vms if vm_cmdb_is_aap else
+         (vm_cmdb_vms | combine({vm_cmdb_name: {'kind': vm_cmdb_kind}}) if vm_cmdb_action == 'deploy' else
+          vm_cmdb_vms | dict2items | rejectattr('key', 'equalto', vm_cmdb_name) | items2dict) }}

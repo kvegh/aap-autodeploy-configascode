@@ -18,6 +18,8 @@
         - {id: wrong-inventory, job: {inventory: 21}, reject: Require the expected}
         - {id: wrong-playbook, job: {playbook: playbooks/vm-retire.yml}, reject: Require the expected}
         - {id: wrong-branch, branch: other, reject: Require the expected}
+        - {id: missing-deploy-repository, job: {extra_vars: "{}"}, reject: Require the expected}
+        - {id: wrong-deploy-branch, deploy_branch: other, reject: Require the expected}
         - {id: free-vars, job: {ask_variables_on_launch: true}, reject: Require the expected}
         - {id: prompt, job: {ask_credential_on_launch: true}, reject: Require the expected}
         - {id: limit, job: {limit: other}, reject: Require the expected}
@@ -61,7 +63,9 @@
       <<: *base_job
       id: 32
       inventory: 22
-      extra_vars: '{}'
+      extra_vars: |
+        cac_repository: sample/config
+        cac_repository_ref: "{{ job_case.deploy_branch | default('main') }}"
       name: Deploy defined VMs
       playbook: playbooks/vm-deploy.yml
     tra_templates:

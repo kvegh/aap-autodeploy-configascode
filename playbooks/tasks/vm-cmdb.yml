@@ -1,0 +1,66 @@
+---
+# Every caller serializes writes; all Git operations stay in the controller.
+# GitHub Contents has no applicable certified collection write module here.
+- name: Validate or update only the successful generic guest CMDB record
+  delegate_to: localhost
+  become: false
+  no_log: true
+  vars:
+    vm_cmdb_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ hostvars[inventory_hostname].cmdb_state_path }}"
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ counter_git_token }}"
+        Accept: application/vnd.github+json
+        X-GitHub-Api-Version: "2022-11-28"
+      follow_redirects: none
+      use_netrc: false
+      timeout: 30
+  block:
+    - name: Require the existing repository credential and fixed CMDB path
+      ansible.builtin.assert:
+        that:
+          - cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$')
+          - cac_repository_ref is match('^[a-zA-Z0-9_.-]+$')
+          - hostvars[inventory_hostname].cmdb_state_path == 'cmdb_state.yml'
+          - hostvars[inventory_hostname].cmdb_file_comment is string
+          - counter_git_token is string and counter_git_token | length > 0
+        quiet: true
+
+    - name: Read the current CMDB and its blob identity
+      ansible.builtin.uri:
+        url: "{{ vm_cmdb_url }}?ref={{ cac_repository_ref }}"
+      register: vm_cmdb_file
+      check_mode: false
+
+    - name: Require an ordinary encoded CMDB file
+      ansible.builtin.assert:
+        that:
+          - vm_cmdb_file.json.type == 'file'
+          - vm_cmdb_file.json.encoding == 'base64'
+          - vm_cmdb_file.json.sha is match('^[a-f0-9]{40}$')
+        quiet: true
+
+    - name: Parse the current unified VM state
+      ansible.builtin.set_fact:
+        vm_cmdb_data: "{{ vm_cmdb_file.json.content | b64decode | from_yaml }}"
+
+    - name: Validate ownership and plan only the selected entry
+      ansible.builtin.include_tasks: vm-cmdb-plan.yml
+
+    # The SHA makes concurrent writes fail; do not retry an uncertain commit.
+    - name: Commit only the verified generic VM change against the read blob
+      ansible.builtin.uri:
+        url: "{{ vm_cmdb_url }}"
+        method: PUT
+        body_format: json
+        body:
+          message: "{{ 'Register' if vm_cmdb_action == 'deploy' else 'Retire' }} VM {{ vm_cmdb_name }} on {{ vm_cmdb_owner }}"
+          branch: "{{ cac_repository_ref }}"
+          sha: "{{ vm_cmdb_file.json.sha }}"
+          content: "{{ (hostvars[inventory_hostname].cmdb_file_comment ~ (vm_cmdb_desired | to_nice_yaml(indent=2))) | b64encode }}"
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - not (vm_cmdb_plan_only | default(false) | bool)
+        - vm_cmdb_desired != vm_cmdb_data

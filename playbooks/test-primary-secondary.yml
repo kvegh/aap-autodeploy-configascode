@@ -159,8 +159,11 @@
         - name: Require the expected secondary before deploying its use cases
           ansible.builtin.assert:
             that:
-              - acceptance_primary in allocated.hypervisors[acceptance_owner].aap_vms
-              - acceptance_secondary in allocated.hypervisors[acceptance_owner].aap_vms
+              - acceptance_primary in allocated.hypervisors[acceptance_owner].vms
+              - acceptance_secondary in allocated.hypervisors[acceptance_owner].vms
+              - allocated.hypervisors[acceptance_owner].aap_vms is undefined
+              - allocated.hypervisors[acceptance_owner].vms[acceptance_primary].kind == 'aap'
+              - allocated.hypervisors[acceptance_owner].vms[acceptance_secondary].kind == 'aap'
               - allocated.autodeploy_deployment_counter_next | int == acceptance_secondary[-2:] | int + 1
             quiet: true
           vars:

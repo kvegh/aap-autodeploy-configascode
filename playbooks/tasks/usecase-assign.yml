@@ -7,12 +7,21 @@
     fail_msg: Select one of the catalog entries.
     quiet: true
 
+- name: Require migrated VM maps before assigning a use case
+  ansible.builtin.assert:
+    that:
+      - cmdb_data.hypervisors is mapping
+      - cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'mapping') | length == cmdb_data.hypervisors | length
+      - cmdb_data.hypervisors | dict2items | selectattr('value.aap_vms', 'defined') | length == 0
+    fail_msg: Migrate each hypervisor to one vms map before assigning use cases.
+    quiet: true
+
 - name: Find the selected AAP in the CMDB
   ansible.builtin.set_fact:
     usecase_hypervisors: >-
       {{ cmdb_data.hypervisors | dict2items
-         | selectattr('value.aap_vms', 'mapping')
-         | selectattr('value.aap_vms', 'contains', usecase_target_aap)
+         | selectattr('value.vms', 'mapping')
+         | selectattr('value.vms', 'contains', usecase_target_aap)
          | map(attribute='key') | list }}
   no_log: true
 
@@ -21,21 +30,22 @@
     that:
       - usecase_target_aap is match('^aap[0-9]+-v(0[1-9]|[1-9][0-9])$')
       - usecase_hypervisors | length == 1
+      - cmdb_data.hypervisors[usecase_hypervisors | first].vms[usecase_target_aap].kind == 'aap'
       - usecase_existing is sequence
       - usecase_existing is not string
       - usecase_existing is not mapping
     quiet: true
     fail_msg: The target AAP must have one CMDB entry with a list of use cases.
   vars:
-    usecase_existing: "{{ cmdb_data.hypervisors[usecase_hypervisors | first].aap_vms[usecase_target_aap].usecases }}"
+    usecase_existing: "{{ cmdb_data.hypervisors[usecase_hypervisors | first].vms[usecase_target_aap].usecases }}"
 
 - name: Add the selected use case once and preserve all previous assignments
   ansible.builtin.set_fact:
     usecase_desired_cmdb: >-
-      {{ cmdb_data | combine({'hypervisors': {usecase_host: {'aap_vms':
+      {{ cmdb_data | combine({'hypervisors': {usecase_host: {'vms':
          {usecase_target_aap: {'usecases': usecase_assignments}}}}}, recursive=true) }}
   vars:
     usecase_host: "{{ usecase_hypervisors | first }}"
-    usecase_existing: "{{ cmdb_data.hypervisors[usecase_host].aap_vms[usecase_target_aap].usecases }}"
+    usecase_existing: "{{ cmdb_data.hypervisors[usecase_host].vms[usecase_target_aap].usecases }}"
     usecase_assignments: "{{ usecase_existing + ([usecase_name] | reject('in', usecase_existing) | list) }}"
   no_log: true

@@ -43,8 +43,8 @@
     cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
     # This VM's hypervisor entry in cmdb_state.yml, before and after.
     cmdb_hypervisor: "{{ cmdb_data.hypervisors[hostvars[inventory_hostname].vm_hypervisor] | default({}) }}"
-    cmdb_aap_vms: "{{ cmdb_hypervisor.aap_vms | default({}, true) }}"
-    cmdb_aap_vms_after: "{{ cmdb_aap_vms | dict2items | rejectattr('key', 'equalto', inventory_hostname) | items2dict }}"
+    cmdb_vms: "{{ cmdb_hypervisor.vms }}"
+    cmdb_vms_after: "{{ cmdb_vms | dict2items | rejectattr('key', 'equalto', inventory_hostname) | items2dict }}"
   tasks:
     - name: Check that the name is an AAP VM
       ansible.builtin.assert:
@@ -74,6 +74,21 @@
         - name: Parse cmdb_state.yml
           ansible.builtin.set_fact:
             cmdb_data: "{{ cmdb_file.json.content | b64decode | from_yaml }}"
+
+        - name: Require migrated maps and an AAP record before retirement
+          ansible.builtin.assert:
+            that:
+              - cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'mapping') | length == cmdb_data.hypervisors | length
+              - cmdb_data.hypervisors | dict2items | selectattr('value.aap_vms', 'defined') | length == 0
+              - hostvars[inventory_hostname].vm_hypervisor in cmdb_data.hypervisors
+              - inventory_hostname not in cmdb_vms or cmdb_vms[inventory_hostname].kind == 'aap'
+              - cmdb_record_owners in [[], [hostvars[inventory_hostname].vm_hypervisor]]
+            quiet: true
+            fail_msg: AAP retirement requires migrated VM maps and no conflicting or non-AAP record.
+          vars:
+            cmdb_record_owners: >-
+              {{ cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'contains', inventory_hostname)
+                 | map(attribute='key') | list }}
 
         - name: Verify the test guest against the latest private inventory and CMDB
           when: autodeploy_test_retirement | default(false) | bool
@@ -107,14 +122,16 @@
           sha: "{{ cmdb_file.json.sha }}"
           content: >-
             {{ (cmdb_file_comment ~ (cmdb_data | combine({'hypervisors': cmdb_data.hypervisors
-            | combine({hostvars[inventory_hostname].vm_hypervisor: cmdb_hypervisor | combine({'aap_vms': cmdb_aap_vms_after})})})
+            | combine({hostvars[inventory_hostname].vm_hypervisor: cmdb_hypervisor | combine({'vms': cmdb_vms_after})})})
             | to_nice_yaml(indent=2))) | b64encode }}
       changed_when: true
-      when: inventory_hostname in cmdb_aap_vms
+      when: inventory_hostname in cmdb_vms
       no_log: true
 
 - name: Unregister and remove the AAP VMs
   ansible.builtin.import_playbook: vm-retire.yml
+  vars:
+    vm_cmdb_aap_retirement: true
 
 - name: Remove the vhosts, certificates, DNS names and files of the AAP VMs
   hosts: "{{ vm_names }}"

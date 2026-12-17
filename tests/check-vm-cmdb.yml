@@ -1,0 +1,227 @@
+---
+- name: Check generic VM CMDB behavior without Git or hypervisors
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    vm_cmdb_name: guest-one
+    vm_cmdb_owner: owner-one
+    vm_cmdb_kind: rhel
+    vm_cmdb_action: deploy
+    baseline:
+      autodeploy_deployment_counter_next: 49
+      usecase_catalog: {sample: {project_label: sample}}
+      hypervisors:
+        owner-one:
+          setting: preserved
+          vms:
+            aap27-v48: {kind: aap, roles: [primary], usecases: [sample]}
+            other: {kind: windows}
+        owner-two:
+          vms: {remote: {kind: rhel}}
+  tasks:
+    - name: Add synthetic hypervisor hosts
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: hypervisors
+      loop: [owner-one, owner-two]
+
+    - name: Add synthetic guest inventory hosts
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: "{{ ['vms', item.os ~ '_vms'] + (['aap_vms'] if item.name == 'aap27-v48' else []) }}"
+        vm_os: "{{ item.os }}"
+        vm_hypervisor: owner-one
+      loop:
+        - {name: guest-one, os: rhel}
+        - {name: win-one, os: windows}
+        - {name: appliance, os: linux}
+        - {name: aap27-v48, os: rhel}
+
+    - name: Use a synthetic unified CMDB
+      ansible.builtin.set_fact:
+        vm_cmdb_data: "{{ baseline }}"
+
+    - name: Plan RHEL registration
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+
+    - name: Check minimal registration and preservation
+      ansible.builtin.assert:
+        that:
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['guest-one'] == {'kind':'rhel'}
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['aap27-v48'] == baseline.hypervisors['owner-one'].vms['aap27-v48']
+          - vm_cmdb_desired.hypervisors['owner-two'] == baseline.hypervisors['owner-two']
+          - vm_cmdb_desired.usecase_catalog == baseline.usecase_catalog
+          - vm_cmdb_desired.autodeploy_deployment_counter_next == 49
+          - vm_cmdb_desired.hypervisors['owner-one'].setting == 'preserved'
+        quiet: true
+
+    - name: Reuse the registered state
+      ansible.builtin.set_fact:
+        vm_cmdb_data: "{{ vm_cmdb_desired }}"
+
+    - name: Plan an idempotent RHEL registration
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+
+    - name: Require no duplicate or changed record
+      ansible.builtin.assert:
+        that: vm_cmdb_desired == vm_cmdb_data
+        quiet: true
+
+    - name: Plan Windows registration
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_name: win-one
+        vm_cmdb_kind: windows
+
+    - name: Require the Windows kind without changing RHEL or AAP records
+      ansible.builtin.assert:
+        that:
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['win-one'] == {'kind':'windows'}
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['guest-one'] == {'kind':'rhel'}
+        quiet: true
+
+    - name: Preserve the Windows record during the later RHEL retirement
+      ansible.builtin.set_fact:
+        vm_cmdb_data: "{{ vm_cmdb_desired }}"
+
+    - name: Plan removal after successful RHEL retirement
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_action: retire
+
+    - name: Require exact record removal and preserve all other state
+      ansible.builtin.assert:
+        that:
+          - "'guest-one' not in vm_cmdb_desired.hypervisors['owner-one'].vms"
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['win-one'] == {'kind':'windows'}
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['aap27-v48'] == baseline.hypervisors['owner-one'].vms['aap27-v48']
+          - vm_cmdb_desired.hypervisors['owner-two'] == baseline.hypervisors['owner-two']
+        quiet: true
+
+    - name: Adopt the retired state
+      ansible.builtin.set_fact:
+        vm_cmdb_data: "{{ vm_cmdb_desired }}"
+
+    - name: Plan an idempotent repeat retirement
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_action: retire
+
+    - name: Require no change when the exact guest is already retired
+      ansible.builtin.assert:
+        that: vm_cmdb_desired == vm_cmdb_data
+        quiet: true
+
+    - name: Plan retirement of an already absent separately provisioned Linux guest
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_name: appliance
+        vm_cmdb_kind: linux
+        vm_cmdb_action: retire
+
+    - name: Require no CMDB change for already absent Linux guest
+      ansible.builtin.assert:
+        that: vm_cmdb_desired == vm_cmdb_data
+        quiet: true
+
+    - name: Plan removal of a registered separately provisioned Linux guest
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_name: appliance
+        vm_cmdb_kind: linux
+        vm_cmdb_action: retire
+        vm_cmdb_data: "{{ baseline | combine({'hypervisors': {'owner-one': {'vms': {'appliance': {'kind': 'linux'}}}}}, recursive=true) }}"
+
+    - name: Require Linux removal without affecting the original records
+      ansible.builtin.assert:
+        that: vm_cmdb_desired == baseline
+        quiet: true
+
+    - name: Plan preservation of a dedicated AAP deployment record
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_name: aap27-v48
+
+    - name: Require byte-equivalent parsed AAP metadata
+      ansible.builtin.assert:
+        that: vm_cmdb_desired == vm_cmdb_data
+        quiet: true
+
+    - name: Check ownership and kind rejection cases
+      ansible.builtin.include_tasks: check-vm-cmdb-reject.yml
+      loop:
+        - {name: duplicate, patch: {hypervisors: {owner-one: {vms: {guest-one: {kind: rhel}}}, owner-two: {vms: {guest-one: {kind: rhel}}}}}}
+        - {name: wrong-owner, patch: {hypervisors: {owner-two: {vms: {guest-one: {kind: rhel}}}, owner-one: {vms: {}}}}}
+        - {name: wrong-kind, patch: {hypervisors: {owner-one: {vms: {guest-one: {kind: windows}}}}}}
+        - {name: legacy, patch: {hypervisors: {owner-one: {aap_vms: {}}}}}
+        - {name: malformed, patch: {hypervisors: {owner-one: {vms: []}}}}
+        - {name: unexpected-metadata, patch: {hypervisors: {owner-one: {vms: {guest-one: {kind: rhel, roles: [primary]}}}}}}
+        - {name: protected-aap, patch: {}, guest: aap27-v48, action: retire}
+        - {name: forged-aap-context, patch: {}, dedicated: true, action: retire}
+        - {name: linux-deployment, patch: {}, guest: appliance, kind: linux}
+      loop_control:
+        loop_var: reject_case
+        label: "{{ reject_case.name }}"
+
+    - name: Check dedicated AAP context after dedicated CMDB removal
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_name: aap27-v48
+        vm_cmdb_action: retire
+        vm_cmdb_aap_retirement: true
+        vm_cmdb_data:
+          hypervisors:
+            owner-one: {vms: {}}
+            owner-two: {vms: {}}
+
+    - name: Require no generic mutation in the dedicated AAP context
+      ansible.builtin.assert:
+        that: vm_cmdb_desired.hypervisors['owner-one'].vms == {}
+        quiet: true
+
+    - name: Verify saved guest identity while its active disk is an overlay
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-identity.yml
+      vars:
+        vm_cmdb_guest: {name: guest-one, os: rhel, mac: '52:54:00:11:22:33'}
+        vm_cmdb_xml: >-
+          <domain><name>guest-one</name><devices><disk><source file='/opt/vms/guest-one-stage-1-overlay.qcow2'/></disk>
+          <interface><mac address='52:54:00:11:22:33'/></interface></devices></domain>
+
+    - name: Verify the full saved Windows NIC set with generated-style MACs
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-identity.yml
+      vars:
+        vm_cmdb_guest:
+          name: win-one
+          os: windows
+          nics: [{mac: '52:54:00:11:22:33'}, {mac: '52:54:00:44:55:66'}]
+        vm_cmdb_xml: >-
+          <domain><name>win-one</name><devices><disk><source file="/opt/vms/win-one-stage-1-overlay.qcow2"/></disk>
+          <interface><mac address="52:54:00:44:55:66"/></interface>
+          <interface><mac address="52:54:00:11:22:33"/></interface></devices></domain>
+
+    - name: Refuse mismatched saved MACs or an extra NIC
+      ansible.builtin.include_tasks: check-vm-cmdb-identity-reject.yml
+      loop:
+        - {mac: '52:54:00:44:55:66', extra: false}
+        - {mac: '52:54:00:11:22:33', extra: true}
+      loop_control:
+        loop_var: bad_identity
+
+    - name: Read the actual write task list without executing API calls
+      ansible.builtin.set_fact:
+        cmdb_write_block: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../playbooks/tasks/vm-cmdb.yml') | from_yaml)[0] }}"
+        deploy_plays: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../playbooks/vm-deploy.yml') | from_yaml }}"
+        retire_plays: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../playbooks/vm-retire.yml') | from_yaml }}"
+
+    - name: Require controller isolation serialized writes and conflict-safe no-retry publication
+      ansible.builtin.assert:
+        that:
+          - cmdb_write_block.delegate_to == 'localhost' and cmdb_write_block.become == false and cmdb_write_block.no_log
+          - "cmdb_write_block.block[-1]['ansible.builtin.uri'].body.sha == '{' ~ '{ vm_cmdb_file.json.sha }' ~ '}'"
+          - "'retries' not in cmdb_write_block.block[-1] and 'until' not in cmdb_write_block.block[-1]"
+          - "'not ansible_check_mode' in cmdb_write_block.block[-1].when"
+          - "'not (vm_cmdb_plan_only | default(false) | bool)' in cmdb_write_block.block[-1].when"
+          - deploy_plays[-1].serial == 1 and deploy_plays[-1].connection == 'local'
+          - retire_plays[-1].serial == 1 and retire_plays[-1].connection == 'local'
+        quiet: true

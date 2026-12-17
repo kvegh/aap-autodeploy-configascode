@@ -56,7 +56,10 @@
     cmdb_rerun_number: "{{ deployment_version | default('', true) | string | regex_replace('^v', '') }}"
     cmdb_number: "{{ (cmdb_rerun_number or cmdb_data.autodeploy_deployment_counter_next) | int }}"
     cmdb_vm_name: "aap{{ aap_version_short }}-v{{ '%02d' | format(cmdb_number | int) }}"
-    cmdb_aap_vms: "{{ cmdb_data.hypervisors[inventory_hostname].aap_vms | default({}, true) }}"
+    cmdb_vms: "{{ cmdb_data.hypervisors[inventory_hostname].vms }}"
+    cmdb_vm_owners: >-
+      {{ cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'contains', cmdb_vm_name)
+         | map(attribute='key') | list }}
     vm_file_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/inventory/vms/{{ cmdb_vm_name }}.yml"
     vm_file_content: |
       ---
@@ -83,12 +86,23 @@
       ansible.builtin.set_fact:
         cmdb_data: "{{ cmdb_file.json.content | b64decode | from_yaml }}"
 
+    - name: Require migrated VM maps before selecting an allocation
+      ansible.builtin.assert:
+        that:
+          - cmdb_data.hypervisors is mapping
+          - inventory_hostname in cmdb_data.hypervisors
+          - cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'mapping') | length == cmdb_data.hypervisors | length
+          - cmdb_data.hypervisors | dict2items | selectattr('value.aap_vms', 'defined') | length == 0
+        fail_msg: Migrate each hypervisor to one vms map before allocating an AAP.
+        quiet: true
+
     # Two digits keep the vXY naming.
     - name: Require a two-digit counter and an existing rerun AAP VM
       ansible.builtin.assert:
         that:
           - cmdb_data.autodeploy_deployment_counter_next | int <= 99
-          - cmdb_rerun_number == '' or cmdb_vm_name in cmdb_aap_vms
+          - cmdb_vm_owners == ([] if cmdb_rerun_number == '' else [inventory_hostname])
+          - cmdb_rerun_number == '' or cmdb_vms[cmdb_vm_name].kind == 'aap'
         fail_msg: The counter is past v99, or {{ cmdb_vm_name }} is not an AAP VM of {{ inventory_hostname }} in cmdb_state.yml.
 
     - name: Require a new assignment on the cleared hypervisor for the rebuild workflow
@@ -97,7 +111,7 @@
           - cmdb_rerun_number == ''
           - cmdb_data.autodeploy_deployment_counter_next | int >= 1
           - inventory_hostname in cmdb_data.hypervisors
-          - cmdb_aap_vms == {}
+          - cmdb_vms == {}
         fail_msg: Check the prior retirement and the version counter before assigning a new AAP.
       when: autodeploy_rebuild | default(false) | bool
 
@@ -113,8 +127,8 @@
           content: >-
             {{ (cmdb_file_comment ~ (cmdb_data
             | combine({'autodeploy_deployment_counter_next': cmdb_number | int + 1,
-                       'hypervisors': {inventory_hostname: {'aap_vms':
-                         cmdb_aap_vms | combine({cmdb_vm_name: {'roles': ['guest'], 'usecases': []}})}}},
+                       'hypervisors': {inventory_hostname: {'vms':
+                         cmdb_vms | combine({cmdb_vm_name: {'kind': 'aap', 'roles': ['guest'], 'usecases': []}})}}},
                       recursive=true)
             | to_nice_yaml(indent=2))) | b64encode }}
       changed_when: true

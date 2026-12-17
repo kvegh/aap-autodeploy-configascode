@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.18.2** is in development. We are porting AutoDeploy stage by
+Version **1.19.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -451,7 +451,7 @@ contain the version, for example `aap27.v43.<zone>`.
   because all AAP DNS names are in one zone.
 - **New deployment:** stage 30 runs on the hypervisor selected by the AAP
   launch limit. It takes the next number, adds the AAP VM to that
-  hypervisor's `aap_vms` with the role `guest` and no use cases, increments
+  hypervisor's `vms` with kind `aap`, role `guest` and no use cases, increments
   the counter and writes the file back through the GitHub contents API. The
   file is changed as YAML data (`from_yaml`, `combine`, `to_nice_yaml`) and
   written with a fixed comment block.
@@ -473,7 +473,7 @@ calculates (for example `vm_address`) are not stored.
 | --- | --- | --- | --- |
 | `inventory/` | how an existing thing is configured | people | none (no secrets) |
 | `credentials/` | secret values, delivered as AAP credentials | people; stage 60 for new AAP tokens | inline Ansible Vault (vault ID `cac`) |
-| `cmdb_state.yml` | what should exist | people; stage 30 for the counter and new AAPs | none (not a secret store) |
+| `cmdb_state.yml` | what should exist | stage 30, use-case assignments and VM deployment and retirement jobs | none (not a secret store) |
 
 **Inventory** (CoP rule 7.3): `inventory/inventory.yml` lists hosts and groups
 only. Group `hypervisors` holds the hypervisors, group `aap_vms` the AAP VMs,
@@ -497,14 +497,18 @@ can be loaded together, for example
 autodeploy_deployment_counter_next: 44
 hypervisors:
   ahv:
-    aap_vms:
+    vms:
+      demo-guest:
+        kind: rhel
       aap27-v41:
+        kind: aap
         roles:
           - primary
         usecases:
           - aap_autodeploy
           - aiops
       aap27-v42:
+        kind: aap
         roles:
           - guest
         usecases:
@@ -757,6 +761,36 @@ syncs, `vm-deploy.yml` creates it, then the OS job configures it as an
 existing inventory host. Removing the definition from the CaC belongs to the
 test VM order workflow (not implemented yet).
 
+### VM registration and retirement
+
+The CMDB uses `hypervisors.<owner>.vms` in the private `cmdb_state.yml`.
+Keep the inventory groups unchanged. To migrate, rename each CMDB
+`aap_vms` map to `vms` and add `kind: aap` to each existing reservation.
+Compare every role, assignment, owner, catalog entry and counter with the
+latest original. Do not mix schemas or run old jobs against migrated data.
+Refresh the projects, inventory and Base template bindings together before
+the next operation. Use the existing repository credential and fixed branch.
+
+**Deploy defined VMs** verifies generic RHEL and Windows guests by name and
+the full set of MAC addresses before registering them. It can reconcile
+an existing guest. The inventory definition alone cannot create a record.
+A deployment of all guests skips separate Linux appliances. Their retirement
+remains available through the hypervisor without a guest login.
+**Retire VMs** removes the matching generic record after cleanup and a check
+that the domain is absent. It keeps the inventory file. AAP instances use
+their own allocation and retirement process. A change to a different guest
+must preserve the counter and all AAP roles and use cases.
+
+Writes use the current Git blob SHA. After a conflict or partial failure,
+inspect Git and the selected domains. Reconcile only the affected guests.
+Do not infer physical state from a reservation or from a missing record.
+
+Run `ansible-playbook -i localhost, tests/check-vm-cmdb.yml` for the offline
+checks. Expect no unhandled failures. With a disposable guest authorized for
+both operations, deploy it by name twice. Check for one matching record and
+no second CMDB write. Retire only that guest and verify domain and CMDB
+absence, retained inventory and unchanged unrelated records.
+
 ## OS login credentials
 
 Each row represents two separate AAP credentials. Use the Machine credential
@@ -785,10 +819,10 @@ The other four use AutoDeploy - Hypervisor SSH.
 
 | VM job | Additional credential | Selection |
 | --- | --- | --- |
-| Deploy defined VMs | Windows secondary login | One named guest or all missing guests |
+| Deploy defined VMs | Windows secondary login and CaC repository | One named guest or all missing guests |
 | Configure RHEL OS | Red Hat Subscription | `vm_names` |
 | Shutdown VMs | Windows secondary login | `vm_names` |
-| Retire VMs | None | `vm_names` |
+| Retire VMs | CaC repository | `vm_names` |
 
 For `vm_names`, enter exact VM inventory names separated by commas. Do not enter groups
 or wildcards. If no host matches, Ansible can skip the play. Check which
@@ -916,15 +950,9 @@ credential values stay in private CaC. Continuous discovery architecture and
 new credential sources are not selected. These requirements are recorded;
 their implementation has not started.
 
-The user separately requires shared VM deployment and retirement jobs to update
-the actual CMDB, independently of CaC inventory. Current `cmdb_state.yml` has
-AAP assignments under each hypervisor's `aap_vms`; generic VM jobs write only
-inventory definitions. The user chose one `vms` map for all guests. Migrate
-AAP roles and use cases without resetting the counter. Keep inventory groups
-unchanged. Migration must wait for the active test to finish. Generic retirement
-keeps the inventory definition. AAP retirement removes its assignment before
-physical cleanup. This source behavior
-must be distinguished from proof that a VM currently exists or cleanup succeeded.
+The user selected a single [VM map](#vm-registration-and-retirement).
+The new code requires migrated data and the matching Base job bindings.
+Live activation must wait for all consumers of the previous schema to finish.
 
 The proposed download optimization is to verify the RHEL image and AAP bundle,
 then run AAP deployment and remaining image downloads as parallel workflow

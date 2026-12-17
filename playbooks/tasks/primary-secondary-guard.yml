@@ -14,8 +14,11 @@
   ansible.builtin.assert:
     that:
       - acceptance_owner in acceptance_cmdb.hypervisors
-      - acceptance_cmdb.hypervisors[acceptance_owner].aap_vms is mapping
-      - acceptance_primary in acceptance_cmdb.hypervisors[acceptance_owner].aap_vms
+      - acceptance_cmdb.hypervisors | dict2items | selectattr('value.vms', 'mapping') | length == acceptance_cmdb.hypervisors | length
+      - acceptance_cmdb.hypervisors | dict2items | selectattr('value.aap_vms', 'defined') | length == 0
+      - acceptance_cmdb.hypervisors[acceptance_owner].vms is mapping
+      - acceptance_primary in acceptance_cmdb.hypervisors[acceptance_owner].vms
+      - acceptance_cmdb.hypervisors[acceptance_owner].vms[acceptance_primary].kind == 'aap'
       - acceptance_cmdb.autodeploy_deployment_counter_next | int == acceptance_secondary[-2:] | int
       - not acceptance_secondary_exists
       - acceptance_primary_owners == [acceptance_owner]
@@ -25,8 +28,8 @@
     fail_msg: Verify the primary ownership, next counter and absent secondary before this one-time acceptance run. Do not retry an uncertain allocation.
   vars:
     acceptance_primary_owners: >-
-      {{ acceptance_cmdb.hypervisors | dict2items | selectattr('value.aap_vms', 'mapping')
-         | selectattr('value.aap_vms', 'contains', acceptance_primary) | map(attribute='key') | list }}
+      {{ acceptance_cmdb.hypervisors | dict2items | selectattr('value.vms', 'mapping')
+         | selectattr('value.vms', 'contains', acceptance_primary) | map(attribute='key') | list }}
     acceptance_secondary_owners: >-
-      {{ acceptance_cmdb.hypervisors | dict2items | selectattr('value.aap_vms', 'mapping')
-         | selectattr('value.aap_vms', 'contains', acceptance_secondary) | map(attribute='key') | list }}
+      {{ acceptance_cmdb.hypervisors | dict2items | selectattr('value.vms', 'mapping')
+         | selectattr('value.vms', 'contains', acceptance_secondary) | map(attribute='key') | list }}

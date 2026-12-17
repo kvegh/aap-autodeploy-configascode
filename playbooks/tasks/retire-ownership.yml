@@ -8,10 +8,13 @@
       - retire_guest_file.rhel_vms.hosts.keys() | list == [inventory_hostname]
       - retire_guest_file.aap_vms.hosts[inventory_hostname].vm_hypervisor == retire_hypervisor
       - cmdb_data.autodeploy_deployment_counter_next == (inventory_hostname[-2:] | int + 1)
-      - cmdb_data.hypervisors[retire_hypervisor].aap_vms is mapping
-      - cmdb_aap_vms == {} or cmdb_aap_vms.keys() | list == [inventory_hostname]
-      - cmdb_aap_vms == {} or cmdb_aap_vms[inventory_hostname].roles == ['guest']
-      - cmdb_aap_vms == {} or cmdb_aap_vms[inventory_hostname].usecases == []
+      - cmdb_data.hypervisors[retire_hypervisor].vms is mapping
+      - cmdb_data.hypervisors | dict2items | selectattr('value.aap_vms', 'defined') | length == 0
+      - cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'mapping') | length == cmdb_data.hypervisors | length
+      - cmdb_vms == {} or cmdb_vms.keys() | list == [inventory_hostname]
+      - cmdb_vms == {} or cmdb_vms[inventory_hostname].kind == 'aap'
+      - cmdb_vms == {} or cmdb_vms[inventory_hostname].roles == ['guest']
+      - cmdb_vms == {} or cmdb_vms[inventory_hostname].usecases == []
     fail_msg: Retirement requires the latest test guest, its matching inventory file and no assigned use cases.
     quiet: true
   vars:
@@ -19,6 +22,6 @@
 
 - name: Reject a conflicting CMDB assignment on another hypervisor
   ansible.builtin.assert:
-    that: inventory_hostname not in cmdb_data.hypervisors[item].aap_vms
+    that: inventory_hostname not in cmdb_data.hypervisors[item].vms
     quiet: true
   loop: "{{ cmdb_data.hypervisors.keys() | difference([retire_hypervisor]) }}"

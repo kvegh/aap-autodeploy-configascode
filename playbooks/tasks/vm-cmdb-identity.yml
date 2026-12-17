@@ -1,0 +1,19 @@
+---
+# libvirt returns XML, not structured interface data. Read its fixed name/MAC
+# elements only; an active snapshot can legitimately change the disk source.
+- name: Require the exact guest name and saved NIC identity before registration
+  ansible.builtin.assert:
+    that:
+      - vm_cmdb_xml is string
+      - vm_cmdb_xml | regex_findall('<name>([^<]+)</name>') == [vm_cmdb_guest.name]
+      - vm_cmdb_expected_macs | length > 0
+      - vm_cmdb_expected_macs | unique | length == vm_cmdb_expected_macs | length
+      - vm_cmdb_actual_macs | sort == vm_cmdb_expected_macs | map('lower') | sort
+    quiet: true
+    fail_msg: The existing VM must match its exact inventory name and full saved MAC set before CMDB registration.
+  vars:
+    vm_cmdb_mac_pattern: >-
+      <mac\s+address=['"]([0-9A-Fa-f:]+)['"]\s*/>
+    vm_cmdb_actual_macs: "{{ vm_cmdb_xml | regex_findall(vm_cmdb_mac_pattern) | map('lower') | list }}"
+    vm_cmdb_expected_macs: >-
+      {{ vm_cmdb_guest.nics | map(attribute='mac') | list if vm_cmdb_guest.os == 'windows' else [vm_cmdb_guest.mac] }}

@@ -1,0 +1,20 @@
+---
+- name: Reject a mismatched existing guest without registration
+  block:
+    - name: Check the real saved identity guard
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-identity.yml
+      vars:
+        vm_cmdb_guest: {name: guest-one, os: rhel, mac: '52:54:00:11:22:33'}
+        vm_cmdb_xml: >-
+          <domain><name>guest-one</name><devices>
+          <interface><mac address='{{ bad_identity.mac }}'/></interface>
+          {{ "<interface><mac address='52:54:00:44:55:66'/></interface>" if bad_identity.extra else '' }}
+          </devices></domain>
+    - name: Fail if incompatible identity passed
+      ansible.builtin.fail:
+        msg: The mismatched VM identity was accepted.
+  rescue:
+    - name: Require the real identity guard failure
+      ansible.builtin.assert:
+        that: ansible_failed_task.name == 'Require the exact guest name and saved NIC identity before registration'
+        quiet: true

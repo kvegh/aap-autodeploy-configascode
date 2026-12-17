@@ -12,12 +12,15 @@
 # the role rhel_vm or windows_vm without name (the name is the host name).
 #
 # Use the Linux Machine credential for the hypervisor and the local
-# Windows secondary login for the WinRM check.
+# Windows secondary login for the WinRM check. The existing CaC repository
+# write credential records verified generic guests in cmdb_state.yml; AAP
+# reservations remain owned by the dedicated AAP path.
 
 - name: Create the missing VMs
   hosts: hypervisors
   become: true
   gather_facts: false
+  no_log: true
   tasks:
     - name: Require exactly the newly assigned VM after the inventory sync
       ansible.builtin.import_tasks: tasks/rebuild-inventory.yml
@@ -27,6 +30,19 @@
 
     - name: Select VM definitions before contacting any hypervisor
       ansible.builtin.import_tasks: tasks/vm-deploy-selection.yml
+
+    - name: Check unified CMDB ownership before creating any guest
+      ansible.builtin.include_tasks: tasks/vm-cmdb.yml
+      vars:
+        vm_cmdb_name: "{{ vm_cmdb_guest.name }}"
+        vm_cmdb_owner: "{{ inventory_hostname }}"
+        vm_cmdb_kind: "{{ vm_cmdb_guest.os }}"
+        vm_cmdb_action: deploy
+        vm_cmdb_plan_only: true
+      loop: "{{ vm_entries }}"
+      loop_control:
+        loop_var: vm_cmdb_guest
+        label: "{{ vm_cmdb_guest.name }}"
 
     - name: Create the missing RHEL VMs
       ansible.builtin.include_role:
@@ -44,3 +60,43 @@
       vars:
         windows_vm_list: "{{ vm_entries | selectattr('os', 'equalto', 'windows') | list }}"
       when: deploy_vm_name is not defined or windows_vm_list | length > 0
+
+    - name: Read the actual selected guest definitions after successful deployment
+      community.libvirt.virt:
+        name: "{{ item.name }}"
+        command: get_xml
+      loop: "{{ vm_entries | rejectattr('name', 'in', groups.get('aap_vms', [])) | list }}"
+      register: vm_cmdb_deployed_xml
+      when: not ansible_check_mode
+
+    - name: Verify the selected existing or newly created guest identities
+      ansible.builtin.include_tasks: tasks/vm-cmdb-identity.yml
+      vars:
+        vm_cmdb_guest: "{{ item.item }}"
+        vm_cmdb_xml: "{{ item.get_xml }}"
+      loop: "{{ vm_cmdb_deployed_xml.results }}"
+      when: not ansible_check_mode
+
+# Serialize controller writes only; hypervisors can still provision in parallel.
+# Failed hypervisors do not reach this play. A rerun verifies/registers their
+# successfully completed partial guests without replacing another CMDB record.
+- name: Register successfully verified guests in the CMDB
+  hosts: hypervisors
+  connection: local
+  become: false
+  gather_facts: false
+  serial: 1
+  no_log: true
+  tasks:
+    - name: Save each verified guest without changing AAP assignments
+      ansible.builtin.include_tasks: tasks/vm-cmdb.yml
+      vars:
+        vm_cmdb_name: "{{ vm_cmdb_guest.name }}"
+        vm_cmdb_owner: "{{ inventory_hostname }}"
+        vm_cmdb_kind: "{{ vm_cmdb_guest.os }}"
+        vm_cmdb_action: deploy
+      loop: "{{ vm_entries }}"
+      loop_control:
+        loop_var: vm_cmdb_guest
+        label: "{{ vm_cmdb_guest.name }}"
+      when: not ansible_check_mode

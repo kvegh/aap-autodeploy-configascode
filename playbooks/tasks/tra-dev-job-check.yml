@@ -25,6 +25,9 @@
         optional: [define_vm_disk_gib, define_vm_mac]
       Deploy defined VMs:
         playbook: playbooks/vm-deploy.yml
+        extra_vars:
+          cac_repository: "{{ cac_repository }}"
+          cac_repository_ref: "{{ cac_repository_ref }}"
         inventory: AutoDeploy
         inputs: [deploy_vm_name]
         types: [text]

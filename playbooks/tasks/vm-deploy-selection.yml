@@ -9,8 +9,8 @@
       - deploy_vm_name not in groups
       - deploy_vm_name not in groups['hypervisors']
       - hostvars[deploy_vm_name].vm_hypervisor in ansible_play_hosts_all
-      - hostvars[deploy_vm_name].vm is mapping
       - hostvars[deploy_vm_name].vm_os in ['rhel', 'windows']
+      - hostvars[deploy_vm_name].vm is mapping
       - >-
         hostvars[deploy_vm_name].group_names | intersect(['rhel_vms', 'windows_vms', 'linux_vms'])
         == [hostvars[deploy_vm_name].vm_os ~ '_vms']
@@ -19,12 +19,14 @@
     quiet: true
   when: deploy_vm_name is defined
 
-# Filter before reading VM settings so an unrelated guest never needs its inputs.
+# Filter OS and ownership before reading VM settings. Separately provisioned
+# Linux appliances are ignored by deploy-all; exact unsupported names fail above.
 - name: Build this hypervisor's role entries from the selected inventory hosts
   ansible.builtin.set_fact:
     vm_entries: >-
       {%- set entries = [] -%}
-      {%- for host in vm_candidates if hostvars[host].vm_hypervisor == inventory_hostname -%}
+      {%- for host in vm_candidates if hostvars[host].vm_os in ['rhel', 'windows']
+          and hostvars[host].vm_hypervisor == inventory_hostname -%}
       {%- set _ = entries.append(hostvars[host].vm | combine({'name': host, 'os': hostvars[host].vm_os})) -%}
       {%- endfor -%}
       {{ entries }}

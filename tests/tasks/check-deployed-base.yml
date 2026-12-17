@@ -22,7 +22,7 @@
       Deploy defined VMs:
         playbook: playbooks/vm-deploy.yml
         inventory: AutoDeploy
-        credentials: &windows_credentials [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login]
+        credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login, AutoDeploy - CaC repository]
       Configure RHEL OS:
         playbook: playbooks/vm-setup-rhel.yml
         inventory: AutoDeploy
@@ -30,11 +30,11 @@
       Shutdown VMs:
         playbook: playbooks/vm-shutdown.yml
         inventory: AutoDeploy
-        credentials: *windows_credentials
+        credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login]
       Retire VMs:
         playbook: playbooks/vm-retire.yml
         inventory: AutoDeploy
-        credentials: [AutoDeploy - Hypervisor SSH]
+        credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - CaC repository]
   block:
     - name: Require an explicit HTTPS gateway and a nonempty token
       ansible.builtin.assert:

@@ -13,11 +13,14 @@
       autodeploy_deployment_counter_next: 45
       hypervisors:
         first:
-          aap_vms:
-            aap27-v43: {roles: [guest], usecases: [one]}
-            aap27-v44: {roles: [guest], usecases: [two]}
+          vms:
+            aap27-v43: {kind: aap, roles: [guest], usecases: [one]}
+            aap27-v44: {kind: aap, roles: [guest], usecases: [two]}
+            linux-demo: {kind: rhel}
+            windows-demo: {kind: windows}
+            aap27-v45: {kind: rhel, usecases: []}
         second:
-          aap_vms: {}
+          vms: {}
   tasks:
     - name: Plan a new selection alongside an earlier assignment
       ansible.builtin.import_tasks: ../playbooks/tasks/usecase-assign.yml
@@ -27,11 +30,13 @@
     - name: Verify the order and scope of the change
       ansible.builtin.assert:
         that:
-          - usecase_desired_cmdb.hypervisors.first.aap_vms['aap27-v43'].usecases == ['one', 'three']
-          - usecase_desired_cmdb.hypervisors.first.aap_vms['aap27-v43'].roles == ['guest']
-          - usecase_desired_cmdb.hypervisors.first.aap_vms['aap27-v44'] == cmdb_data.hypervisors.first.aap_vms['aap27-v44']
+          - usecase_desired_cmdb.hypervisors.first.vms['aap27-v43'].usecases == ['one', 'three']
+          - usecase_desired_cmdb.hypervisors.first.vms['aap27-v43'].roles == ['guest']
+          - usecase_desired_cmdb.hypervisors.first.vms['aap27-v44'] == cmdb_data.hypervisors.first.vms['aap27-v44']
           - usecase_desired_cmdb.hypervisors.second == cmdb_data.hypervisors.second
           - usecase_desired_cmdb.autodeploy_deployment_counter_next == 45
+          - usecase_desired_cmdb.hypervisors.first.vms['linux-demo'] == cmdb_data.hypervisors.first.vms['linux-demo']
+          - usecase_desired_cmdb.hypervisors.first.vms['windows-demo'] == cmdb_data.hypervisors.first.vms['windows-demo']
 
     - name: Plan a repeated selection
       ansible.builtin.import_tasks: ../playbooks/tasks/usecase-assign.yml
@@ -41,3 +46,52 @@
     - name: Verify that a repeated selection preserves every assignment
       ansible.builtin.assert:
         that: usecase_desired_cmdb == cmdb_data
+
+    - name: Save the fixture before negative schema and collision cases
+      ansible.builtin.set_fact:
+        assignment_fixture: "{{ cmdb_data }}"
+
+    - name: Reject a non-AAP record even when its name resembles an AAP
+      block:
+        - name: Run actual assignment checks with a RHEL record target
+          ansible.builtin.import_tasks: ../playbooks/tasks/usecase-assign.yml
+          vars:
+            usecase_name: one
+            usecase_target_aap: aap27-v45
+        - name: Refuse an accepted non-AAP target
+          ansible.builtin.fail:
+            msg: A non-AAP record was accepted.
+      rescue:
+        - name: Require kind rejection before any assignment
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require a single target and a valid assignment list'
+
+    - name: Reject an unmigrated owner rather than skipping it
+      block:
+        - name: Run actual assignment checks with an old owner map
+          ansible.builtin.import_tasks: ../playbooks/tasks/usecase-assign.yml
+          vars:
+            usecase_name: one
+            cmdb_data: "{{ assignment_fixture | combine({'hypervisors': {'second': {'aap_vms': {}}}}, recursive=true) }}"
+        - name: Refuse an accepted legacy owner
+          ansible.builtin.fail:
+            msg: Legacy owner was accepted.
+      rescue:
+        - name: Require schema rejection before owner discovery
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require migrated VM maps before assigning a use case'
+
+    - name: Reject an owner collision involving a generic VM
+      block:
+        - name: Run actual assignment checks with a duplicate name on another owner
+          ansible.builtin.import_tasks: ../playbooks/tasks/usecase-assign.yml
+          vars:
+            usecase_name: one
+            cmdb_data: "{{ assignment_fixture | combine({'hypervisors': {'second': {'vms': {'aap27-v43': {'kind': 'rhel'}}}}}, recursive=true) }}"
+        - name: Refuse an accepted duplicate owner
+          ansible.builtin.fail:
+            msg: A duplicate owner was accepted.
+      rescue:
+        - name: Require owner collision rejection before any assignment
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require a single target and a valid assignment list'
