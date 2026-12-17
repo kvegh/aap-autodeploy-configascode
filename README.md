@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.8.0** is in development. We are porting AutoDeploy stage by
+Version **1.8.1** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -27,6 +27,13 @@ deploy selected AAP use cases to itself or any other managed AAP.
 **AutoDeploy - Deploy TRA-dev** on the chosen AAP without launching it.
 That job must use shared VM deployment and RHEL setup before guest
 configuration and the existing [CCNG installer](https://github.com/kvegh/command-center-ng/blob/main/ansible/deploy_command_center.yml).
+
+The development HTTPS publisher passes `dns_require_matching_address: true`
+to the shared stage 11 DNS play. It must supply a single hypervisor and
+check aliases before calling it. The writer refuses conflicting or ambiguous
+A records on its own read. This does not lock provider records against
+concurrent edits. Run `ansible-playbook -i localhost, tests/check-dns-publication.yml`
+offline. Expect two allowed samples and one handled rejection with zero failures.
 
 **AAP AutoDeploy** is an optional use case. Deploy it on an AAP that
 needs to install another AAP. It adds the job templates for hypervisor

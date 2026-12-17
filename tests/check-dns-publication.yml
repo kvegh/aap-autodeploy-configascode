@@ -1,0 +1,41 @@
+---
+- name: Check the development DNS writer without contacting a provider
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  vars:
+    host_dns_record: dev
+    dns_host_ipv4: 192.0.2.10
+    dns_existing:
+      json:
+        items: "{{ records_to_check }}"
+    sample:
+      name: dev
+      type: A
+      data: 192.0.2.10
+      recordId: record-one
+  tasks:
+    - name: Allow an unused name
+      ansible.builtin.import_tasks: ../playbooks/tasks/dns-publication-target.yml
+      vars:
+        records_to_check: []
+
+    - name: Allow one matching record
+      ansible.builtin.import_tasks: ../playbooks/tasks/dns-publication-target.yml
+      vars:
+        records_to_check: ["{{ sample }}"]
+
+    - name: Reject a different address between preflight and publication
+      block:
+        - name: Check a changed A record
+          ansible.builtin.import_tasks: ../playbooks/tasks/dns-publication-target.yml
+          vars:
+            records_to_check: "{{ [sample | combine({'data': '192.0.2.11'})] }}"
+      rescue:
+        - name: Record rejection of the changed address
+          ansible.builtin.set_fact:
+            dns_change_rejected: true
+
+    - name: Require conflict detection
+      ansible.builtin.assert:
+        that: dns_change_rejected | default(false)

@@ -32,12 +32,19 @@
         method: GET
         headers:
           Authorization: "Bearer {{ dns_godaddy_token }}"
+        follow_redirects: none
+        unredirected_headers: [Authorization]
+        use_netrc: false
         return_content: true
         status_code: 200
         timeout: 30
       register: dns_existing
       check_mode: false
       no_log: true
+
+    - name: Refuse conflicting development records before writing
+      ansible.builtin.import_tasks: tasks/dns-publication-target.yml
+      when: dns_require_matching_address | default(false) | bool
 
     - name: Create or update the A record when it differs
       ansible.builtin.uri:
@@ -48,6 +55,9 @@
         method: "{{ 'PUT' if dns_existing.json['items'] | length > 0 else 'POST' }}"
         headers:
           Authorization: "Bearer {{ dns_godaddy_token }}"
+        follow_redirects: none
+        unredirected_headers: [Authorization]
+        use_netrc: false
         body_format: json
         body:
           name: "{{ host_dns_record }}"
