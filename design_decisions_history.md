@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Resolve guest profile references during TRA-dev selection — 2026-12-17 23:59 CET
+
+The launcher stopped at the protected input check before assignment.
+A synthetic encrypted profile reproduced the missing guest variable during
+address resolution. The previous fixture only covered a shared secret.
+Use the same native include_vars and key guard in the launcher and VM setup.
+Preserve the profile namespace and resolve its internal references lazily.
+This avoids copying values or evaluating fields needed only by later jobs.
+Retain the protected inputs and the existing controller login boundary.
+Per user direction, inspect the original jobs through direct controller APIs.
+The proposed diagnostic playbook extension was withdrawn and never published.
+
 ## Exercise the primary controller through a native test entry — 2026-12-17 CET
 
 Version1.18.0 adds the missing bounded acceptance entry for the already approved

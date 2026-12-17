@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.18.2** is in development. We are porting AutoDeploy stage by
+Version **1.18.3** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -242,9 +242,14 @@ credential. The VM job rechecks the owner, SSH transport, supported image,
 addresses, resources, authorized keys and saved MAC against the current
 Git inventory before registration. A matching existing definition is reused
 and freshly synchronized. A conflicting definition or unmatched owner stops
-before VM changes. The saved profile's known owner mismatch remains a live
-test blocker until an authorized configuration decision resolves it; source
-publication does not repair or approve that environment-specific data.
+before VM changes. Check the saved profile against the selected hypervisor
+before launch. Source publication does not change the private profile.
+
+Use case selection and VM preparation share the same development profile
+loader. It checks allowed guest field names before resolving references to
+other guest variables. This keeps the VM address, account and home directory
+available to the CaC while rejecting controller overrides. The encrypted
+fixture in `tests/check-tra-dev-inputs.yml` covers both cases.
 
 The VM job needs the Base repository writer, Vault and local AAP API
 credentials, the existing shared Setup reader and the protected development
