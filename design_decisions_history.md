@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Installation evidence — 2026-12-17 09:12 CET
+
+Public `9cff1fa` documents the procedure and release version. The
+private companion implements the templates and platform settings
+in `b272a37`. The provider reinstall, SSH key comparison and public
+hypervisor DNS check passed using the unchanged playbooks from
+`c89bac3`. These results do not verify a new AAP or its Base content.
+
 ## Verify one clean installation through Base — 2026-12-17 09:10 CET
 
 The user authorized one clean rebuild and the next consecutive AAP
