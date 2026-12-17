@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Verify real CaC alignment and no-change repeat — 2026-12-17 CET
+
+The published 1.17 maintenance entry passed actual candidate-only validation,
+then one encrypted-only Git publication with fresh branch/content readback.
+Fresh SSH Git evidence confirmed the shared credential blob stayed identical.
+All fixed identity, other-setting and key-reference preservation guards passed.
+A repeat Check reported no change required; the separate real-input preflight
+passed all compatibility checks. Actual run details and the encrypted commit
+remain in the private configuration repository. This completes the narrow
+CaC correction, not the guest/CCNG acceptance test or a formal whole-project
+review. The real concurrent-conflict path remains untested. No new design,
+credential source or trust exception was selected. Implementation: fe8e674.
+
 ## Align only the approved TRA-dev provisioning fields — 2026-12-17 CET
 
 Version 1.17.0 supplies a native maintenance job using the existing repository

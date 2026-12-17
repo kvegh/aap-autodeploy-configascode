@@ -77,9 +77,11 @@ preservation, unchanged source/shared bytes, unsupported-marker and incompatible
 network refusals, semantic idempotence and the actual CAS-result rejection guard.
 Expect 14 OK, zero failures and one expected rescued CAS refusal.
 The profile/preflight regressions also cover deferred Setup scratch references
-and rejection of unsupported SSH fields. Live AAP execution and a real GitHub
-CAS conflict are separate unverified checks; source fixtures are not full formal
-review or guest/CCNG acceptance.
+and rejection of unsupported SSH fields. The fixed AAP maintenance job also passed actual candidate validation and
+encrypted publication; its repeat Check reported no change, and the separate
+real-input preflight passed. A real concurrent GitHub CAS conflict remains
+unverified. These checks do not establish full formal review or guest/CCNG
+acceptance. Protected run details remain in the private configuration repository.
 
 ## Read-only TRA-dev input preflight
 
