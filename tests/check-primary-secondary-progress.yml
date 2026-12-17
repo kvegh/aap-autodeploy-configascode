@@ -66,3 +66,9 @@
           ansible.builtin.assert:
             that: ansible_failed_task.name == 'Restrict root jobs to the three authorized use-case selections'
             quiet: true
+
+    - name: Skip nested reads on an unlaunched node before any page exists
+      ansible.builtin.include_tasks: ../playbooks/tasks/primary-secondary-progress-node.yml
+      vars:
+        acceptance_progress_node: {id: 98, job: null}
+        acceptance_progress_depth: 1

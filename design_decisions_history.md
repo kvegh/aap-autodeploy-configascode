@@ -2387,3 +2387,13 @@ The user chose one VM map per hypervisor instead of separate maps. This
 requires migration and keeps AAP roles, use cases and the global counter.
 Inventory remains separate. The active acceptance test reads the old schema,
 so this decision does not change data or consumers in this patch.
+
+## Skip nested node reads for leaves — 2026-12-17 CET
+
+Implementation c64ff00 reported root and allocation metadata but stopped at
+the nested include. A synthetic node reproduced an undefined nested page.
+Ansible expands the loop before evaluating the block condition. Version
+1.18.2 includes the nested task file only for a workflow. The
+workflow path still requires a complete page. Root and nested loops use
+distinct variables. A conditional loop alone failed locally because the
+child variable was undefined. The separate include passed the regression.

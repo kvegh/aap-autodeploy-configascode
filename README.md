@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.18.1** is in development. We are porting AutoDeploy stage by
+Version **1.18.2** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -126,7 +126,7 @@ workflow and one nested workflow level. It reports names, IDs, state and
 timestamps only. A missing child has no observed start. A failed read does
 not establish a deployment failure. Never repeat the launch to obtain status.
 Run `ansible-playbook -i localhost, tests/check-primary-secondary-progress.yml`
-to check selection and pagination without a controller. Expect zero failures.
+to check selection, pagination and unlaunched nodes offline. Expect zero failures.
 
 ## Read-only TRA-dev input preflight
 

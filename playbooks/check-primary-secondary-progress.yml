@@ -103,9 +103,10 @@
           loop: "{{ acceptance_progress_root_page.results | default([]) }}"
           when: acceptance_operation_type == 'workflow_jobs'
           loop_control:
-            loop_var: acceptance_progress_node
-            label: "{{ acceptance_progress_node.id }}"
+            loop_var: acceptance_progress_root_node
+            label: "{{ acceptance_progress_root_node.id }}"
           vars:
+            acceptance_progress_node: "{{ acceptance_progress_root_node }}"
             acceptance_progress_depth: 1
       always:
         - name: Remove only the private checkout created by this progress read
