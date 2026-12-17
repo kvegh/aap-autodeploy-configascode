@@ -39,8 +39,8 @@ was installed. Offline lint reused the existing collection cache. Its existing
 external Cryptography DSA deprecation warning remains unresolved, so this is
 not a formal acceptance result. A live Base rollout, VM creation and formal full review/AAP acceptance remain unverified. These source
 changes do not alter an already running installation. The existing unrelated
-RHEL header edit stays excluded from publication. The implementation commit
-will be recorded after publication.
+RHEL header edit stays excluded from publication. Implementation `aa2f390a619cbe878484bb48f053f6d09791f7f2` was published
+and its exact main-branch reference was verified through a fresh SSH read.
 
 ## Publish the coordinated 1.13.0 runtime — 2026-12-17 CET
 
