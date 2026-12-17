@@ -1,0 +1,141 @@
+---
+# The catalog comes from ansible-inventory --list at the same Git revision
+# as the write. Never copy arbitrary survey keys into the guest definition.
+- name: Validate and build one generic VM inventory entry
+  no_log: true
+  vars:
+    vm_define_hosts: "{{ vm_catalog._meta.hostvars }}"
+    vm_define_owner: "{{ vm_define_hosts[define_vm_hypervisor] }}"
+    vm_define_network: "{{ vm_define_owner.net_internal }}"
+    vm_define_range: "{{ vm_define_network.address_ranges[define_vm_range] }}"
+    vm_define_windows: "{{ define_vm_os.startswith('windows-') }}"
+    vm_define_disk: "{{ define_vm_disk_gib | default('') }}"
+    vm_define_mac: "{{ '52:54:00' | community.general.random_mac(seed=define_vm_hypervisor ~ define_vm_name) }}"
+    vm_define_images:
+      rhel-9.9:
+        image: /opt/images/rhel-9.9-x86_64-kvm.qcow2
+      rhel-9.4:
+        image: /opt/images/rhel-9.4-x86_64-kvm.qcow2
+      windows-2022:
+        image: /opt/images/windows-server-2022.qcow2
+        osinfo: win2k22
+        uefi: false
+      windows-2025:
+        image: /opt/images/windows-server-2025.qcow2
+        osinfo: win2k25
+        uefi: true
+  block:
+    - name: Require an inventory hypervisor and a supported image on its download list
+      ansible.builtin.assert:
+        that:
+          - define_vm_hypervisor is string and define_vm_hypervisor in vm_catalog.hypervisors.hosts
+          - define_vm_os is string and define_vm_os in vm_define_images
+          - vm_define_images[define_vm_os].image in vm_define_owner.images_download | map(attribute='dest') | list
+        quiet: true
+        fail_msg: Select one inventory hypervisor and one supported image.
+
+    # Empty groups can appear only in the parent's children list.
+    - name: Reserve inventory names, AAP names and special host patterns
+      ansible.builtin.assert:
+        that:
+          - define_vm_name is string
+          - define_vm_name is match('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
+          - define_vm_name is not match('^aap[0-9]+-v[0-9]+\Z')
+          - define_vm_name not in ['all', 'ungrouped', 'localhost', 'true', 'false', 'yes', 'no', 'on', 'off', 'null', 'none']
+          - define_vm_name not in vm_define_hosts.keys() | map('lower') | list
+          - define_vm_name not in vm_catalog.keys() | map('lower') | list
+          - define_vm_name not in vm_catalog.values() | selectattr('children', 'defined') | map(attribute='children') | flatten | map('lower')
+          - not vm_define_windows or (define_vm_name | length <= 15 and not define_vm_name.isdigit())
+        quiet: true
+        fail_msg: Select an unused lowercase DNS label suitable for the operating system.
+
+    - name: Require whole resource sizes and permit optional disk growth only for RHEL
+      ansible.builtin.assert:
+        that:
+          - define_vm_vcpus | string is match('^[1-9][0-9]{0,2}\Z') and 1 <= define_vm_vcpus | int <= 256
+          - define_vm_memory_mib | string is match('^[1-9][0-9]{0,6}\Z') and 512 <= define_vm_memory_mib | int <= 1048576
+          - >-
+            vm_define_disk == '' or
+            (not vm_define_windows and vm_define_disk | string is match('^[1-9][0-9]{1,4}\Z')
+             and 10 <= vm_define_disk | int <= 65536)
+        quiet: true
+        fail_msg: Supply whole CPU, memory and optional RHEL disk sizes within the survey limits.
+
+    # The existing private address plan uses one /24 per hypervisor. Check
+    # every endpoint in that network before comparing numeric last octets.
+    - name: Require a named range in the internal network
+      ansible.builtin.assert:
+        that:
+          - define_vm_range is string and define_vm_range in vm_define_network.address_ranges
+          - vm_define_network.netmask == '255.255.255.0'
+        quiet: true
+        fail_msg: Choose a defined internal address range.
+
+    - name: Validate internal IPv4 addresses and range boundaries
+      ansible.builtin.assert:
+        that:
+          - item is string and item is match('^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}\Z')
+          - item.split('.') | map('int') | max <= 255
+          - item.split('.')[:3] == vm_define_network.address.split('.')[:3]
+        quiet: true
+        fail_msg: Require canonical IPv4 addresses in one internal subnet.
+      loop:
+        - "{{ define_vm_address }}"
+        - "{{ vm_define_network.address }}"
+        - "{{ vm_define_range.start }}"
+        - "{{ vm_define_range.end }}"
+        - "{{ vm_define_network.dhcp_start }}"
+        - "{{ vm_define_network.dhcp_end }}"
+        - "{{ vm_define_network.aap_address_range.start }}"
+        - "{{ vm_define_network.aap_address_range.end }}"
+
+    - name: Exclude network, gateway, broadcast, DHCP and AAP addresses
+      ansible.builtin.assert:
+        that:
+          - 0 < vm_define_octet < 255 and define_vm_address != vm_define_network.address
+          - vm_define_range.start.split('.')[-1] | int <= vm_define_octet <= vm_define_range.end.split('.')[-1] | int
+          - vm_define_network.dhcp_start.split('.')[-1] | int <= vm_define_network.dhcp_end.split('.')[-1] | int
+          - not (vm_define_network.dhcp_start.split('.')[-1] | int <= vm_define_octet <= vm_define_network.dhcp_end.split('.')[-1] | int)
+          - vm_define_aap.start.split('.')[-1] | int <= vm_define_aap.end.split('.')[-1] | int
+          - not (vm_define_aap.start.split('.')[-1] | int <= vm_define_octet <= vm_define_aap.end.split('.')[-1] | int)
+          - vm_define_mac != vm_define_network.mac | lower
+        quiet: true
+        fail_msg: Choose an unreserved address in the selected range.
+      vars:
+        vm_define_octet: "{{ define_vm_address.split('.')[-1] | int }}"
+        vm_define_aap: "{{ vm_define_network.aap_address_range }}"
+
+    # Stage 30 AAP guest entries contain unevaluated templates. Their whole
+    # IP range is reserved above. Recreate their MAC from the original seed.
+    - name: Check existing guest interfaces on this hypervisor
+      ansible.builtin.assert:
+        that:
+          - define_vm_address not in vm_define_interfaces | selectattr('ip', 'defined') | map(attribute='ip')
+          - vm_define_mac not in vm_define_interfaces | selectattr('mac', 'defined') | map(attribute='mac') | map('lower')
+          - item.key not in vm_catalog.get('aap_vms', {}).get('hosts', []) or vm_define_mac != vm_define_aap_mac
+        quiet: true
+        fail_msg: An existing guest on this hypervisor uses the selected address or generated MAC.
+      vars:
+        vm_define_interfaces: "{{ [item.value.vm] + (item.value.vm.nics | default([])) }}"
+        vm_define_aap_mac: "{{ '52:54:00' | community.general.random_mac(seed=define_vm_hypervisor ~ item.key) }}"
+      loop: >-
+        {{ vm_define_hosts | dict2items | selectattr('value.vm_hypervisor', 'defined')
+           | selectattr('value.vm_hypervisor', 'equalto', define_vm_hypervisor) | list }}
+
+    - name: Build only the role fields for the selected guest
+      ansible.builtin.set_fact:
+        vm_definition:
+          all:
+            children: "{{ {vm_define_group: {'hosts': {define_vm_name: vm_define_guest}}} }}"
+      vars:
+        vm_define_group: "{{ 'windows_vms' if vm_define_windows else 'rhel_vms' }}"
+        vm_define_interface:
+          ip: "{{ define_vm_address }}"
+          mac: "{{ vm_define_mac }}"
+        vm_define_adapter: "{{ {'nics': [vm_define_interface | combine({'network': 'internal'})]} if vm_define_windows else vm_define_interface }}"
+        vm_define_storage: "{{ {'disk_size': vm_define_disk ~ 'G'} if vm_define_disk != '' else {} }}"
+        vm_define_guest:
+          vm_hypervisor: "{{ define_vm_hypervisor }}"
+          vm: >-
+            {{ vm_define_images[define_vm_os] | combine(vm_define_adapter, vm_define_storage,
+               {'vcpus': define_vm_vcpus | int, 'memory_mib': define_vm_memory_mib | int}) }}

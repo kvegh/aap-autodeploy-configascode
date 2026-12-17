@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.8.1** is in development. We are porting AutoDeploy stage by
+Version **1.9.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -330,6 +330,25 @@ affected stage and finish the current deployment with the assigned version.
 Repeat the full rebuild only when the changes require it. Keep the
 successful test installation for configuration and use case tests.
 
+If a rebuild stops **before the first installation**, verify the assigned
+VM, successful prerequisite jobs and absence of an earlier install.
+Continue at the failed step. For a direct stage 52 launch, enter the exact
+VM name and the original stage 30 version in **Resume a fresh dedicated
+rebuild**. This requests the same guarded shutdown and cold snapshot.
+Leave that field blank on ordinary standalone runs. Never use it to
+repeat a completed installation. After the snapshot and second login
+succeed, start **AutoDeploy - Configure AAP through Base** with the same
+version. Recovery does not prove an uninterrupted full workflow.
+
+To test selection without running the installer, use only the preflight tag.
+
+```sh
+ansible-playbook -i tests/fixtures/aap-install.yml playbooks/52-aap-install.yml \
+  --tags aap_install_preflight -e vm_names=aap27-v43 -e resume_rebuild_version=v43
+```
+
+The example must pass. Changing just the recovery version to `v42` must fail.
+
 ### Cold checkpoint before configuration
 
 The rebuild path in `playbooks/52-aap-install.yml` requires a successful
@@ -365,6 +384,70 @@ results from stage 52, then the deployed Base test in stage 70.
 
 ## Generic VM jobs
 
+### Define a new VM
+
+The private Git inventory is the VM catalog. The use case catalog lists
+software you can install on an AAP. A generic VM definition needs no
+use case entry. Reserve AAP names and addresses for stage 30.
+
+1. Choose a hypervisor from the private inventory. Check its available
+   resources and installed images. In `inventory/group_vars/all/network.yml`,
+   choose the project key in `net_internal.address_ranges`. Reserve an unused
+   IPv4 address in that range. Check for unmanaged devices separately.
+2. In Base, start **AutoDeploy - Define VM**. Supply the inventory name of
+   the hypervisor, a new lowercase DNS label, the address range key and
+   the IPv4 address. Use up to 63 characters for RHEL. For Windows, use
+   up to 15 and include a letter. Avoid group names and special names.
+3. Choose `rhel-9.9`, `rhel-9.4`, `windows-2022` or `windows-2025`. Set virtual
+   CPU count and RAM in MiB. For RHEL, leave the disk field empty to keep
+   the image size, or specify a larger size in GiB. Windows uses the image
+   disk size. The job builds one internal interface and a stable MAC.
+4. Check that the job succeeded. It creates `inventory/vms/<name>.yml`,
+   syncs **AutoDeploy Inventory from Git** and checks the enabled host,
+   owner, OS group and VM settings in **AutoDeploy**. It needs no SSH
+   access and creates no disk, DNS record, DHCP reservation or running VM.
+5. To provision, start **AutoDeploy - Deploy VMs** with exactly that name.
+   **Leaving the name blank in the form creates all missing VMs.**
+   An API caller must omit `deploy_vm_name` for that behavior. A supplied
+   empty string, wildcard, list or unknown name fails. For RHEL, run
+   **AutoDeploy - Set up RHEL VMs** with the same name in `vm_names`.
+   Confirm the guest and its network before you deploy software.
+
+The job checks a single revision with `ansible-inventory --list` because
+a separate directory inventory needs Ansible's own group and host resolution.
+The current address plan uses /24 networks. The job excludes the gateway,
+network, broadcast, dynamic pool, AAP range and known interface conflicts
+on that hypervisor. It cannot detect live leases or unmanaged guests.
+Limit execution rights to operators who may change private inventory.
+
+GitHub's [commit operation](https://docs.github.com/en/graphql/reference/commits)
+checks the branch revision in the same request as the write. A file-only
+check would miss a concurrent reservation in another file. No certified
+module in the pinned stack performs this operation. Ansible Controller
+handles the [inventory sync](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/administer-proc_controller_add_source)
+and result queries. If a job fails, check Git first. If the file exists,
+review it and sync the source again. If absent, check for conflicts before
+repeating the form. The job does not edit or remove an existing definition.
+A later unfiltered deployment can create any registered VM.
+
+Run these offline checks with the project collections available.
+
+```sh
+ansible-playbook -i localhost, tests/check-vm-definition.yml
+ansible-playbook -i localhost, tests/check-vm-deploy.yml
+ansible-playbook -i localhost, tests/check-vm-deploy.yml -e deploy_vm_name=demo
+```
+
+Expect zero failures. The tests use synthetic inventory and no VM roles.
+For a deployed test, use an authorized disposable guest and an unused
+address. Complete steps 1–4, compare the Git file and controller inventory,
+then repeat the same form. Expect rejection with no second write. Verify
+the hypervisor still has no new guest. Remove only the test definition
+through the approved Git procedure and sync the source before other jobs run.
+Stage 70 checks the forms and bindings without creating a VM definition.
+
+### Inventory format
+
 All VMs are hosts in the private CaC inventory, in the group of their OS
 (`rhel_vms`, `windows_vms`, `linux_vms`; the group sets `vm_os` and the
 connection). Each VM's host_vars:
@@ -381,7 +464,8 @@ vm:                           # role entry of rhel_vm or windows_vm, without nam
 
 | Playbook | Runs on | Input | Does |
 | --- | --- | --- | --- |
-| `vm-deploy.yml` | all `hypervisors`, no limit | none | creates every VM of the inventory that its hypervisor does not have yet (roles `rhel_vm`, `windows_vm`) |
+| `vm-define.yml` | localhost | Define VM form | registers one new guest and verifies the inventory |
+| `vm-deploy.yml` | `hypervisors` | optional `deploy_vm_name` | creates one named guest or all missing guests |
 | `vm-setup-rhel.yml` | the named VMs | `vm_names` | registers, grows and updates new RHEL VMs (after an inventory sync) |
 | `vm-shutdown.yml` | the named VMs, delegated to their hypervisor | `vm_names` | shuts down: guest, ACPI, power off (role `libvirt_vm`) |
 | `vm-retire.yml` | the named VMs, delegated to their hypervisor | `vm_names` | unregisters RHEL guests, removes VM, files by name, DHCP entries (role `libvirt_vm`) |
@@ -414,16 +498,17 @@ Base supplies the Linux and local Windows pairs before optional AutoDeploy
 is installed. The Active Directory pair belongs to its use case. Stage 70
 applies the shared credentials from `aap-content/base/`. The second tree,
 `aap-content/usecase-deployer/`, defines the Git inventory source and the
-four VM job templates. All four use AutoDeploy - Hypervisor SSH.
+five VM job templates. Define VM uses the repository and AAP API credentials.
+The other four use AutoDeploy - Hypervisor SSH.
 
 | VM job | Additional credential | Selection |
 | --- | --- | --- |
-| Deploy VMs | Windows secondary login | Missing VMs in the inventory |
+| Deploy VMs | Windows secondary login | One named guest or all missing guests |
 | Set up RHEL VMs | Red Hat Subscription | `vm_names` |
 | Shutdown VMs | Windows secondary login | `vm_names` |
 | Retire VMs | None | `vm_names` |
 
-Enter exact VM inventory names separated by commas. Do not enter groups
+For `vm_names`, enter exact VM inventory names separated by commas. Do not enter groups
 or wildcards. If no host matches, Ansible can skip the play. Check which
 hosts ran before you rely on the result.
 
@@ -481,8 +566,9 @@ ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base
 
 Expect exit code zero and no failed tasks. The check verifies project
 sync results, the default execution environment for standard installs,
-both inventories and their labels, the Git source settings and the five templates with
-their playbooks, credentials and label. It does not launch a VM job,
+both inventories and their labels, the Git source settings, all six Base
+templates and the Define VM and Deploy VMs surveys. It checks each job
+for the expected playbook, credentials and label. It does not launch a VM job,
 refresh the inventory or deploy an optional use case.
 
 ## Acceptance tests
@@ -491,7 +577,7 @@ Keep focused offline checks for credential bindings, target selection
 and failure handling. The approved end-to-end test is pending. It needs
 an authorized test deployment and a reviewed AutoDeploy catalog entry.
 
-1. Install AAP and apply Base. Verify the four shared VM templates and
+1. Install AAP and apply Base. Verify the five shared VM templates and
    **Deploy AAP UseCases**.
 2. On the new AAP, select only AAP AutoDeploy and target the same AAP.
 3. Check that the job succeeds, that the expected templates exist and
@@ -507,7 +593,11 @@ reinstall job to verify that its template exists. Removal is out of scope.
 State 2026-12-17. Details and reasons: [design_decisions_history.md](design_decisions_history.md).
 The individual installation stages passed through the five-template
 Base check, including the empty launcher test. Separate retirement
-passed. The single-workflow rebuild is in progress.
+passed. The next rebuild stopped before VM creation when a collection
+download failed checksum verification. A fresh copy matched the Hub
+digest. VM creation then passed with the existing allocation and checks.
+The new six-template Base check and resumed installation still need
+live verification. This recovery cannot prove an uninterrupted rebuild.
 
 Done (ported, reviewed, syntax check and ansible-lint clean): hypervisor
 stages 10-22, stages 30, 40, 51, 52, 60, 70, the generic VM jobs and the

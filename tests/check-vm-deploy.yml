@@ -1,0 +1,49 @@
+---
+# Exercise only inventory selection. Examples that must fail include
+# -e deploy_vm_name=all and -e deploy_vm_name=demo -e owner=unknown.
+- name: Create a synthetic inventory for VM deployment
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Register two hypervisors
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: hypervisors
+      loop: [first, second]
+
+    - name: Register two colocated guests and one on the second hypervisor
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: "{{ ['vms', item.os ~ '_vms'] + (extra_groups | default([]) if item.name == 'demo' else []) }}"
+        vm_hypervisor: "{{ item.owner }}"
+        vm_os: "{{ item.os }}"
+        vm:
+          vcpus: 2
+      loop:
+        - {name: demo, os: rhel, owner: "{{ owner | default('first') }}"}
+        - {name: other, os: windows, owner: first}
+        - {name: remote, os: windows, owner: second}
+
+- name: Check deployment selection without running VM roles
+  hosts: hypervisors
+  connection: local
+  gather_facts: false
+  vars:
+    vm_names: demo
+    expected_guests:
+      first: [demo, other]
+      second: [remote]
+  tasks:
+    - name: Apply the same selection as Deploy VMs
+      ansible.builtin.import_tasks: ../playbooks/tasks/vm-deploy-selection.yml
+
+    - name: Verify the exact guest list and role inputs on each hypervisor
+      ansible.builtin.assert:
+        that:
+          - vm_entries | map(attribute='name') | list == expected
+          - vm_entries | map(attribute='os') | list == expected | map('extract', hostvars, 'vm_os') | list
+          - vm_entries | rejectattr('vcpus', 'equalto', 2) | list == []
+        quiet: true
+      vars:
+        guests: "{{ expected_guests[inventory_hostname] }}"
+        expected: "{{ guests | select('equalto', deploy_vm_name) | list if deploy_vm_name is defined else guests }}"

@@ -1,0 +1,168 @@
+---
+# The job uses the empty Base inventory. It can therefore wait for the
+# AutoDeploy inventory sync without holding that same inventory open.
+- name: Register one VM in private Git and verify the imported host
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  no_log: true
+  vars:
+    vm_login:
+      host: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+      aap_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+      verify_ssl: true
+    vm_inventory_file: "inventory/vms/{{ define_vm_name }}.yml"
+    vm_group: "{{ 'rhel_vms' if define_vm_os.startswith('rhel-') else 'windows_vms' }}"
+    vm_expected_host: "{{ vm_definition.all.children[vm_group].hosts[define_vm_name] }}"
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ counter_git_token }}"
+        Accept: application/vnd.github+json
+      follow_redirects: none
+      use_netrc: false
+      timeout: 30
+  tasks:
+    - name: Require a local inventory only for offline checks
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode == (cac_repository_path is defined)
+          - ansible_check_mode or (vm_login.host.startswith('https://') and vm_login.aap_token | length > 0)
+          - ansible_check_mode or cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$')
+          - ansible_check_mode or cac_repository_ref is match('^[a-zA-Z0-9_.-]+$')
+        quiet: true
+
+    - name: Identify the exact private branch revision to validate
+      ansible.builtin.uri:
+        url: "https://api.github.com/repos/{{ cac_repository }}/git/ref/heads/{{ cac_repository_ref }}"
+      register: vm_branch
+      when: not ansible_check_mode
+
+    - name: Check one revision and release the temporary checkout
+      block:
+        - name: Read the inventory at the selected commit
+          ansible.builtin.import_tasks: tasks/private-repository-download.yml
+          vars:
+            cac_download_revision: "{{ vm_branch.json.object.sha }}"
+
+        # ansible-inventory resolves group and host variables across the
+        # inventory directory. No module returns this view of another inventory.
+        - name: Load only YAML inventory sources with Ansible
+          ansible.builtin.command:
+            argv: [ansible-inventory, -i, "{{ cac_scratch.path }}/inventory/", --list]
+          environment:
+            ANSIBLE_INVENTORY_ENABLED: yaml
+            ANSIBLE_INVENTORY_ANY_UNPARSED_IS_FAILED: "true"
+            ANSIBLE_INVENTORY_UNPARSED_IS_FAILED: "true"
+          check_mode: false
+          changed_when: false
+          register: vm_inventory
+
+        - name: Validate the requested VM and build its host variables
+          ansible.builtin.import_tasks: tasks/vm-definition.yml
+          vars:
+            vm_catalog: "{{ vm_inventory.stdout | from_json }}"
+
+        - name: Look for a file even if it did not contribute a host
+          ansible.builtin.stat:
+            path: "{{ cac_scratch.path }}/{{ vm_inventory_file }}"
+            follow: false
+            get_checksum: false
+          register: vm_existing_file
+
+        - name: Refuse to replace an existing file
+          ansible.builtin.assert:
+            that: not vm_existing_file.stat.exists
+            quiet: true
+      always:
+        - name: Remove only the downloaded checkout
+          ansible.builtin.file:
+            path: "{{ cac_downloaded_scratch.path }}"
+            state: absent
+          when: cac_downloaded_scratch.path is defined
+
+    - name: Finish after offline validation in check mode
+      ansible.builtin.meta: end_play
+      when: ansible_check_mode
+
+    - name: Check the local inventory source before changing Git
+      ansible.builtin.set_fact:
+        vm_source: >-
+          {{ query('ansible.controller.controller_api', 'inventory_sources',
+                   query_params={'inventory__organization__name': 'Default', 'inventory__name': 'AutoDeploy',
+                                 'name': 'AutoDeploy Inventory from Git'}, expect_one=true, **vm_login) | first }}
+
+    - name: Require the expected private repository and branch
+      ansible.builtin.assert:
+        that:
+          - vm_source.source == 'scm' and vm_source.source_path == 'inventory/'
+          - vm_source.update_on_launch and vm_source.update_cache_timeout == 0
+          - vm_project.scm_url == 'https://github.com/' ~ cac_repository ~ '.git'
+          - vm_project.scm_branch == cac_repository_ref
+          - vm_project.scm_update_on_launch and vm_project.scm_update_cache_timeout == 0
+        quiet: true
+      vars:
+        vm_project: "{{ query('ansible.controller.controller_api', 'projects/' ~ vm_source.source_project, **vm_login) | first }}"
+
+    # A GitHub Contents PUT checks just one file. Checking the branch head
+    # also covers a concurrent reservation of the same IP in a different file.
+    - name: Commit only if the entire validated inventory is still current
+      ansible.builtin.uri:
+        url: https://api.github.com/graphql
+        method: POST
+        body_format: json
+        body:
+          query: >-
+            mutation DefineVM($input: CreateCommitOnBranchInput!) {
+              createCommitOnBranch(input: $input) { commit { oid } }
+            }
+          variables:
+            input:
+              branch:
+                repositoryNameWithOwner: "{{ cac_repository }}"
+                branchName: "{{ cac_repository_ref }}"
+              expectedHeadOid: "{{ vm_branch.json.object.sha }}"
+              message:
+                headline: "Define VM {{ define_vm_name }}"
+              fileChanges:
+                additions:
+                  - path: "{{ vm_inventory_file }}"
+                    contents: "{{ vm_definition | to_nice_yaml(indent=2) | b64encode }}"
+      register: vm_commit
+      failed_when: >-
+        vm_commit.status | default(0) != 200 or vm_commit.json.errors is defined or
+        vm_commit.json.data.createCommitOnBranch.commit.oid is not defined
+      changed_when: vm_commit.json.data.createCommitOnBranch.commit.oid is defined
+
+    - name: Refresh the local AutoDeploy inventory from Git
+      ansible.controller.inventory_source_update:
+        aap_hostname: "{{ vm_login.host }}"
+        aap_token: "{{ vm_login.aap_token }}"
+        aap_validate_certs: true
+        organization: Default
+        inventory: AutoDeploy
+        name: AutoDeploy Inventory from Git
+        wait: true
+        interval: 5
+        timeout: 1800
+
+    - name: Verify the imported host and its OS group
+      ansible.builtin.assert:
+        that:
+          - vm_imported.enabled
+          - vm_vars.vm_hypervisor == vm_expected_host.vm_hypervisor
+          - vm_vars.vm == vm_expected_host.vm
+          - vm_group in vm_groups
+        quiet: true
+      vars:
+        vm_imported: >-
+          {{ query('ansible.controller.controller_api', 'hosts',
+                   query_params={'inventory': vm_source.inventory, 'name': define_vm_name}, expect_one=true, **vm_login) | first }}
+        vm_vars: "{{ vm_imported.variables | from_yaml }}"
+        vm_groups: "{{ query('ansible.controller.controller_api', 'hosts/' ~ vm_imported.id ~ '/groups', **vm_login) | map(attribute='name') }}"
+
+    - name: Confirm registration without provisioning
+      ansible.builtin.debug:
+        msg: "The inventory contains the verified VM definition. Run Deploy VMs with the exact name to provision it."
+      no_log: false  # Constant text only.

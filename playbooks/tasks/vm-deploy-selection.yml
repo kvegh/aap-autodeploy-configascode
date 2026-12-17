@@ -1,0 +1,33 @@
+---
+# A blank or invalid selection must never fall back to deploying every VM.
+- name: Require one exact guest and its inventory owner in this play
+  ansible.builtin.assert:
+    that:
+      - deploy_vm_name is string
+      - deploy_vm_name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*\Z')
+      - deploy_vm_name in groups.get('vms', [])
+      - deploy_vm_name not in groups
+      - deploy_vm_name not in groups['hypervisors']
+      - hostvars[deploy_vm_name].vm_hypervisor in ansible_play_hosts_all
+      - hostvars[deploy_vm_name].vm is mapping
+      - hostvars[deploy_vm_name].vm_os in ['rhel', 'windows']
+      - >-
+        hostvars[deploy_vm_name].group_names | intersect(['rhel_vms', 'windows_vms', 'linux_vms'])
+        == [hostvars[deploy_vm_name].vm_os ~ '_vms']
+      - not (autodeploy_rebuild | default(false) | bool) or deploy_vm_name == vm_names
+    fail_msg: Select one RHEL or Windows inventory VM owned by a targeted hypervisor and consistent with any rebuild assignment.
+    quiet: true
+  when: deploy_vm_name is defined
+
+# Filter before reading VM settings so an unrelated guest never needs its inputs.
+- name: Build this hypervisor's role entries from the selected inventory hosts
+  ansible.builtin.set_fact:
+    vm_entries: >-
+      {%- set entries = [] -%}
+      {%- for host in vm_candidates if hostvars[host].vm_hypervisor == inventory_hostname -%}
+      {%- set _ = entries.append(hostvars[host].vm | combine({'name': host, 'os': hostvars[host].vm_os})) -%}
+      {%- endfor -%}
+      {{ entries }}
+  vars:
+    vm_candidates: "{{ [deploy_vm_name] if deploy_vm_name is defined else groups['vms'] }}"
+  no_log: true

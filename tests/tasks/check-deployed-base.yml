@@ -11,6 +11,10 @@
         playbook: playbooks/usecase-deploy.yml
         inventory: AAP Base
         credentials: [AutoDeploy - CaC repository, aap_autodeploy_configascode-secrets CaC vault cred]
+      AutoDeploy - Define VM:
+        playbook: playbooks/vm-define.yml
+        inventory: AAP Base
+        credentials: [AutoDeploy - CaC repository, AutoDeploy - AAP API]
       AutoDeploy - Deploy VMs:
         playbook: playbooks/vm-deploy.yml
         inventory: AutoDeploy
@@ -107,4 +111,34 @@
         job: "{{ base_templates | selectattr('name', 'equalto', item) | first }}"
         expected: "{{ base_jobs[item] }}"
       loop: "{{ base_jobs.keys() | list }}"
+      no_log: true
+
+    - name: Verify that the VM forms offer only their intended inputs
+      ansible.builtin.assert:
+        that:
+          - job.survey_enabled and not job.ask_variables_on_launch
+          - not job.ask_inventory_on_launch and not job.ask_limit_on_launch
+          - not job.allow_simultaneous
+          - form.spec | map(attribute='variable') | list == item.inputs
+          - form.spec | rejectattr('required') | map(attribute='variable') | list == [item.optional]
+          - item.optional != 'deploy_vm_name' or form.spec[0].min == 1
+        quiet: true
+      vars:
+        job: "{{ base_templates | selectattr('name', 'equalto', item.name) | first }}"
+        form: "{{ query('ansible.controller.controller_api', 'job_templates/' ~ job.id ~ '/survey_spec', **base_login) | first }}"
+      loop:
+        - name: AutoDeploy - Define VM
+          inputs:
+            - define_vm_name
+            - define_vm_hypervisor
+            - define_vm_os
+            - define_vm_vcpus
+            - define_vm_memory_mib
+            - define_vm_disk_gib
+            - define_vm_range
+            - define_vm_address
+          optional: define_vm_disk_gib
+        - name: AutoDeploy - Deploy VMs
+          inputs: [deploy_vm_name]
+          optional: deploy_vm_name
       no_log: true

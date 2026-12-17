@@ -12,6 +12,9 @@
 # through its hypervisor; the vhost tasks run on that hypervisor
 # (vm_hypervisor). No launch limit. Rerunnable: the installer is designed to
 # be rerun.
+# For a fresh guest after an interrupted rebuild, also supply
+# resume_rebuild_version (the existing stage 30 assignment, e.g. v43).
+# A normal standalone rerun must omit it to avoid a shutdown.
 #
 # Credentials: the machine credential (automation account, both
 # SSH hops), "AutoDeploy - CaC repository" (counter_git_username,
@@ -36,16 +39,83 @@
 # From credentials/all_creds.yml: vaulted_autodeploy_ca_key and
 # vaulted_aap_installer (dict keyed by installer inventory variable name).
 
-- name: Download the private repository
-  hosts: "{{ vm_names }}"
+- name: Check the target before installing AAP
+  hosts: hypervisors
   gather_facts: false
+  any_errors_fatal: true
+  tags: [aap_install_preflight]
+  tasks:
+    - name: Require one assigned AAP inventory host and its hypervisor
+      ansible.builtin.assert:
+        that:
+          - vm_names is string
+          - vm_names is match('^aap[0-9]+-v[0-9]{2}\Z')
+          - vm_names not in groups
+          - vm_names in groups.get('aap_vms', [])
+          - vm_names in groups.get('rhel_vms', [])
+          - hostvars[vm_names].vm_hypervisor in ansible_play_hosts_all
+          - hostvars[vm_names].vm_name == vm_names
+        fail_msg: Supply the exact name of one assigned AAP VM.
+        quiet: true
+
+    - name: Require an unambiguous recovery of the existing stage 30 version
+      ansible.builtin.assert:
+        that:
+          - not (autodeploy_rebuild | default(false) | bool)
+          - resume_rebuild_version is string
+          - resume_rebuild_version is match('^v[0-9]{2}\Z')
+          - autodeploy_deployment_version is not defined or autodeploy_deployment_version == resume_rebuild_version
+        fail_msg: Supply the original deployment version only when resuming an interrupted rebuild.
+        quiet: true
+      when: resume_rebuild_version is defined
+
+    - name: Supply the missing stage 30 result to the hypervisor during recovery
+      ansible.builtin.set_fact:
+        autodeploy_deployment_version: "{{ resume_rebuild_version }}"
+      when: resume_rebuild_version is defined
+
+    - name: Validate the assignment before a fresh installation
+      when: &checkpoint_requested autodeploy_rebuild | default(false) | bool or resume_rebuild_version is defined
+      block:
+        - name: Check the synchronized inventory against the stage 30 assignment
+          ansible.builtin.import_tasks: tasks/rebuild-inventory.yml
+          vars:
+            rebuild_before_install: false
+
+        - name: Require the same installed AAP as the configuration workflow
+          ansible.builtin.import_tasks: tasks/aap-config-target.yml
+
+# Never pass a pattern to hosts, including during --list-hosts.
+- name: Download the private repository
+  hosts: &aap_guest >-
+    {{ vm_names if vm_names is string and vm_names is match('^aap[0-9]+-v[0-9]{2}\Z')
+       else undef('Supply the exact name of one assigned AAP VM.') }}
+  gather_facts: false
+  any_errors_fatal: true
   tasks:
     - name: Download the private repository into the execution environment
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
       delegate_to: localhost
 
+    - name: Protect an already configured installation before running the installer
+      when: *checkpoint_requested
+      block:
+        - name: Check for existing platform credentials
+          ansible.builtin.stat:
+            path: "{{ cac_scratch.path }}/credentials/{{ vm_names }}-creds.yml"
+            get_checksum: false
+          register: aap_saved_credentials
+          delegate_to: localhost
+          become: false
+
+        - name: Require an unconfigured guest
+          ansible.builtin.assert:
+            that: not aap_saved_credentials.stat.exists
+            quiet: true
+
 - name: Install AAP
-  hosts: "{{ vm_names }}"
+  hosts: *aap_guest
+  any_errors_fatal: true
   become: true
   become_user: "{{ aap_install_user }}"
   gather_facts: false
@@ -126,7 +196,8 @@
             _aap_installer_lightspeed_config_path: "{{ ansible_facts.getent_passwd[aap_install_user][4] }}/aap/lightspeed/etc/chatbot/ansible-chatbot-run.yaml"
 
 - name: Publish the AAP on its hypervisor
-  hosts: "{{ vm_names }}"
+  hosts: *aap_guest
+  any_errors_fatal: true
   become: true
   gather_facts: false
   vars:
@@ -207,29 +278,12 @@
     aap_overlay: "{{ rhel_vm_dir | default('/opt/vms') }}/{{ vm_names }}.before_aap_config.qcow2"
     aap_disk_target: "{{ aap_original_disk.stdout_lines[2].split()[2] }}"
   tasks:
-    - name: Checkpoint the fresh VM only during a full rebuild
-      when: autodeploy_rebuild | default(false) | bool
+    - name: Checkpoint the fresh VM during a full or resumed rebuild
+      when: *checkpoint_requested
       block:
-        - name: Check the synchronized inventory against the stage 30 assignment
-          ansible.builtin.import_tasks: tasks/rebuild-inventory.yml
-          vars:
-            rebuild_before_install: false
-
-        - name: Require the same installed AAP as the configuration workflow
-          ansible.builtin.import_tasks: tasks/aap-config-target.yml
-
-        - name: Check for existing platform credentials
-          ansible.builtin.stat:
-            path: "{{ hostvars[vm_names].cac_scratch.path }}/credentials/{{ vm_names }}-creds.yml"
-            get_checksum: false
-          register: aap_saved_credentials
-          delegate_to: localhost
-          become: false
-
         - name: Require a successful first installation before platform configuration
           ansible.builtin.assert:
             that:
-              - not aap_saved_credentials.stat.exists
               - hostvars[vm_names]._aap_installer_run.rc == 0
               - hostvars[vm_names]._aap_installer_run.attempts == 1
             quiet: true

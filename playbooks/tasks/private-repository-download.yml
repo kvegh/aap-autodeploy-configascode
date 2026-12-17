@@ -21,7 +21,7 @@
 
     - name: Download the private repository at the requested ref
       ansible.builtin.get_url:
-        url: "https://api.github.com/repos/{{ cac_repository }}/tarball/{{ cac_repository_ref }}"
+        url: "https://api.github.com/repos/{{ cac_repository }}/tarball/{{ cac_download_revision | default(cac_repository_ref) }}"
         dest: "{{ cac_downloaded_scratch.path }}/repository.tar.gz"
         url_username: "{{ counter_git_username }}"
         url_password: "{{ counter_git_token }}"

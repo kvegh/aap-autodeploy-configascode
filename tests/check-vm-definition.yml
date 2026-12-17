@@ -1,0 +1,159 @@
+---
+# The cases run on local in-memory hosts. No checkout, VM or API is used.
+- name: Set up independent VM survey cases
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Register synthetic requests and the expected rejection step
+      ansible.builtin.add_host:
+        name: "case-{{ item.id }}"
+        groups: vm_definition_cases
+        vm_case: "{{ item }}"
+      loop:
+        - {id: rhel99, disk: '30', ip: 192.0.2.80}
+        - {id: rhel94, os: rhel-9.4, ip: 192.0.2.99, cpu: 256, ram: 1048576}
+        - {id: bios, os: windows-2022, cpu: 1, ram: 512}
+        - {id: uefi, os: windows-2025, disk: ''}
+        - {id: bad-owner, owner: other, reject: Require an inventory}
+        - {id: arbitrary-image, os: /tmp/other.qcow2, reject: Require an inventory}
+        - {id: absent-image, owner: second, reject: Require an inventory}
+        - {id: special, guest: all, reject: Reserve inventory}
+        - {id: boolean, guest: 'yes', reject: Reserve inventory}
+        - {id: empty-group, guest: spare, reject: Reserve inventory}
+        - {id: existing-name, guest: remote, reject: Reserve inventory}
+        - {id: reserved-name, guest: aap27-v42, reject: Reserve inventory}
+        - {id: unsafe, guest: '../bad', reject: Reserve inventory}
+        - {id: trailing, guest: "bad\n", reject: Reserve inventory}
+        - {id: invalid-windows, guest: abcdefghijklmnop, os: windows-2025, reject: Reserve inventory}
+        - {id: cpu-low, cpu: 0, reject: Require whole}
+        - {id: cpu-high, cpu: 257, reject: Require whole}
+        - {id: ram-low, ram: 511, reject: Require whole}
+        - {id: ram-high, ram: 1048577, reject: Require whole}
+        - {id: disk-low, disk: 9, reject: Require whole}
+        - {id: disk-high, disk: 65537, reject: Require whole}
+        - {id: disk-fraction, disk: '10.5', reject: Require whole}
+        - {id: windows-disk, disk: 60, os: windows-2022, reject: Require whole}
+        - {id: unknown-range, pool: missing, reject: Require a named}
+        - {id: malformed, ip: 192.0.2.000, reject: Validate internal}
+        - {id: invalid-ip, ip: 192.0.2.256, reject: Validate internal}
+        - {id: off-subnet, ip: 192.0.3.81, reject: Validate internal}
+        - {id: outside-range, ip: 192.0.2.79, reject: Exclude network}
+        - {id: gateway, ip: 192.0.2.1, pool: broad, reject: Exclude network}
+        - {id: network, ip: 192.0.2.0, pool: broad, reject: Exclude network}
+        - {id: broadcast, ip: 192.0.2.255, pool: broad, reject: Exclude network}
+        - {id: aap, ip: 192.0.2.100, pool: broad, reject: Exclude network}
+        - {id: dhcp, ip: 192.0.2.200, pool: broad, reject: Exclude network}
+        - {id: used-ip, ip: 192.0.2.82, reject: Check existing}
+        - {id: second-nic, ip: 192.0.2.83, reject: Check existing}
+        - {id: mac, guest: conflict, reject: Check existing}
+      loop_control:
+        label: "{{ item.id }}"
+
+- name: Check VM definitions without reaching a hypervisor
+  hosts: vm_definition_cases
+  connection: local
+  gather_facts: false
+  vars:
+    define_vm_hypervisor: "{{ vm_case.owner | default('first') }}"
+    define_vm_name: "{{ vm_case.guest | default('demo') }}"
+    define_vm_os: "{{ vm_case.os | default('rhel-9.9') }}"
+    define_vm_range: "{{ vm_case.pool | default('project') }}"
+    define_vm_address: "{{ vm_case.ip | default('192.0.2.81') }}"
+    define_vm_vcpus: "{{ vm_case.cpu | default('2') }}"
+    define_vm_memory_mib: "{{ vm_case.ram | default('4096') }}"
+    vm_catalog:
+      all:
+        children: [hypervisors, vms, spare]
+      hypervisors:
+        hosts: [first, second]
+      aap_vms:
+        hosts: [aap27-v43]
+      _meta:
+        hostvars:
+          first:
+            images_download:
+              - {dest: /opt/images/rhel-9.9-x86_64-kvm.qcow2}
+              - {dest: /opt/images/rhel-9.4-x86_64-kvm.qcow2}
+              - {dest: /opt/images/windows-server-2022.qcow2}
+              - {dest: /opt/images/windows-server-2025.qcow2}
+            net_internal:
+              address: 192.0.2.1
+              netmask: 255.255.255.0
+              mac: '52:54:00:00:00:01'
+              dhcp_start: 192.0.2.200
+              dhcp_end: 192.0.2.254
+              aap_address_range: {start: 192.0.2.100, end: 192.0.2.199}
+              address_ranges:
+                project: {start: 192.0.2.80, end: 192.0.2.99}
+                broad: {start: 192.0.2.0, end: 192.0.2.255}
+          second:
+            images_download: []
+          remote:
+            vm_hypervisor: second
+            vm:
+              ip: 192.0.2.81
+              mac: "{{ '52:54:00' | community.general.random_mac(seed='firstdemo') }}"
+          aap27-v43:
+            vm_hypervisor: first
+            vm:
+              ip: "{{ '{{ vm_address }}' }}"
+              mac: "{{ '{{ unevaluated_mac }}' }}"
+          local-rhel:
+            vm_hypervisor: first
+            vm: {ip: 192.0.2.82, mac: '52:54:00:00:00:82'}
+          local-windows:
+            vm_hypervisor: first
+            vm:
+              nics:
+                - {mac: '52:54:00:00:00:84'}
+                - ip: 192.0.2.83
+                  mac: "{{ '52:54:00' | community.general.random_mac(seed='firstconflict') | upper }}"
+  tasks:
+    - name: Supply a disk size only when the survey includes it
+      ansible.builtin.set_fact:
+        define_vm_disk_gib: "{{ vm_case.disk }}"
+      when: vm_case.disk is defined
+
+    - name: Test the actual definition tasks
+      block:
+        - name: Plan a single inventory entry
+          ansible.builtin.import_tasks: ../playbooks/tasks/vm-definition.yml
+      rescue:
+        - name: Require failure at the intended validation step
+          ansible.builtin.assert:
+            that:
+              - vm_case.reject is defined
+              - ansible_failed_task.name.startswith(vm_case.reject)
+              - vm_definition is not defined
+
+    - name: Reject unexpected acceptance or rejection
+      ansible.builtin.assert:
+        that: (vm_definition is defined) == (vm_case.reject is not defined)
+
+    - name: Verify the exact group, role fields and resource types
+      ansible.builtin.assert:
+        that:
+          - vm_definition == expected
+          - guest.vm.vcpus is integer and guest.vm.memory_mib is integer
+          - vm_definition | to_nice_yaml | from_yaml == expected
+      vars:
+        windows: "{{ define_vm_os.startswith('windows-') }}"
+        guest_group: "{{ 'windows_vms' if windows else 'rhel_vms' }}"
+        guest: "{{ vm_definition.all.children[guest_group].hosts.demo }}"
+        mac: "{{ '52:54:00' | community.general.random_mac(seed='firstdemo') }}"
+        images:
+          rhel99: {image: /opt/images/rhel-9.9-x86_64-kvm.qcow2, disk_size: 30G}
+          rhel94: {image: /opt/images/rhel-9.4-x86_64-kvm.qcow2}
+          bios: {image: /opt/images/windows-server-2022.qcow2, osinfo: win2k22, uefi: false}
+          uefi: {image: /opt/images/windows-server-2025.qcow2, osinfo: win2k25, uefi: true}
+        nic: {mac: "{{ mac }}", ip: "{{ define_vm_address }}"}
+        network: "{{ {'nics': [nic | combine({'network': 'internal'})]} if windows else nic }}"
+        capacity: {vcpus: "{{ define_vm_vcpus | int }}", memory_mib: "{{ define_vm_memory_mib | int }}"}
+        entry:
+          vm_hypervisor: first
+          vm: "{{ images[vm_case.id] | combine(network, capacity) }}"
+        expected:
+          all:
+            children: "{{ {guest_group: {'hosts': {'demo': entry}}} }}"
+      when: vm_case.reject is not defined
