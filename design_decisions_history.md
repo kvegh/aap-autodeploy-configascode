@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Workflow implementation — 2026-12-17 09:40 CET
+
+Public commit `cf05d7f` adds the guarded rebuild and test retirement
+checks. Private companion configuration version 1.7.0 defines the separate workflows and
+retirement template. Both remote main branches matched the delivered
+commits. Offline retirement and rebuild tests covered valid and invalid
+targets. Credential and workflow definition checks passed with strict
+production lint. This does not establish a successful live run.
+
 ## Simplify where the rewrite helps — 2026-12-17 09:40 CET
 
 The user confirmed that an old feature need not be ported solely because
