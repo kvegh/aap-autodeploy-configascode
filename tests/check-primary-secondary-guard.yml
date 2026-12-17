@@ -1,0 +1,73 @@
+---
+- name: Check actual primary secondary allocation guards without API access
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    acceptance_owner: sample
+    acceptance_primary: aap27-v40
+    acceptance_secondary: aap27-v41
+    acceptance_secondary_exists: false
+    acceptance_cmdb:
+      autodeploy_deployment_counter_next: 41
+      hypervisors:
+        sample:
+          aap_vms:
+            aap27-v40: {roles: [guest], usecases: []}
+      usecase_catalog:
+        aap_autodeploy: {}
+        tra-dev: {}
+  tasks:
+    - name: Accept the explicit next allocation on the existing primary owner
+      ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-guard.yml
+
+    - name: Reject a previously defined secondary
+      block:
+        - name: Execute the guard with a pre-existing secondary file
+          ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-guard.yml
+          vars:
+            acceptance_secondary_exists: true
+        - name: Reject an unexpectedly accepted existing secondary
+          ansible.builtin.fail:
+            msg: Existing secondary was incorrectly accepted.
+      rescue:
+        - name: Verify the rejection happened before allocation
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the registered primary and an unused secondary allocation'
+            quiet: true
+
+    - name: Reject a changed global counter
+      block:
+        - name: Execute the guard with a conflicting current counter
+          ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-guard.yml
+          vars:
+            acceptance_cmdb:
+              autodeploy_deployment_counter_next: 42
+              hypervisors:
+                sample:
+                  aap_vms:
+                    aap27-v40: {roles: [guest], usecases: []}
+              usecase_catalog: {aap_autodeploy: {}, tra-dev: {}}
+        - name: Reject an unexpectedly accepted conflicting counter
+          ansible.builtin.fail:
+            msg: Changed counter was incorrectly accepted.
+      rescue:
+        - name: Verify counter conflict stops before allocation
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the registered primary and an unused secondary allocation'
+            quiet: true
+
+    - name: Reject a primary on a different owner
+      block:
+        - name: Execute the guard with the wrong expected owner
+          ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-guard.yml
+          vars:
+            acceptance_owner: other
+        - name: Reject an unexpectedly accepted different owner
+          ansible.builtin.fail:
+            msg: Wrong owner was incorrectly accepted.
+      rescue:
+        - name: Verify ownership failure stops before allocation
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the registered primary and an unused secondary allocation'
+            quiet: true

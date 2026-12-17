@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.17.0** is in development. We are porting AutoDeploy stage by
+Version **1.18.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -20,8 +20,7 @@ or CCNG deployment.
 
 ## Planned end-to-end verification
 
-After the current Base installation finishes, the user-approved next test
-starts with a bare-metal rebuild of the selected hypervisor. It creates a
+The user-approved test starts with a bare-metal rebuild of the selected hypervisor. It creates a
 primary AAP and then an additional secondary AAP on that same hypervisor.
 Both installations must retain a snapshot immediately before Base.
 The primary AAP deploys `aap_autodeploy` to itself, then deploys
@@ -82,6 +81,39 @@ encrypted publication; its repeat Check reported no change, and the separate
 real-input preflight passed. A real concurrent GitHub CAS conflict remains
 unverified. These checks do not establish full formal review or guest/CCNG
 acceptance. Protected run details remain in the private configuration repository.
+
+## Primary-secondary acceptance
+
+`playbooks/test-primary-secondary.yml` is a bounded native test entry after the
+primary AAP has passed Base. A fixed source-controller job supplies the existing
+repository and Vault credentials plus `acceptance_owner`, `acceptance_primary`
+and `acceptance_secondary`. Keep exact names, repository and branch in private
+CaC. No Machine credential, exported target token or new service is required.
+
+The primary controller executes all four stages: deploy `aap_autodeploy` to
+itself; create the secondary through **AutoDeploy - Deploy AAP VM through Base**;
+deploy `aap_autodeploy` to the secondary; then deploy `tra-dev` there. The source
+job only coordinates through certified native Controller launch/wait modules.
+It reads the primary's existing encrypted Gateway token with the attached Vault
+identity. GitHub Contents reads reuse the existing CMDB interface to check fresh
+allocation state; no custom helper or new credential source is introduced.
+
+Mandatory guards require one exact owner, consecutive AAP names, the expected
+next counter and no existing secondary inventory/assignment. Recheck immediately
+before allocation. These reads are not a reservation: preserve the existing
+single-allocator boundary until allocation finishes. Record each accepted native
+job/workflow ID before waiting.
+There is no automatic retry or cancellation. A timeout does not establish that
+the remote job stopped. Inspect its known ID before recovery. After secondary
+allocation this one-time entry refuses a full rerun; recover the known native
+child through its normal controls. Job-created private scratch is always removed.
+
+Run `ansible-playbook -i localhost, tests/check-primary-secondary-guard.yml`
+with the existing project dependencies. It passes eight OK, zero changed/failed
+and three expected rejection rescues: existing secondary, changed counter and
+wrong owner. Syntax and focused strict production lint passed. Live execution
+remains unverified until the fixed source job runs. Four successful automation
+stages still require separate actual TRA guest and CCNG functional acceptance.
 
 ## Read-only TRA-dev input preflight
 

@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Exercise the primary controller through a native test entry — 2026-12-17 CET
+
+Version1.18.0 adds the missing bounded acceptance entry for the already approved
+primary-self and secondary deployment test. Existing empty-catalog checks cannot
+exercise real selections, and a source deployer targeting the primary would not
+prove primary execution. Use native Controller launch/wait with the already
+selected AAP Vault/repository credentials, no token export or new service.
+Validate ownership/counter/secondary absence before allocation, record native
+IDs before waiting, preserve uncertain work and refuse a full rerun after an
+allocation. Independent source review found no unconditional blocker, while
+noting that fresh reads are not an atomic reservation. Preserve the existing
+single-allocator boundary; no lock service is added. No hidden retry or
+cancellation is added. Only owned scratch is
+removed. Syntax, strict lint and eight native guard checks passed with three
+expected refusal rescues. Actual deployment and TRA/CCNG functional outcomes
+remain unverified. Implementation commit: pending publication. No CMDB schema,
+DNS, trust, authentication-source or live running workflow setting is changed.
+
 ## Record follow-on DNS/MCP requirements and pending CMDB shape — 2026-12-17 CET
 
 The user requires a generic DNS creator job in Base (`aap_base`), versioned

@@ -1,0 +1,190 @@
+---
+# A bounded functional test: the primary AAP executes every selected job.
+# Rationale and limits: ../README.md#primary-secondary-acceptance
+# Repository/Vault credentials stay in this AAP job; tokens are never artifacts.
+- name: Test primary self deployment and secondary deployment through the primary
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  no_log: true
+  vars:
+    acceptance_login:
+      aap_hostname: "https://{{ acceptance_primary | replace('-', '.') }}.{{ acceptance_dns.dns_zone }}"
+      aap_token: "{{ acceptance_credentials['vaulted_' ~ (acceptance_primary | replace('-', '_')) ~ '_mcp_token'] }}"
+      aap_validate_certs: true
+  module_defaults:
+    ansible.controller.job_launch:
+      aap_hostname: "{{ acceptance_login.aap_hostname }}"
+      aap_token: "{{ acceptance_login.aap_token }}"
+      aap_validate_certs: true
+      organization: Default
+      wait: false
+    ansible.controller.workflow_launch:
+      aap_hostname: "{{ acceptance_login.aap_hostname }}"
+      aap_token: "{{ acceptance_login.aap_token }}"
+      aap_validate_certs: true
+      organization: Default
+      wait: false
+    ansible.controller.job_wait:
+      aap_hostname: "{{ acceptance_login.aap_hostname }}"
+      aap_token: "{{ acceptance_login.aap_token }}"
+      aap_validate_certs: true
+      interval: 10
+      timeout: 14400
+  tasks:
+    - name: Require fixed managed inputs without check mode or a launch limit
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode and cac_repository_path is undefined
+          - ansible_limit | default('') == ''
+          - acceptance_primary is match('^aap[0-9]+-v[0-9]{2}$')
+          - acceptance_secondary is match('^aap[0-9]+-v[0-9]{2}$')
+          - cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$')
+          - cac_repository_ref is match('^[a-zA-Z0-9_.-]+$')
+        quiet: true
+
+    - name: Report the actual acceptance coordinator runtime
+      ansible.builtin.debug:
+        msg:
+          coordinator_ansible_core: "{{ ansible_version.full }}"
+      no_log: false
+
+    - name: Run the four authorized stages and release only the owned checkout
+      block:
+        - name: Download the private inputs through the existing repository credential
+          ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+        - name: Read the current CMDB
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/cmdb_state.yml"
+            name: acceptance_cmdb
+
+        - name: Read the existing DNS settings
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/inventory/group_vars/all/dns.yml"
+            name: acceptance_dns
+
+        - name: Check whether the secondary inventory file already exists
+          ansible.builtin.stat:
+            path: "{{ cac_scratch.path }}/inventory/vms/{{ acceptance_secondary }}.yml"
+          register: acceptance_secondary_file
+
+        - name: Validate the initial allocation and exact owner
+          ansible.builtin.import_tasks: tasks/primary-secondary-guard.yml
+          vars:
+            acceptance_secondary_exists: "{{ acceptance_secondary_file.stat.exists }}"
+
+        - name: Read the primary inventory definition
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/inventory/vms/{{ acceptance_primary }}.yml"
+            name: acceptance_primary_inventory
+
+        - name: Verify the primary inventory owner and DNS suffix before target access
+          ansible.builtin.assert:
+            that:
+              - acceptance_primary_inventory.all.children.aap_vms.hosts[acceptance_primary].vm_hypervisor == acceptance_owner
+              - acceptance_dns.dns_zone is match('^[a-zA-Z0-9][a-zA-Z0-9.-]*$')
+            quiet: true
+
+        - name: Read only the primary Gateway credential using the attached Vault identity
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/credentials/{{ acceptance_primary }}-creds.yml"
+            name: acceptance_credentials
+
+        - name: Require the stored primary token
+          ansible.builtin.assert:
+            that: acceptance_login.aap_token is string and acceptance_login.aap_token | length > 0
+            quiet: true
+
+        - name: Deploy AutoDeploy to the primary through its own job
+          ansible.builtin.import_tasks: tasks/primary-secondary-usecase.yml
+          vars:
+            acceptance_usecase: aap_autodeploy
+            acceptance_target: "{{ acceptance_primary }}"
+
+        # Read only the small current files, not another complete checkout.
+        # GitHub contents API is the existing CMDB interface in stage 30.
+        - name: Recheck allocation immediately before starting the VM workflow
+          module_defaults:
+            ansible.builtin.uri:
+              headers:
+                Authorization: "Bearer {{ counter_git_token }}"
+                Accept: application/vnd.github+json
+              follow_redirects: none
+              use_netrc: false
+              timeout: 30
+          block:
+            - name: Read the current CMDB after primary self deployment
+              ansible.builtin.uri:
+                url: "https://api.github.com/repos/{{ cac_repository }}/contents/cmdb_state.yml?ref={{ cac_repository_ref | urlencode }}"
+              register: acceptance_cmdb_response
+
+            - name: Read the current secondary inventory file status
+              ansible.builtin.uri:
+                url: >-
+                  https://api.github.com/repos/{{ cac_repository }}/contents/inventory/vms/{{ acceptance_secondary
+                  }}.yml?ref={{ cac_repository_ref | urlencode }}
+                status_code: [200, 404]
+              register: acceptance_secondary_response
+
+            - name: Check the allocation again without changing the counter
+              ansible.builtin.import_tasks: tasks/primary-secondary-guard.yml
+              vars:
+                acceptance_cmdb: "{{ acceptance_cmdb_response.json.content | b64decode | from_yaml }}"
+                acceptance_secondary_exists: "{{ acceptance_secondary_response.status != 404 }}"
+
+        - name: Start the primary VM through Base workflow without version or rebuild overrides
+          ansible.controller.workflow_launch:
+            name: AutoDeploy - Deploy AAP VM through Base
+          register: acceptance_run
+
+        - name: Record and wait for the primary VM workflow
+          ansible.builtin.import_tasks: tasks/primary-secondary-wait.yml
+          vars:
+            acceptance_run_name: AutoDeploy - Deploy AAP VM through Base
+            acceptance_run_type: workflow_jobs
+
+        - name: Read the actual allocation result after the workflow completes
+          ansible.builtin.uri:
+            url: "https://api.github.com/repos/{{ cac_repository }}/contents/cmdb_state.yml?ref={{ cac_repository_ref | urlencode }}"
+            headers:
+              Authorization: "Bearer {{ counter_git_token }}"
+              Accept: application/vnd.github+json
+            follow_redirects: none
+            use_netrc: false
+            timeout: 30
+          register: acceptance_allocated_response
+
+        - name: Require the expected secondary before deploying its use cases
+          ansible.builtin.assert:
+            that:
+              - acceptance_primary in allocated.hypervisors[acceptance_owner].aap_vms
+              - acceptance_secondary in allocated.hypervisors[acceptance_owner].aap_vms
+              - allocated.autodeploy_deployment_counter_next | int == acceptance_secondary[-2:] | int + 1
+            quiet: true
+          vars:
+            allocated: "{{ acceptance_allocated_response.json.content | b64decode | from_yaml }}"
+
+        - name: Deploy AutoDeploy to the secondary through the primary job
+          ansible.builtin.import_tasks: tasks/primary-secondary-usecase.yml
+          vars:
+            acceptance_usecase: aap_autodeploy
+            acceptance_target: "{{ acceptance_secondary }}"
+
+        - name: Deploy TRA-dev to the secondary through the primary job
+          ansible.builtin.import_tasks: tasks/primary-secondary-usecase.yml
+          vars:
+            acceptance_usecase: tra-dev
+            acceptance_target: "{{ acceptance_secondary }}"
+
+        - name: Report the completed automation stages and remaining functional acceptance
+          ansible.builtin.debug:
+            msg: The four primary-executed stages passed. Verify the actual TRA guest and CCNG functionality separately.
+          no_log: false
+      always:
+        - name: Remove only the private checkout created by this acceptance job
+          ansible.builtin.file:
+            path: "{{ cac_downloaded_scratch.path }}"
+            state: absent
+          when: cac_downloaded_scratch.path is defined

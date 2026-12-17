@@ -1,0 +1,31 @@
+---
+# Preserve the known native operation before waiting. A timeout is not a
+# failed remote job and must never cause an automatic relaunch or cancellation.
+- name: Record the launched operation without credentials
+  ansible.builtin.set_stats:
+    data:
+      primary_secondary_operations:
+        - id: "{{ acceptance_run.id }}"
+          name: "{{ acceptance_run_name }}"
+          type: "{{ acceptance_run_type }}"
+          controller: "{{ acceptance_primary }}"
+    aggregate: true
+    per_host: false
+
+- name: Report the known operation before the wait
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'Workflow run' if acceptance_run_type == 'workflow_jobs' else 'Job' }}
+      {{ acceptance_run.id }} — {{ acceptance_run_name }} launched on the primary controller.
+  no_log: false
+
+- name: Wait for this exact native operation without retrying its launch
+  ansible.controller.job_wait:
+    job_id: "{{ acceptance_run.id }}"
+    job_type: "{{ acceptance_run_type }}"
+  register: acceptance_wait
+
+- name: Require successful completion before the next stage
+  ansible.builtin.assert:
+    that: acceptance_wait.status == 'successful'
+    quiet: true

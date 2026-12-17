@@ -1,0 +1,32 @@
+---
+- name: Require distinct consecutive primary and secondary AAP names
+  ansible.builtin.assert:
+    that:
+      - acceptance_owner is string and acceptance_owner is match('^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$')
+      - acceptance_primary is string and acceptance_primary is match('^aap[0-9]+-v[0-9]{2}$')
+      - acceptance_secondary is string and acceptance_secondary is match('^aap[0-9]+-v[0-9]{2}$')
+      - acceptance_primary.split('-v')[0] == acceptance_secondary.split('-v')[0]
+      - acceptance_secondary[-2:] | int == acceptance_primary[-2:] | int + 1
+    quiet: true
+    fail_msg: Supply the approved owner and consecutive primary and secondary AAP inventory names.
+
+- name: Require the registered primary and an unused secondary allocation
+  ansible.builtin.assert:
+    that:
+      - acceptance_owner in acceptance_cmdb.hypervisors
+      - acceptance_cmdb.hypervisors[acceptance_owner].aap_vms is mapping
+      - acceptance_primary in acceptance_cmdb.hypervisors[acceptance_owner].aap_vms
+      - acceptance_cmdb.autodeploy_deployment_counter_next | int == acceptance_secondary[-2:] | int
+      - not acceptance_secondary_exists
+      - acceptance_primary_owners == [acceptance_owner]
+      - acceptance_secondary_owners | length == 0
+      - "['aap_autodeploy', 'tra-dev'] | difference(acceptance_cmdb.usecase_catalog.keys()) | length == 0"
+    quiet: true
+    fail_msg: Verify the primary ownership, next counter and absent secondary before this one-time acceptance run. Do not retry an uncertain allocation.
+  vars:
+    acceptance_primary_owners: >-
+      {{ acceptance_cmdb.hypervisors | dict2items | selectattr('value.aap_vms', 'mapping')
+         | selectattr('value.aap_vms', 'contains', acceptance_primary) | map(attribute='key') | list }}
+    acceptance_secondary_owners: >-
+      {{ acceptance_cmdb.hypervisors | dict2items | selectattr('value.aap_vms', 'mapping')
+         | selectattr('value.aap_vms', 'contains', acceptance_secondary) | map(attribute='key') | list }}
