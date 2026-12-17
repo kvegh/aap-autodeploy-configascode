@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.7.3** is in development. We are porting AutoDeploy stage by
+Version **1.8.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -23,12 +23,10 @@ The agreed design has two parts.
 **Deploy AAP UseCases** job template. Each managed AAP must be able to
 deploy selected AAP use cases to itself or any other managed AAP.
 
-The expanded Base requirement adds **AutoDeploy - Deploy TRA-dev**.
-This template must use shared VM deployment and RHEL setup before
-guest configuration and the existing [CCNG installer](https://github.com/kvegh/command-center-ng/blob/main/ansible/deploy_command_center.yml).
-Installing the template must leave the development VM untouched.
-The five-template verification below predates this requirement.
-The additional template is pending.
+**TRA-dev** is a separate planned use case. Selecting it must install
+**AutoDeploy - Deploy TRA-dev** on the chosen AAP without launching it.
+That job must use shared VM deployment and RHEL setup before guest
+configuration and the existing [CCNG installer](https://github.com/kvegh/command-center-ng/blob/main/ansible/deploy_command_center.yml).
 
 **AAP AutoDeploy** is an optional use case. Deploy it on an AAP that
 needs to install another AAP. It adds the job templates for hypervisor
@@ -301,7 +299,15 @@ registration before starting.
   Stage 30 requires an empty AAP assignment and allocates the next number.
   Its results supply the VM name and deployment version. After inventory
   sync, the VM job requires exactly that guest on the same hypervisor.
-  All 18 nodes must succeed through the stage 70 functional test.
+  Stage 52 saves the cold installation described below and verifies
+  administrator access again. The final node calls **AutoDeploy -
+  Configure AAP through Base**. Verify all 17 parent nodes and both
+  child nodes, including the stage 70 functional test.
+- **AutoDeploy - Configure AAP through Base** runs stages 60 and 70.
+  For a standalone launch enter the version assigned to the installed
+  VM, including the `v` prefix. A nested launch inherits it from stage 30.
+  Both stages check the inventory and the VM owner before configuration.
+  This workflow neither restores a snapshot nor provisions a new VM.
 - **AutoDeploy - Retire AAP** is a separate, destructive workflow.
   Configure the test job with `autodeploy_test_retirement: true` and
   `retire_hypervisor` fixed to the test host. Enter one exact AAP VM name.
@@ -314,13 +320,41 @@ registration before starting.
 
 On failure, check the last completed operation before retrying. Repair the
 affected stage and finish the current deployment with the assigned version.
-During consecutive testing, retire that test instance only after Base
-passes. Leave the first uninterrupted successful rebuild running.
+Repeat the full rebuild only when the changes require it. Keep the
+successful test installation for configuration and use case tests.
+
+### Cold checkpoint before configuration
+
+The rebuild path in `playbooks/52-aap-install.yml` requires a successful
+first installer attempt, no generated platform credentials and an
+authenticated Gateway administrator. Use a dedicated RHEL 9.4 or newer
+hypervisor and one file-backed qcow2 disk with space for its overlay.
+The play requests a graceful shutdown, waits for `shut off` and creates
+the [external disk snapshot](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/configuring_and_managing_virtualization/creating-virtual-machine-snapshots_configuring-and-managing-virtualization)
+`before_aap_config`. It checks the guest UUID, saved power state, absence
+of RAM, external disk, backing file and next boot disk. It starts the
+guest and checks the administrator again. A failure blocks stage 60.
+If the shutdown state is uncertain, inspect it before starting the VM.
+Never overwrite an existing checkpoint or force off the guest.
+
+For a clean configuration retest, first confirm that discarding later
+guest changes is intended. Stop other deployments, verify the guest UUID
+and snapshot, cleanly shut down that guest and confirm power off. On its
+hypervisor use `virsh snapshot-revert <guest> before_aap_config`, check
+the selected disk chain and start the same guest. Verify administrator
+access. A revert leaves external state intact. Reconcile only the generated
+token file for that guest after confirming that its tokens no longer exist.
+Preserve the inventory, counter and desired assignments. Launch the
+configuration workflow with the existing version. Reapply selected use
+cases after Base passes. No automatic revert occurs.
 
 With the project collections, run `ansible-playbook -i localhost,` with
-`tests/check-rebuild-inventory.yml` and `tests/check-retirement.yml`
-separately. Both use synthetic data and must succeed. Adding
-`-e vm_names=all` to the retirement test must fail before removal.
+`tests/check-aap-snapshot.yml`, `tests/check-rebuild-inventory.yml` and
+`tests/check-retirement.yml` separately. The synthetic checks must pass.
+The snapshot test must reject `-e saved_state=running` and an unassigned
+version. The retirement test must reject `-e vm_names=all` before removal.
+After a live rebuild check the named external snapshot and both login
+results from stage 52, then the deployed Base test in stage 70.
 
 ## Generic VM jobs
 

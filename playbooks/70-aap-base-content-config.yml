@@ -87,6 +87,10 @@
     # read the login from the raw, untemplated play variables.
     group/ansible.platform.gateway: *aap_login
   tasks:
+    - name: Verify the assigned guest before accessing the public Gateway
+      ansible.builtin.import_tasks: tasks/aap-config-target.yml
+      when: cac_repository_path is not defined
+
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
 

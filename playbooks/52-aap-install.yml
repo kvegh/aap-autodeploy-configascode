@@ -197,3 +197,50 @@
       delay: 10
       delegate_to: localhost
       become: false
+
+- name: Preserve the clean installation before platform configuration
+  hosts: hypervisors
+  gather_facts: false
+  become: true
+  vars:
+    aap_disk: "{{ rhel_vm_dir | default('/opt/vms') }}/{{ vm_names }}.qcow2"
+    aap_overlay: "{{ rhel_vm_dir | default('/opt/vms') }}/{{ vm_names }}.before_aap_config.qcow2"
+    aap_disk_target: "{{ aap_original_disk.stdout_lines[2].split()[2] }}"
+  tasks:
+    - name: Checkpoint the fresh VM only during a full rebuild
+      when: autodeploy_rebuild | default(false) | bool
+      block:
+        - name: Check the synchronized inventory against the stage 30 assignment
+          ansible.builtin.import_tasks: tasks/rebuild-inventory.yml
+          vars:
+            rebuild_before_install: false
+
+        - name: Require the same installed AAP as the configuration workflow
+          ansible.builtin.import_tasks: tasks/aap-config-target.yml
+
+        - name: Check for existing platform credentials
+          ansible.builtin.stat:
+            path: "{{ hostvars[vm_names].cac_scratch.path }}/credentials/{{ vm_names }}-creds.yml"
+            get_checksum: false
+          register: aap_saved_credentials
+          delegate_to: localhost
+          become: false
+
+        - name: Require a successful first installation before platform configuration
+          ansible.builtin.assert:
+            that:
+              - not aap_saved_credentials.stat.exists
+              - hostvars[vm_names]._aap_installer_run.rc == 0
+              - hostvars[vm_names]._aap_installer_run.attempts == 1
+            quiet: true
+
+        - name: Verify administrator access before shutdown
+          ansible.builtin.import_tasks: tasks/aap-admin-login.yml
+
+        - name: Save the cold before_aap_config snapshot
+          ansible.builtin.import_tasks: tasks/aap-cold-snapshot.yml
+          environment:
+            LC_ALL: C
+
+        - name: Verify administrator access after starting the VM
+          ansible.builtin.import_tasks: tasks/aap-admin-login.yml

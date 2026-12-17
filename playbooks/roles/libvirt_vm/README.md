@@ -37,7 +37,8 @@ hypervisor (`vm_hypervisor`).
    before.
 
    Files deleted, whole file names in `libvirt_vm_dir` only:
-   `<name>.qcow2`, and for Windows VMs the stage snapshot files of the
+   `<name>.qcow2`, the exact `<name>.before_aap_config.qcow2` overlay
+   for selected members of `aap_vms`, and for Windows VMs the stage files of the
    Windows patching demo, `<name>-stage-[1-8]-<description>.qcow2` and
    `.nvram` (description: letters, digits, hyphens). `<name>-other.qcow2`
    of another VM stays. Base images live in `/opt/images` and never match.

@@ -1,0 +1,49 @@
+---
+# Uses only example metadata. No VM, controller or credentials needed.
+- name: Set up a sample inventory before checking the host selection
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Register the sample guest
+      ansible.builtin.add_host:
+        name: aap27-v43
+        groups: aap_vms
+        vm_hypervisor: localhost
+        vm_fqdn: aap27.v43.example.invalid
+
+- name: Verify the checks between installation and configuration
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    aap_version_short: '27'
+    autodeploy_deployment_version: v43
+    vm_name: aap27-v43
+    vm_fqdn: aap27.v43.example.invalid
+    aap_disk: /opt/vms/aap27-v43.qcow2
+    aap_overlay: /opt/vms/aap27-v43.before_aap_config.qcow2
+    aap_guest_uuid:
+      uuid: 11111111-2222-3333-4444-555555555555
+    aap_disk_target: vda
+    aap_active_disk:
+      stdout_lines: [header, separator, " file  disk  vda  {{ aap_overlay }}"]
+    aap_overlay_info:
+      stdout: >-
+        {"format":"qcow2","backing-filename-format":"qcow2","full-backing-filename":"{{ aap_disk }}"}
+    aap_snapshot_xml:
+      stdout: |
+        <domainsnapshot>
+          <name>before_aap_config</name>
+          <state>{{ saved_state | default('shutoff') }}</state>
+          <memory snapshot='no'/>
+          <disks><disk name='vda' snapshot='external' type='file'>
+            <source file='{{ aap_overlay }}'/>
+          </disk></disks>
+          <domain><uuid>11111111-2222-3333-4444-555555555555</uuid></domain>
+        </domainsnapshot>
+  tasks:
+    - name: Verify the selected configuration target
+      ansible.builtin.import_tasks: ../playbooks/tasks/aap-config-target.yml
+
+    - name: Verify the saved metadata
+      ansible.builtin.import_tasks: ../playbooks/tasks/aap-snapshot-check.yml

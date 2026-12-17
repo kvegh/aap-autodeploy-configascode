@@ -1,0 +1,15 @@
+---
+# The nested workflow inherits stage 30's version. Standalone launches
+# supply the same value. Never derive an address from an unchecked survey.
+- name: Require one assigned AAP on the selected hypervisor
+  ansible.builtin.assert:
+    that:
+      - autodeploy_deployment_version | default('') is match('^v[0-9]{2}$')
+      - ansible_play_hosts_all == [inventory_hostname]
+      - vm_name == 'aap' ~ aap_version_short ~ '-' ~ autodeploy_deployment_version
+      - vm_name in groups.get('aap_vms', [])
+      - hostvars[vm_name].vm_hypervisor == inventory_hostname
+      - hostvars[vm_name].vm_fqdn == vm_fqdn
+      - vm_names is not defined or vm_names == vm_name
+    fail_msg: Supply the assigned deployment version and check the synchronized AAP inventory.
+    quiet: true

@@ -73,6 +73,10 @@
       aap_password: "{{ aap_password }}"
       aap_validate_certs: "{{ aap_validate_certs }}"
   tasks:
+    - name: Verify the assigned guest before accessing the public Gateway
+      ansible.builtin.import_tasks: tasks/aap-config-target.yml
+      when: cac_repository_path is not defined
+
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
 

@@ -31,6 +31,22 @@
     - name: Check the target against the synthetic inventory
       ansible.builtin.import_tasks: ../playbooks/tasks/retire-target.yml
 
+    # Read the production pattern as data. Never execute a retirement task.
+    - name: Match only the selected guest's exact pre-configuration overlay
+      ansible.builtin.assert:
+        that:
+          - filenames | select('match', overlay_pattern) | list == ['aap27-v43.before_aap_config.qcow2']
+      vars:
+        retire_tasks: "{{ lookup('ansible.builtin.file', '../playbooks/roles/libvirt_vm/tasks/retire.yml') | from_yaml }}"
+        find_task: "{{ retire_tasks | selectattr('register', 'defined') | selectattr('register', 'eq', 'libvirt_vm_files') | first }}"
+        overlay_pattern: "{{ vm_names | regex_escape | regex_replace('^(.*)$', find_task.vars.libvirt_vm_overlay_replacement) }}"
+        filenames:
+          - aap27-v43.before_aap_config.qcow2
+          - aap27-v43.before_aap_config.qcow2.bak
+          - aap27-v43-before_aap_config.qcow2
+          - aap27-v43.other.qcow2
+          - aap27-v42.before_aap_config.qcow2
+
 - name: Verify the guest data when delegating checks to localhost
   hosts: aap_vms
   gather_facts: false

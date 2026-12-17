@@ -33,7 +33,9 @@
     flags: [managed_save, snapshots_metadata, checkpoints_metadata, nvram]
   loop: "{{ libvirt_vm_retire_names }}"
 
-# The VM's files by name: <name>.qcow2, and for Windows VMs the stage
+# Undefining the VM removes snapshot metadata, not the external overlay.
+# Match its exact name only for selected AAP guests, even on a retry.
+# Other files by name: <name>.qcow2, and for Windows VMs the stage
 # snapshot files of the Windows patching demo,
 # <name>-stage-[1-8]-<description>.qcow2/.nvram. Whole file names only, so
 # <name>-other.qcow2 of another VM stays. Base images live elsewhere
@@ -44,8 +46,12 @@
   ansible.builtin.find:
     paths: "{{ libvirt_vm_dir }}"
     use_regex: true
-    patterns: "{{ libvirt_vm_disk_patterns + libvirt_vm_stage_patterns }}"
+    patterns: "{{ libvirt_vm_disk_patterns + libvirt_vm_overlay_patterns + libvirt_vm_stage_patterns }}"
   vars:
+    libvirt_vm_overlay_replacement: '^\1[.]before_aap_config[.]qcow2\\Z'
+    libvirt_vm_overlay_patterns: >-
+      {{ libvirt_vm_list | map(attribute='name') | intersect(groups.get('aap_vms', []))
+         | map('regex_escape') | map('regex_replace', '^(.*)$', libvirt_vm_overlay_replacement) | list }}
     libvirt_vm_disk_patterns: >-
       {{ libvirt_vm_list | map(attribute='name') | map('regex_escape')
          | map('regex_replace', '^(.*)$', '^\1[.]qcow2$') | list }}
