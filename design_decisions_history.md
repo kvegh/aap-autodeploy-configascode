@@ -1,5 +1,26 @@
 # Design decisions history
 
+## Canonical identifier source validation — 2026-12-17 15:21 CET
+
+Version 1.12.0 implementation `cdf8931` uses `aap_autodeploy` in the active
+catalog, directory, consumers and examples. Existing offline checks passed:
+survey rendering (28 OK), rebuild workflow (19 OK), retirement workflow
+(17 OK), external services (21 OK) and installer bindings (12 OK). Strict
+production lint passed 6 files with no findings, and diff checks passed.
+The generic reader accepts underscores and derives the selected directory;
+no executable special case or old-identifier compatibility path remains.
+Established autodeploy-prefixed automation variables are unchanged APIs.
+The 24 moved CaC files retained identical contents. Existing local dependency
+deprecation warnings remain visible; this is not formal review acceptance.
+
+Private publication encountered a concurrent desired-assignment write.
+It was fetched and preserved by merge `0c7d695`, with the exact old catalog
+identifier migrated in that assignment. A read-only mapping comparison proved
+that no other desired state changed. No token, counter or runtime object was
+changed by the rename. Publication was verified from fresh remote main refs.
+A separate live catalog-survey update remains required; no optional use case
+was launched as part of this source delivery.
+
 ## Canonical AAP AutoDeploy use-case identifier — 2026-12-17 15:11 CET
 
 The user requires `aap_autodeploy` everywhere the optional AAP AutoDeploy
