@@ -10,7 +10,10 @@
     vm_define_range: "{{ vm_define_network.address_ranges[define_vm_range] }}"
     vm_define_windows: "{{ define_vm_os.startswith('windows-') }}"
     vm_define_disk: "{{ define_vm_disk_gib | default('') }}"
-    vm_define_mac: "{{ '52:54:00' | community.general.random_mac(seed=define_vm_hypervisor ~ define_vm_name) }}"
+    vm_define_requested_mac: "{{ define_vm_mac | default('') }}"
+    vm_define_mac: >-
+      {{ vm_define_requested_mac | lower if vm_define_requested_mac != '' else
+         '52:54:00' | community.general.random_mac(seed=define_vm_hypervisor ~ define_vm_name) }}
     vm_define_images:
       rhel-9.9:
         image: /opt/images/rhel-9.9-x86_64-kvm.qcow2
@@ -60,6 +63,17 @@
              and 10 <= vm_define_disk | int <= 65536)
         quiet: true
         fail_msg: Supply whole CPU, memory and optional RHEL disk sizes within the survey limits.
+
+    # Existing use cases retain their saved interface identity. A blank form
+    # keeps the original derived default; reject bad input before any Git write.
+    - name: Require an optional unicast MAC address in colon notation
+      ansible.builtin.assert:
+        that:
+          - vm_define_requested_mac is string
+          - vm_define_requested_mac == '' or vm_define_requested_mac is match('^[0-9A-Fa-f][02468aAcCeE](?::[0-9A-Fa-f]{2}){5}\\Z')
+          - vm_define_requested_mac != '00:00:00:00:00:00'
+        quiet: true
+        fail_msg: Supply an unused unicast MAC in colon notation or leave it empty.
 
     # The existing private address plan uses one /24 per hypervisor. Check
     # every endpoint in that network before comparing numeric last octets.
@@ -114,7 +128,7 @@
           - vm_define_mac not in vm_define_interfaces | selectattr('mac', 'defined') | map(attribute='mac') | map('lower')
           - item.key not in vm_catalog.get('aap_vms', {}).get('hosts', []) or vm_define_mac != vm_define_aap_mac
         quiet: true
-        fail_msg: An existing guest on this hypervisor uses the selected address or generated MAC.
+        fail_msg: An existing guest on this hypervisor uses the selected IP or MAC address.
       vars:
         vm_define_interfaces: "{{ [item.value.vm] + (item.value.vm.nics | default([])) }}"
         vm_define_aap_mac: "{{ '52:54:00' | community.general.random_mac(seed=define_vm_hypervisor ~ item.key) }}"

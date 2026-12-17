@@ -20,8 +20,9 @@
           - define_vm_disk_gib
           - define_vm_range
           - define_vm_address
-        types: [text, text, multiplechoice, integer, integer, integer, text, text]
-        optional: [define_vm_disk_gib]
+          - define_vm_mac
+        types: [text, text, multiplechoice, integer, integer, integer, text, text, text]
+        optional: [define_vm_disk_gib, define_vm_mac]
       Deploy defined VMs:
         playbook: playbooks/vm-deploy.yml
         inventory: AutoDeploy

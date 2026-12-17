@@ -36,7 +36,9 @@
         - {id: changed-destination, saved: true, reject: Allow reuse}
         - {id: conflict, saved: true, reject: Check existing}
         - {id: outside, ip: 198.51.100.90, reject: Exclude network}
-        - {id: mac, mac: '52:54:00:11:22:33', reject: Refuse implicit}
+        - {id: mac, mac: '52:54:00:11:22:33'}
+        - {id: repeat-mac, mac: '52:54:00:11:22:33', saved: true}
+        - {id: bad-mac, mac: '53:54:00:11:22:33', reject: Require an optional}
         - {id: registration, reject: Refuse implicit}
       loop_control:
         label: "{{ item.id }}"
@@ -151,6 +153,7 @@
           define_vm_range: dev_tra_misc
           define_vm_os: rhel-9.9
           define_vm_address: 198.51.100.70
+          define_vm_mac: "{{ tra_base_vm.mac }}"
           define_vm_disk_gib: 30
           define_vm_vcpus: 2
           define_vm_memory_mib: 4096

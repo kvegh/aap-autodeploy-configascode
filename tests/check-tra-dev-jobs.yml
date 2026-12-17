@@ -96,6 +96,7 @@
           - {variable: define_vm_disk_gib, type: integer, required: false, default: ''}
           - {variable: define_vm_range, type: text, required: true, default: ''}
           - {variable: define_vm_address, type: text, required: true, default: ''}
+          - {variable: define_vm_mac, type: text, required: false, default: ''}
       Deploy defined VMs:
         spec:
           - "{{ create_input | combine(job_case.question | default({})) }}"

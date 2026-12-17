@@ -11,6 +11,16 @@
         groups: vm_definition_cases
         vm_case: "{{ item }}"
       loop:
+        - {id: fixed, mac: '52:54:00:AA:BB:CC'}
+        - {id: blank, mac: ''}
+        - {id: malformed-mac, mac: 'bad', reject: Require an optional}
+        - {id: multicast-mac, mac: '53:54:00:11:22:33', reject: Require an optional}
+        - {id: zero-mac, mac: '00:00:00:00:00:00', reject: Require an optional}
+        - {id: broadcast-mac, mac: 'ff:ff:ff:ff:ff:ff', reject: Require an optional}
+        - {id: numeric-mac, mac: 42, reject: Require an optional}
+        - {id: gateway-mac, mac: '52:54:00:00:00:01', reject: Exclude network}
+        - {id: saved-mac-conflict, mac: '52:54:00:00:00:82', reject: Check existing}
+        - {id: aap-mac-conflict, mac: "{{ '52:54:00' | community.general.random_mac(seed='firstaap27-v43') }}", reject: Check existing}
         - {id: rhel99, disk: '30', ip: 192.0.2.80}
         - {id: rhel94, os: rhel-9.4, ip: 192.0.2.99, cpu: 256, ram: 1048576}
         - {id: bios, os: windows-2022, cpu: 1, ram: 512}
@@ -110,6 +120,11 @@
                 - ip: 192.0.2.83
                   mac: "{{ '52:54:00' | community.general.random_mac(seed='firstconflict') | upper }}"
   tasks:
+    - name: Supply a MAC only when the caller provides it
+      ansible.builtin.set_fact:
+        define_vm_mac: "{{ vm_case.mac }}"
+      when: vm_case.mac is defined
+
     - name: Supply a disk size only when the survey includes it
       ansible.builtin.set_fact:
         define_vm_disk_gib: "{{ vm_case.disk }}"
@@ -141,8 +156,10 @@
         windows: "{{ define_vm_os.startswith('windows-') }}"
         guest_group: "{{ 'windows_vms' if windows else 'rhel_vms' }}"
         guest: "{{ vm_definition.all.children[guest_group].hosts.demo }}"
-        mac: "{{ '52:54:00' | community.general.random_mac(seed='firstdemo') }}"
+        mac: "{{ vm_case.mac | lower if vm_case.mac | default('') != '' else '52:54:00' | community.general.random_mac(seed='firstdemo') }}"
         images:
+          fixed: {image: /opt/images/rhel-9.9-x86_64-kvm.qcow2}
+          blank: {image: /opt/images/rhel-9.9-x86_64-kvm.qcow2}
           rhel99: {image: /opt/images/rhel-9.9-x86_64-kvm.qcow2, disk_size: 30G}
           rhel94: {image: /opt/images/rhel-9.4-x86_64-kvm.qcow2}
           bios: {image: /opt/images/windows-server-2022.qcow2, osinfo: win2k22, uefi: false}

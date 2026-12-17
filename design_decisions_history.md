@@ -1,5 +1,47 @@
 # Design decisions history
 
+## Record the next complete deployment test scope — 2026-12-17 CET
+
+The user approved a bare-metal rebuild test after the current Base installation
+finishes, following explanation that the selected host, guests and snapshots
+will be erased. The planned sequence creates primary and secondary AAPs on the
+same host, preserves each pre-Base snapshot, verifies primary self-deployment
+of `aap_autodeploy`, then primary-to-secondary deployment of `aap_autodeploy`
+and `tra-dev`. It must verify the actual TRA guest and CCNG functional outcomes.
+This is an approved future test scope, not a launch or a successful result.
+Exact targets and current execution state stay in the private companion.
+The scope does not add a new provisioner, runtime graph or address allocator.
+
+## Preserve existing use-case network identities — 2026-12-17 CET
+
+The user confirmed that each use case has one target AAP for now. Preserve
+its fixed MAC address, IP address and hostname. Central management of these
+identities is deferred. A table in the CMDB was suggested as a future option;
+no storage design or allocator is selected or implemented.
+
+Version 1.14.0 adds optional `define_vm_mac` to the shared VM definition
+contract. Supplied addresses use colon notation, are normalized to lowercase,
+and must be nonzero unicast addresses. Omission or an empty form keeps the
+existing deterministic default. The existing per-hypervisor gateway, guest
+interface and reserved AAP collision checks still run before writing Git.
+TRA-dev passes the saved MAC through that same validator and requires the
+matching Base survey before launch. Other protected profile and reuse checks
+are unchanged. This avoids replacing existing saved values or adding a separate
+VM provisioner. Native Ansible assertions and existing filters are sufficient;
+no helper or dependency was added.
+
+Native local regression execution passed 93 synthetic cases/hosts, including
+saved-MAC replay and invalid/collision rejection. Focused offline production
+strict lint passed nine discovered YAML files with no lint findings. The first
+lint invocation stopped during automatic dependency resolution because the
+pinned Controller collection was unavailable from that resolver; no dependency
+was installed. Offline lint reused the existing collection cache. Its existing
+external Cryptography DSA deprecation warning remains unresolved, so this is
+not a formal acceptance result. A live Base rollout, VM creation and formal full review/AAP acceptance remain unverified. These source
+changes do not alter an already running installation. The existing unrelated
+RHEL header edit stays excluded from publication. The implementation commit
+will be recorded after publication.
+
 ## Publish the coordinated 1.13.0 runtime — 2026-12-17 CET
 
 Implementation `0dbe7ab` contains the automatic TRA-dev prerequisite runtime,

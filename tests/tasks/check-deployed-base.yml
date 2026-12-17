@@ -130,8 +130,8 @@
           - not job.ask_inventory_on_launch and not job.ask_limit_on_launch
           - not job.allow_simultaneous
           - form.spec | map(attribute='variable') | list == item.inputs
-          - form.spec | rejectattr('required') | map(attribute='variable') | list == [item.optional]
-          - item.optional != 'deploy_vm_name' or form.spec[0].min == 1
+          - form.spec | rejectattr('required') | map(attribute='variable') | list == item.optional
+          - item.optional != ['deploy_vm_name'] or form.spec[0].min == 1
         quiet: true
       vars:
         job: "{{ base_templates | selectattr('name', 'equalto', item.name) | first }}"
@@ -147,8 +147,9 @@
             - define_vm_disk_gib
             - define_vm_range
             - define_vm_address
-          optional: define_vm_disk_gib
+            - define_vm_mac
+          optional: [define_vm_disk_gib, define_vm_mac]
         - name: Deploy defined VMs
           inputs: [deploy_vm_name]
-          optional: deploy_vm_name
+          optional: [deploy_vm_name]
       no_log: true

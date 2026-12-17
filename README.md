@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.13.0** is in development. We are porting AutoDeploy stage by
+Version **1.14.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -17,6 +17,19 @@ installation job targeting that prepared VM, while reusing the generic Base
 VM jobs. Version 1.13.0 supplies the automatic prerequisite workflow and
 separate jobs. Source validation does not establish a successful live guest
 or CCNG deployment.
+
+## Planned end-to-end verification
+
+After the current Base installation finishes, the user-approved next test
+starts with a bare-metal rebuild of the selected hypervisor. It creates a
+primary AAP and then an additional secondary AAP on that same hypervisor.
+Both installations must retain a snapshot immediately before Base.
+The primary AAP deploys `aap_autodeploy` to itself, then deploys
+`aap_autodeploy` and `tra-dev` to the secondary AAP. Verify the actual TRA guest
+and CCNG functional workflows, job outcomes and preservation boundaries.
+This is the planned acceptance scope. It has not started or passed. Exact
+targets, destructive authorization and execution state belong in protected
+project records. This plan adds no runtime workflow or address-management table.
 
 ## What AutoDeploy provides
 
@@ -85,7 +98,7 @@ Keep the profile, inventory and workflow definitions stable during deployment.
 `credentials/tra-dev.yml` remains whole-file Vault encrypted. Selection
 loads it in a protected namespace to render the guest inventory and Machine
 credential. The VM job rechecks the owner, SSH transport, supported image,
-addresses, resources, authorized keys and generated MAC against the current
+addresses, resources, authorized keys and saved MAC against the current
 Git inventory before registration. A matching existing definition is reused
 and freshly synchronized. A conflicting definition or unmatched owner stops
 before VM changes. The saved profile's known owner mismatch remains a live
@@ -510,7 +523,12 @@ use case entry. Reserve AAP names and addresses for stage 30.
 3. Choose `rhel-9.9`, `rhel-9.4`, `windows-2022` or `windows-2025`. Set virtual
    CPU count and RAM in MiB. For RHEL, leave the disk field empty to keep
    the image size, or specify a larger size in GiB. Windows uses the image
-   disk size. The job builds one internal interface and a stable MAC.
+   disk size. The job builds one internal interface. The optional
+   `define_vm_mac` field retains an existing unicast MAC address in colon
+   notation. Letter case is normalized to lowercase. Omit it or leave it
+   empty to keep the stable MAC derived from the hypervisor and VM name.
+   Invalid, multicast, all-zero, gateway and known guest MACs are rejected
+   before a Git write.
 4. Check that the job succeeded. It creates `inventory/vms/<name>.yml`,
    syncs **AutoDeploy Inventory from Git** and checks the enabled host,
    owner, OS group and VM settings in **AutoDeploy**. It needs no SSH
@@ -521,6 +539,19 @@ use case entry. Reserve AAP names and addresses for stage 30.
    empty string, wildcard, list or unknown name fails. For RHEL, run
    **Configure RHEL OS** with the same name in `vm_names`.
    Confirm the guest and its network before you deploy software.
+
+For now, deploy each use case to one target AAP. Preserve its saved MAC,
+IP address and hostname. Central MAC/IP/hostname management is deferred;
+a table in the CMDB is a possible future design, not an implemented allocator.
+TRA-dev forwards its saved MAC to the same shared definition job. Its owner,
+image, network, account and existing-guest checks remain mandatory.
+
+Version 1.14.0 adds this optional input and the matching Base form contract.
+The definition, TRA profile and Base job regression playbooks passed together
+on 93 synthetic local cases/hosts with zero unhandled failures. These checks
+include omitted and blank inputs, a supplied MAC, saved-guest reuse, malformed
+and multicast values, and known interface collisions. Source checks do not
+verify a live Base form rollout, guest creation or complete AAP acceptance.
 
 The job checks a single revision with `ansible-inventory --list` because
 a separate directory inventory needs Ansible's own group and host resolution.
