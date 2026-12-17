@@ -1,0 +1,26 @@
+---
+- name: Read the shared catalog without applying assignments
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
+    name: aap_base_cmdb
+  no_log: true
+
+- name: Use the same survey definition as Base
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/aap-content/usecase-deployer/Default/controller_job_templates.d/Deploy AAP UseCases.yaml"
+    name: survey_definition
+  no_log: true
+
+- name: Reject a missing development choice or a malformed survey before any change
+  ansible.builtin.assert:
+    that:
+      - aap_base_cmdb.usecase_catalog is mapping and 'tra-dev' in aap_base_cmdb.usecase_catalog
+      - aap_base_cmdb.usecase_catalog.keys() | reject('match', '^[a-zA-Z0-9_-]+$') | length == 0
+      - questions | map(attribute='variable') | list == ['usecase_name', 'usecase_target_aap']
+      - questions | map(attribute='type') | list == ['multiplechoice', 'text']
+      - questions | map(attribute='required') | list == [true, true]
+      - questions | map(attribute='default') | list == ['', '']
+      - questions[0].choices.splitlines() == aap_base_cmdb.usecase_catalog.keys() | list
+    quiet: true
+  vars:
+    questions: "{{ survey_definition.usecase_selection_form.spec }}"

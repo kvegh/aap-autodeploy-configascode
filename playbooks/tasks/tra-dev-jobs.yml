@@ -1,0 +1,38 @@
+---
+# Resolve all three launch targets before Define VM can change Git.
+- name: Require explicit authenticated access to the HTTPS Gateway
+  ansible.builtin.assert:
+    that:
+      - tra_login.host is string and tra_login.host is match('^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?\Z')
+      - tra_login.aap_token is string and tra_login.aap_token | trim | length > 0
+      - tra_login.verify_ssl is true
+    quiet: true
+  no_log: true
+
+- name: Read the Base project, inventories and VM templates from the local controller
+  ansible.builtin.set_fact:
+    tra_project: >-
+      {{ query('ansible.controller.controller_api', 'projects',
+               query_params={'organization__name': 'Default', 'name': 'AAP Base'},
+               expect_one=true, **tra_login) | first }}
+    tra_inventories: >-
+      {{ query('ansible.controller.controller_api', 'inventories',
+               query_params={'organization__name': 'Default', 'name__in': 'AAP Base,AutoDeploy'}, **tra_login) }}
+    tra_templates: >-
+      {{ query('ansible.controller.controller_api', 'job_templates',
+               query_params={'organization__name': 'Default',
+                             'name__in': 'AutoDeploy - Define VM,AutoDeploy - Deploy VMs,AutoDeploy - Configure RHEL OS'},
+               **tra_login) }}
+    tra_surveys: {}
+  no_log: true
+
+- name: Read each template's current survey
+  ansible.builtin.set_fact:
+    tra_surveys: >-
+      {{ tra_surveys | combine({item.name: query('ansible.controller.controller_api',
+         'job_templates/' ~ (item.id | int) ~ '/survey_spec', **tra_login) | first}) }}
+  loop: "{{ tra_templates }}"
+  no_log: true
+
+- name: Check all VM bindings before returning the template IDs
+  ansible.builtin.import_tasks: tra-dev-job-check.yml

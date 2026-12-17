@@ -1,0 +1,19 @@
+---
+- name: Check the local inventory source before changing Git
+  ansible.builtin.set_fact:
+    vm_source: >-
+      {{ query('ansible.controller.controller_api', 'inventory_sources',
+               query_params={'inventory__organization__name': 'Default', 'inventory__name': 'AutoDeploy',
+                             'name': 'AutoDeploy Inventory from Git'}, expect_one=true, **vm_login) | first }}
+
+- name: Require the expected private repository and branch
+  ansible.builtin.assert:
+    that:
+      - vm_source.source == 'scm' and vm_source.source_path == 'inventory/'
+      - vm_source.update_on_launch and vm_source.update_cache_timeout == 0
+      - vm_project.scm_url == 'https://github.com/' ~ cac_repository ~ '.git'
+      - vm_project.scm_branch == cac_repository_ref
+      - vm_project.scm_update_on_launch and vm_project.scm_update_cache_timeout == 0
+    quiet: true
+  vars:
+    vm_project: "{{ query('ansible.controller.controller_api', 'projects/' ~ vm_source.source_project, **vm_login) | first }}"

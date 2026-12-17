@@ -11,6 +11,10 @@
         playbook: playbooks/usecase-deploy.yml
         inventory: AAP Base
         credentials: [AutoDeploy - CaC repository, aap_autodeploy_configascode-secrets CaC vault cred]
+      AutoDeploy - Update Use Case Survey:
+        playbook: playbooks/usecase-survey-update.yml
+        inventory: AAP Base
+        credentials: [AutoDeploy - CaC repository, AutoDeploy - AAP API]
       AutoDeploy - Define VM:
         playbook: playbooks/vm-define.yml
         inventory: AAP Base
@@ -19,7 +23,7 @@
         playbook: playbooks/vm-deploy.yml
         inventory: AutoDeploy
         credentials: &windows_credentials [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login]
-      AutoDeploy - Set up RHEL VMs:
+      AutoDeploy - Configure RHEL OS:
         playbook: playbooks/vm-setup-rhel.yml
         inventory: AutoDeploy
         credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Red Hat Subscription]
@@ -112,6 +116,12 @@
         expected: "{{ base_jobs[item] }}"
       loop: "{{ base_jobs.keys() | list }}"
       no_log: true
+
+    - name: Verify the catalog on a new Base without launching a use case
+      ansible.builtin.include_tasks: ../../playbooks/tasks/usecase-survey-verify.yml
+      when: aap_base_cmdb is defined
+      vars:
+        launcher: "{{ base_templates | selectattr('name', 'equalto', 'Deploy AAP UseCases') | first }}"
 
     - name: Verify that the VM forms offer only their intended inputs
       ansible.builtin.assert:

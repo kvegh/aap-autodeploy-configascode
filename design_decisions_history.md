@@ -1,5 +1,57 @@
 # Design decisions history
 
+## Clarify the RHEL configuration job — 2026-12-17 13:48 CET
+
+The user chose **AutoDeploy - Configure RHEL OS** to distinguish existing
+guest configuration from creation. Keep the playbook, required VM names,
+credentials and workflow order. Rename existing templates in place to
+preserve job identity. A fresh template with a different ID would leave
+the old workflow nodes behind. Existing installations must rename the old
+template before applying the new definitions.
+
+## Run the optional development job on explicit launch — 2026-12-17 11:49 CET
+
+The user approved one four-step deployment job. The exact approval time is
+unknown. This supersedes the earlier open question about its sequence.
+Registering the guest during Base setup could cause a later rebuild to
+create an unrelated VM. Instead the optional use case installs only the
+template. On launch it registers or checks one definition, creates just
+that VM, prepares RHEL and passes the guest to Setup 0.5.0 for bootstrap
+and CCNG. Use the existing shared jobs and the separate Setup caller.
+Do not infer a live deployment mandate from the source decision.
+
+Review found three problems. An existing definition could have a stale
+inventory, connection overrides could redirect execution, and a previous
+template could retain limits or tags. The corrected source checks and
+refreshes the saved inventory on reuse, checks profile keys and SSH
+transport, and explicitly resets the launch fields. A second review
+checked those corrections. The offline checks used synthetic data.
+A compatible profile is required for guest deployment.
+
+## Offer TRA-dev after Base and update the survey locally — 2026-12-17 13:47 CET
+
+The user required the TRA-dev choice immediately after Base and selected
+**AutoDeploy - Update Use Case Survey** for later catalog changes. Each
+installation uses the same catalog and form. Reapplying all of Base would
+change unrelated resources. The local update reads and verifies the existing
+launcher, updates its survey and checks both required answers and all choices.
+The user directed moving Podman out of Base. This supersedes the earlier
+shared dependency plan. Base lists the use case without installing it.
+
+Selection checks the target distribution, appends the single missing pin,
+syncs without deletion and checks the published digest before applying the
+label and template. The Hub remote module also supplies unrelated settings.
+Its sync module lacks explicit mirror and optimization controls. Use the
+certified Gateway lookup for remote and repository reads and the Hub API
+for the scoped write, sync and exact version checks. Serialize remote edits
+because a read before PATCH cannot rule out every concurrent writer.
+The later guest job uses the private signed archive in job-local storage.
+The Hub modules do not install collections in that temporary directory.
+
+Synthetic checks covered initial and repeat selection, preservation of
+previous pins, launch bindings and the Base form. No live use case or
+guest execution was part of these checks.
+
 ## Verify the cold installation and configuration workflow — 2026-12-17 12:13 CET
 
 The dedicated host passed the hypervisor stages. A collection checksum

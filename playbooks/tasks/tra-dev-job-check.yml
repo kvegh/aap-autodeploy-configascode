@@ -1,0 +1,99 @@
+---
+# AAP can ignore a launch input missing from a survey. For Deploy VMs
+# that would request every missing guest instead of the selected one.
+- name: Verify the shared Base jobs for development deployment
+  no_log: true
+  vars:
+    tra_expected:
+      AutoDeploy - Define VM:
+        playbook: playbooks/vm-define.yml
+        inventory: AAP Base
+        extra_vars:
+          cac_repository: "{{ cac_repository }}"
+          cac_repository_ref: "{{ cac_repository_ref }}"
+        inputs:
+          - define_vm_name
+          - define_vm_hypervisor
+          - define_vm_os
+          - define_vm_vcpus
+          - define_vm_memory_mib
+          - define_vm_disk_gib
+          - define_vm_range
+          - define_vm_address
+        types: [text, text, multiplechoice, integer, integer, integer, text, text]
+        optional: [define_vm_disk_gib]
+      AutoDeploy - Deploy VMs:
+        playbook: playbooks/vm-deploy.yml
+        inventory: AutoDeploy
+        inputs: [deploy_vm_name]
+        types: [text]
+        optional: [deploy_vm_name]
+      AutoDeploy - Configure RHEL OS:
+        playbook: playbooks/vm-setup-rhel.yml
+        inventory: AutoDeploy
+        inputs: [vm_names]
+        types: [text]
+        optional: []
+  block:
+    - name: Require one match per Base inventory and VM template in the selected organization
+      ansible.builtin.assert:
+        that:
+          - tra_project.name == 'AAP Base'
+          - tra_inventories | map(attribute='name') | sort == ['AAP Base', 'AutoDeploy']
+          - tra_inventories | map(attribute='organization') | unique == [tra_project.organization]
+          - tra_templates | map(attribute='name') | sort == tra_expected.keys() | sort
+          - tra_templates | map(attribute='id') | unique | length == 3
+        quiet: true
+
+    - name: Require the expected playbook and inventory with no launch overrides
+      ansible.builtin.assert:
+        that:
+          - job.id is integer and job.id > 0
+          - job.organization == tra_project.organization and job.project == tra_project.id
+          - job.inventory == (tra_inventories | selectattr('name', 'eq', expected.inventory) | first).id
+          - job.playbook == expected.playbook and job.job_type == 'run'
+          - job.limit == '' and job.scm_branch == '' and job.job_tags == '' and job.skip_tags == ''
+          - job.job_slice_count == 1 and not job.allow_simultaneous
+          - job.ask_variables_on_launch is false and job.ask_inventory_on_launch is false and job.ask_limit_on_launch is false
+          - job | dict2items | selectattr('key', 'match', '^ask_.*_on_launch$') | selectattr('value') | length == 0
+          - (job.extra_vars | default('{}', true) | from_yaml) == expected.extra_vars | default({})
+        quiet: true
+      vars:
+        expected: "{{ tra_expected[job.name] }}"
+      loop: "{{ tra_templates }}"
+      loop_control:
+        loop_var: job
+
+    - name: Require enabled surveys with exact input names, types and optional fields
+      ansible.builtin.assert:
+        that:
+          - job.survey_enabled is true
+          - questions | map(attribute='variable') | list == expected.inputs
+          - questions | map(attribute='type') | list == expected.types
+          - questions | rejectattr('required') | map(attribute='variable') | list == expected.optional
+          - questions | map(attribute='default') | unique == ['']
+          - expected.inputs != ['deploy_vm_name'] or questions[0].min == 1
+        quiet: true
+      vars:
+        expected: "{{ tra_expected[job.name] }}"
+        questions: "{{ tra_surveys[job.name].spec }}"
+      loop: "{{ tra_templates }}"
+      loop_control:
+        loop_var: job
+
+    - name: Require the Base images in the Define VM survey
+      ansible.builtin.assert:
+        that:
+          - (images.splitlines() if images is string else images) == ['rhel-9.9', 'rhel-9.4', 'windows-2022', 'windows-2025']
+        quiet: true
+      vars:
+        images: "{{ tra_surveys['AutoDeploy - Define VM'].spec[2].choices }}"
+
+    - name: Return the validated numeric job template IDs
+      ansible.builtin.set_fact:
+        tra_job_ids:
+          define: "{{ ids['AutoDeploy - Define VM'] }}"
+          create: "{{ ids['AutoDeploy - Deploy VMs'] }}"
+          setup: "{{ ids['AutoDeploy - Configure RHEL OS'] }}"
+      vars:
+        ids: "{{ tra_templates | items2dict(key_name='name', value_name='id') }}"

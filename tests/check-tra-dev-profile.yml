@@ -1,0 +1,157 @@
+---
+# All inventory data is synthetic. Each local case starts with no saved facts.
+- name: Set up independent profile and inventory cases
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Register the expected outcome of each case
+      ansible.builtin.add_host:
+        name: "test-{{ item.id }}"
+        groups: tra_profile_cases
+        tra_case: "{{ item }}"
+      loop:
+        - {id: new}
+        - {id: repeat, saved: true}
+        - {id: direct, saved: true, direct: true}
+        - {id: profile-owner-transport, owner_extra: {ansible_connection: local}, reject: Restrict the profile}
+        - {id: profile-guest-transport, guest_extra: {ansible_connection: winrm}, reject: Restrict the profile}
+        - {id: profile-guest-alias, guest_extra: {ansible_ssh_host: 192.0.2.88}, reject: Restrict the profile}
+        - {id: inventory-owner-transport, owner_transport: local, reject: Verify that}
+        - {id: inventory-guest-transport, guest_transport: winrm, saved: true, reject: Allow reuse}
+        - {id: missing-owner, address: 192.0.2.5, reject: Require an explicit}
+        - {id: duplicate, reject: Require an explicit}
+        - {id: unsupported, image: /tmp/other.qcow2, reject: Require an explicit}
+        - {id: target, target: other, reject: Require an explicit}
+        - {id: owner-port, port: 2223, reject: Verify that}
+        - {id: owner-user, user: different, reject: Verify that}
+        - {id: keys, key: different, reject: Verify that}
+        - {id: guest-ip, guest_ip: 198.51.100.77, reject: Verify that}
+        - {id: guest-user, guest_user: different, reject: Verify that}
+        - {id: guest-port, guest_port: 2222, reject: Verify that}
+        - {id: network, network: other, reject: Verify that}
+        - {id: wrong-owner, saved: true, owner: other, reject: Allow reuse}
+        - {id: wrong-group, saved: true, reject: Allow reuse}
+        - {id: drift, saved: true, ram: 8192, reject: Allow reuse}
+        - {id: changed-destination, saved: true, reject: Allow reuse}
+        - {id: conflict, saved: true, reject: Check existing}
+        - {id: outside, ip: 198.51.100.90, reject: Exclude network}
+        - {id: mac, mac: '52:54:00:11:22:33', reject: Refuse implicit}
+        - {id: registration, reject: Refuse implicit}
+      loop_control:
+        label: "{{ item.id }}"
+
+- name: Verify the shared profile checks without Git or AAP access
+  hosts: tra_profile_cases
+  gather_facts: false
+  connection: local
+  vars:
+    agentic_target: "{{ tra_case.target | default('example-dev') }}"
+    agentic_vm: "{{ tra_base_vm | combine({'name': 'example-dev'}, {'register': false} if tra_case.id == 'registration' else {}) }}"
+    agentic_hypervisor_connection: "{{ tra_owner_connection | combine(tra_case.owner_extra | default({})) }}"
+    tra_owner_connection:
+      ansible_host: "{{ tra_case.address | default('192.0.2.10') }}"
+      ansible_port: "{{ tra_case.port | default(2222) }}"
+      ansible_user: "{{ tra_case.user | default('automation') }}"
+      ansible_host_key_checking: true
+    agentic_guest_connection: "{{ tra_guest_connection | combine(tra_case.guest_extra | default({})) }}"
+    tra_guest_connection:
+      ansible_host: "{{ tra_case.guest_ip | default(agentic_vm.ip) }}"
+      ansible_user: "{{ tra_case.guest_user | default(rhel_vm_user) }}"
+      ansible_port: "{{ tra_case.guest_port | default(22) }}"
+      ansible_ssh_common_args: '-o StrictHostKeyChecking=yes'
+    rhel_vm_user: automation
+    rhel_vm_user_keys: ["{{ tra_case.key | default('synthetic') }}"]
+    rhel_vm_domain: example.invalid
+    rhel_vm_network: "{{ tra_case.network | default('internal') }}"
+    tra_base_vm:
+      image: "{{ tra_case.image | default('/opt/images/rhel-9.9-x86_64-kvm.qcow2') }}"
+      ip: "{{ tra_case.ip | default('198.51.100.70') }}"
+      mac: "{{ tra_case.mac | default('52:54:00' | community.general.random_mac(seed='firstexample-dev')) }}"
+      vcpus: 2
+      memory_mib: 4096
+      disk_size: 30G
+    tra_first:
+      ansible_connection: "{{ tra_case.owner_transport | default('ssh') }}"
+      ansible_host: "{{ '192.0.2.10' if tra_case.direct | default(false) else '{{ robot_expected_server_ip }}' }}"
+      robot_expected_server_ip: 192.0.2.10
+      ansible_port: "{{ 2222 if tra_case.direct | default(false) else '{{ host_ssh_port }}' }}"
+      host_ssh_port: 2222
+      host_automation_user: automation
+      host_authorized_keys:
+        automation: [synthetic]
+      images_download:
+        - {dest: /opt/images/rhel-9.9-x86_64-kvm.qcow2}
+      net_internal:
+        domain: example.invalid
+        address: 198.51.100.1
+        netmask: 255.255.255.0
+        mac: '52:54:00:00:00:01'
+        dhcp_start: 198.51.100.200
+        dhcp_end: 198.51.100.254
+        aap_address_range: {start: 198.51.100.100, end: 198.51.100.199}
+        address_ranges:
+          dev_tra_misc: {start: 198.51.100.70, end: 198.51.100.79}
+    tra_present: "{{ tra_case.saved | default(false) }}"
+    tra_saved:
+      example-dev:
+        ansible_connection: "{{ tra_case.guest_transport | default('ansible.builtin.ssh') }}"
+        vm_hypervisor: "{{ tra_case.owner | default('first') }}"
+        vm_os: rhel
+        ansible_host: "{{ '198.51.100.71' if tra_case.id == 'changed-destination' else '{{ vm.ip }}' }}"
+        vm: "{{ tra_base_vm | combine({'memory_mib': tra_case.ram | default(4096)}) }}"
+    tra_inventory:
+      first: "{{ tra_first }}"
+      second:
+        ansible_host: "{{ '192.0.2.10' if tra_case.id == 'duplicate' else '192.0.2.11' }}"
+      another:
+        vm_hypervisor: first
+        vm:
+          ip: "{{ '198.51.100.70' if tra_case.id == 'conflict' else '198.51.100.71' }}"
+          mac: '52:54:00:00:00:02'
+    tra_fixture:
+      _meta:
+        hostvars: "{{ tra_inventory | combine(tra_saved if tra_present else {}) }}"
+      hypervisors:
+        hosts: [first, second]
+      rhel_vms:
+        hosts: "{{ ['another', 'example-dev'] if tra_present else ['another'] }}"
+      windows_vms:
+        hosts: "{{ ['example-dev'] if tra_case.id == 'wrong-group' else [] }}"
+  tasks:
+    - name: Check the same catalog input used by the launcher
+      block:
+        - name: Match one protected development profile
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-profile.yml
+          vars:
+            vm_catalog: "{{ tra_fixture }}"
+      rescue:
+        - name: Require rejection at the expected step before returning a plan
+          ansible.builtin.assert:
+            that:
+              - tra_case.reject is defined
+              - ansible_failed_task.name.startswith(tra_case.reject)
+              - tra_definition is not defined and tra_expected_host is not defined and tra_defined is not defined
+
+    - name: Refuse unexpected acceptance or rejection
+      ansible.builtin.assert:
+        that: (tra_definition is defined) == (tra_case.reject is not defined)
+
+    - name: Verify the exact Define VM arguments and saved host comparison
+      ansible.builtin.assert:
+        that:
+          - tra_definition == tra_expected_request
+          - tra_defined is boolean and tra_defined == tra_present
+          - tra_expected_host.vm_hypervisor == 'first'
+          - tra_expected_host.vm == tra_base_vm
+      vars:
+        tra_expected_request:
+          define_vm_name: example-dev
+          define_vm_hypervisor: first
+          define_vm_range: dev_tra_misc
+          define_vm_os: rhel-9.9
+          define_vm_address: 198.51.100.70
+          define_vm_disk_gib: 30
+          define_vm_vcpus: 2
+          define_vm_memory_mib: 4096
+      when: tra_case.reject is not defined

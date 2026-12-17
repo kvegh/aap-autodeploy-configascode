@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.9.0** is in development. We are porting AutoDeploy stage by
+Version **1.10.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -23,10 +23,10 @@ The agreed design has two parts.
 **Deploy AAP UseCases** job template. Each managed AAP must be able to
 deploy selected AAP use cases to itself or any other managed AAP.
 
-**TRA-dev** is a separate planned use case. Selecting it must install
-**AutoDeploy - Deploy TRA-dev** on the chosen AAP without launching it.
-That job must use shared VM deployment and RHEL setup before guest
-configuration and the existing [CCNG installer](https://github.com/kvegh/command-center-ng/blob/main/ansible/deploy_command_center.yml).
+Base also provides **AutoDeploy - Update Use Case Survey**. The first
+**Deploy AAP UseCases** form must offer `autodeploy` and `tra-dev` with
+no preselection. Enter one target AAP inventory name. Selecting
+[TRA-dev](#optional-tra-dev-deployment) installs a template for later use.
 
 The development HTTPS publisher passes `dns_require_matching_address: true`
 to the shared stage 11 DNS play. It must supply a single hypervisor and
@@ -39,6 +39,65 @@ offline. Expect two allowed samples and one handled rejection with zero failures
 needs to install another AAP. It adds the job templates for hypervisor
 setup, AAP installation and AAP configuration. It uses the shared Base
 job template to create the AAP VM.
+
+### Optional TRA-dev deployment
+
+Selecting **tra-dev** in **Deploy AAP UseCases** installs a single job
+template on the chosen AAP. The catalog entry must point to the same
+private repository and branch as Base. Use the label `tra_dev` and only
+the `aap-content` stage. Do not assign a VM during Base setup or add an
+infrastructure stage that would start one on selection.
+
+Only launch **AutoDeploy - Deploy TRA-dev** after verifying the saved
+profile, the target owner and permission to deploy there. This job has
+no survey. It uses the empty Base inventory so the inventory refresh
+can finish. It checks all three child templates and the exact survey
+fields before launching by ID. Keep those definitions and the Git
+inventory stable for the duration of a deployment.
+
+1. Require one matching inventory owner and a whole-file Vault profile
+   in `credentials/tra-dev.yml`. Validate its SSH accounts, addresses,
+   resource sizes, RHEL image, shared MAC calculation and authorized keys.
+   **Define VM** registers a missing entry. An identical existing entry
+   triggers a fresh inventory import. A conflicting definition stops the job.
+2. **Deploy VMs** receives `deploy_vm_name` for exactly that guest.
+   Omitting this field on a direct launch creates all missing guests.
+3. **Configure RHEL OS** receives the same name as `vm_names`. The caller
+   waits for each job and stops if any job fails.
+4. Setup 0.5.0 or later receives `agentic_prepared_guest` and skips
+   provisioning. It runs bootstrap and the selected functional checks,
+   publishes HTTPS when enabled, then installs CCNG on that guest only.
+
+The job needs the Base repository writer, Vault and local AAP API
+credentials, the existing shared Setup reader and the protected development
+profile. The selection step checks the target community Hub for
+`containers.podman` 1.21.2. If absent, it keeps existing requirements,
+adds the pin when necessary and waits for an additive sync. It verifies the
+archive digest before installing the template. Other projects keep their
+existing dependencies. Avoid concurrent edits to the community remote.
+
+At guest launch, the job reads the same pin and verifies the download from
+the local Hub. A short-lived signed URL carries the archive without a
+forwarded Gateway token. The job checks the exact origin, path and SHA-256,
+then runs Ansible Galaxy offline in its private directory. Both Setup calls
+use those collections. No collection is installed permanently in Base.
+
+The controller modules manage the child jobs and inventory update.
+`ansible-inventory --list` resolves a separate inventory directory.
+The native `ansible-playbook` command preserves the independent plays,
+handlers and one-host CCNG inventory. The existing Vault password stays
+in a mode-0600 file in the job's temporary directory. The caller removes
+both temporary directories on success and task failure.
+
+With the project collections, run `ansible-playbook -i localhost,` on
+`tests/check-tra-dev-jobs.yml`, `tests/check-tra-dev-profile.yml` and
+`tests/check-tra-dev-hub.yml`.
+Expect no unhandled failures. These synthetic tests cover form drift,
+non-SSH overrides, owner mismatches and replay. They do not prove live
+provisioning. For an authorized test, verify that selection creates
+only the template. After a separate launch, verify all child job results,
+the one inventory entry, the selected MCP checks and CCNG functionality
+on that guest. A rerun must retain the guest definition and identity.
 
 ### Use case project structure
 
@@ -112,9 +171,14 @@ of the catalog. A separate project has its stages at the repository root.
 AutoDeploy uses the same repository and ref as Base. It reads its own
 stages under `usecases/autodeploy/` so Base stays separate.
 
-Stage 70 builds the selection form from the catalog. Refresh the Base
-deployer definitions after a catalog change. When the catalog is empty,
-the template has no active survey and its default selection is empty.
+Stage 70 reads the catalog, installs the survey and verifies it. After
+publishing reviewed catalog changes, run **AutoDeploy - Update Use Case
+Survey** on each AAP that offers the choices. It takes no input and reads
+the private repository and the local AAP API using the Base credentials.
+It updates only the existing **Deploy AAP UseCases** survey. It stops
+on missing or invalid entries. No assignment, Hub sync or guest creation
+occurs during a survey update. To test it, compare the two required fields
+and all choices with the catalog. Run it again and verify no changes.
 
 For each AAP, the `usecases` list in `cmdb_state.yml` records which use
 cases belong on it. After a rebuild, apply the base configuration first,
@@ -410,7 +474,7 @@ use case entry. Reserve AAP names and addresses for stage 30.
    **Leaving the name blank in the form creates all missing VMs.**
    An API caller must omit `deploy_vm_name` for that behavior. A supplied
    empty string, wildcard, list or unknown name fails. For RHEL, run
-   **AutoDeploy - Set up RHEL VMs** with the same name in `vm_names`.
+   **AutoDeploy - Configure RHEL OS** with the same name in `vm_names`.
    Confirm the guest and its network before you deploy software.
 
 The job checks a single revision with `ansible-inventory --list` because
@@ -504,7 +568,7 @@ The other four use AutoDeploy - Hypervisor SSH.
 | VM job | Additional credential | Selection |
 | --- | --- | --- |
 | Deploy VMs | Windows secondary login | One named guest or all missing guests |
-| Set up RHEL VMs | Red Hat Subscription | `vm_names` |
+| Configure RHEL OS | Red Hat Subscription | `vm_names` |
 | Shutdown VMs | Windows secondary login | `vm_names` |
 | Retire VMs | None | `vm_names` |
 
@@ -529,7 +593,7 @@ check. Stop at a failed stage and inspect the result before continuing.
 2. Run stage 30 once for a new assignment. Check the returned version,
    CMDB and VM file. To resume, enter the assigned version. Refresh
    the Git inventory and verify the host list before Deploy VMs, which
-   creates all missing guests. Run Set up RHEL VMs and stage 40 with
+   creates all missing guests. Run Configure RHEL OS and stage 40 with
    the exact new VM name.
 3. Use the assigned version for 50 and 51. Stage 50 shares the DNS
    playbook with stage 11 and receives only the DNS token. Check
@@ -546,12 +610,9 @@ data. They check configuration independently of the live installation.
 ### Verify deployed Base
 
 Stage 70 verifies the deployed objects using the assigned AAP's existing
-Gateway token in memory. When the catalog is empty, it also verifies the
-empty default and disabled prompts, runs **Deploy AAP UseCases** on that
-AAP and waits for success. The job must report `usecase_selection_empty`
-before repository access. This exercises the deployed launcher, execution
-environment and empty selection path. No optional project is installed.
-For a populated catalog, verify an explicit selection separately as below.
+Gateway token in memory. It verifies the update job and the installed
+selection survey against the catalog. The form must require a single
+choice and a target with no preselection. This check launches no use case.
 
 To repeat only the read-only object checks, use the project's installed
 collections and a protected variables
@@ -566,7 +627,7 @@ ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base
 
 Expect exit code zero and no failed tasks. The check verifies project
 sync results, the default execution environment for standard installs,
-both inventories and their labels, the Git source settings, all six Base
+both inventories and their labels, the Git source settings, all seven Base
 templates and the Define VM and Deploy VMs surveys. It checks each job
 for the expected playbook, credentials and label. It does not launch a VM job,
 refresh the inventory or deploy an optional use case.
@@ -578,7 +639,7 @@ and failure handling. The approved end-to-end test is pending. It needs
 an authorized test deployment and a reviewed AutoDeploy catalog entry.
 
 1. Install AAP and apply Base. Verify the five shared VM templates and
-   **Deploy AAP UseCases**.
+   both the selection and survey update templates.
 2. On the new AAP, select only AAP AutoDeploy and target the same AAP.
 3. Check that the job succeeds, that the expected templates exist and
    that the CMDB lists AAP AutoDeploy for the selected AAP.
@@ -621,7 +682,7 @@ Open steps (the step numbers are the ones the history uses):
    end-to-end run through Base must still pass without intervention.
 5. Test VM order playbook and workflow.
 - [Deploy AAP UseCases](#use-case-launcher) has a generic playbook and Base
-  template. The catalog is empty until a use case completes review. The
+  template. Base offers the two reviewed choices. The
   live use case test is pending.
 6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
    2026-12-16; port open.

@@ -1,0 +1,168 @@
+---
+# The catalog installs this job. Only this separate launch can register
+# the protected guest. Use the empty Base inventory while child jobs sync.
+- name: Deploy the selected development VM and Command Center NG
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  no_log: true
+  vars:
+    tra_login:
+      host: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+      aap_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+      verify_ssl: true
+    tra_credentials: "{{ cac_scratch.path }}/credentials"
+    tra_setup: "{{ tra_scratch.path }}/setup"
+    tra_vault_file: "{{ tra_scratch.path }}/cac"
+    tra_collections: "{{ tra_scratch.path }}/collections"
+    tra_setup_environment:
+      ANSIBLE_COLLECTIONS_PATH: >-
+        {{ ([tra_collections] + lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')) | unique | join(':') }}
+  module_defaults:
+    ansible.controller.job_launch:
+      aap_hostname: "{{ tra_login.host }}"
+      aap_token: "{{ tra_login.aap_token }}"
+      aap_validate_certs: true
+      organization: Default
+      wait: true
+      interval: 5
+      timeout: 7200
+  tasks:
+    - name: Require the managed repository and an unrestricted play
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode and cac_repository_path is not defined
+          - ansible_limit | default('') == ''
+          - cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\Z')
+          - cac_repository_ref is match('^[a-zA-Z0-9_.-]+\Z')
+        quiet: true
+
+    - name: Check the shared jobs before any guest registration
+      ansible.builtin.import_tasks: tasks/tra-dev-jobs.yml
+
+    - name: Prepare the development deployment and release its private files
+      block:
+        - name: Read the private inventory and encrypted profile at one revision
+          ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+        - name: Read the protected profile header
+          ansible.builtin.slurp:
+            src: "{{ tra_credentials }}/tra-dev.yml"
+          register: tra_encrypted
+
+        - name: Require a whole-file Vault profile
+          ansible.builtin.assert:
+            that: (tra_encrypted.content | b64decode).startswith('$ANSIBLE_VAULT;')
+            quiet: true
+
+        - name: Inspect profile keys separately from the launch variables
+          ansible.builtin.include_vars:
+            file: "{{ tra_credentials }}/tra-dev.yml"
+            name: tra_profile
+
+        - name: Reject controller and connection overrides outside the guest settings
+          ansible.builtin.assert:
+            that:
+              - tra_profile.keys() | reject('match', '^(agentic_|command_center_|rhel_vm_)') | list == []
+            quiet: true
+
+        - name: Load the shared credentials and the fixed development profile
+          ansible.builtin.include_vars:
+            file: "{{ tra_credentials }}/{{ item }}"
+          loop: [all_creds.yml, tra-dev.yml]
+
+        # Match the inventory resolution used by Define VM. Never publish
+        # this output as job artifacts or pass it to the child templates.
+        - name: Read the private YAML inventory with Ansible
+          ansible.builtin.command:
+            argv: [ansible-inventory, -i, "{{ cac_scratch.path }}/inventory/", --list]
+          environment:
+            ANSIBLE_INVENTORY_ENABLED: yaml
+            ANSIBLE_INVENTORY_ANY_UNPARSED_IS_FAILED: "true"
+            ANSIBLE_INVENTORY_UNPARSED_IS_FAILED: "true"
+          changed_when: false
+          register: tra_inventory
+
+        - name: Check the profile against the shared VM definition and owner
+          ansible.builtin.import_tasks: tasks/tra-dev-profile.yml
+          vars:
+            vm_catalog: "{{ tra_inventory.stdout | from_json }}"
+
+        - name: Require protected Setup access and the selected development identity
+          ansible.builtin.assert:
+            that:
+              - vaulted_github_token_setup_agentic_dev_environment | length > 0
+              - vaulted_cac_vault_password | length > 0
+              - agentic_ssh_private_key | length > 0
+              - command_center_user == agentic_user
+              - command_center_revision == 'main'
+              - command_center_shared_instructions_file == agentic_home ~ '/ccng-wd/AGENTS.md'
+              - >-
+                not (agentic_publish_https | default(false) | bool) or
+                (command_center_public_origin == 'https://' ~ agentic_public_fqdn and
+                 agentic_public_ipv4 == agentic_hypervisor_connection.ansible_host)
+            quiet: true
+
+        - name: Create a private directory outside the downloaded repositories
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: .development
+          register: tra_scratch
+
+        - name: Check out the Setup playbooks before changing the VM catalog
+          ansible.builtin.import_tasks: tasks/tra-dev-setup.yml
+
+        - name: Verify the actual inventory source on first launch and on retries
+          ansible.builtin.import_tasks: tasks/vm-inventory-source.yml
+          vars:
+            vm_login: "{{ tra_login }}"
+
+        - name: Register a new guest only after validating all three launch forms
+          ansible.controller.job_launch:
+            name: "{{ tra_job_ids.define }}"
+            extra_vars: "{{ tra_definition }}"
+          register: tra_registration
+          failed_when: tra_registration is failed or tra_registration.status | default('') != 'successful'
+          when: not tra_defined
+
+        # Define VM already refreshed new entries. On a retry the prior
+        # run may have committed the definition but failed before import.
+        - name: Recover an incomplete import and check the exact guest
+          ansible.builtin.import_tasks: tasks/vm-inventory-sync.yml
+          vars:
+            vm_login: "{{ tra_login }}"
+            vm_refresh_required: "{{ tra_defined }}"
+            define_vm_name: "{{ agentic_target }}"
+            vm_expected_host: "{{ tra_expected_host }}"
+            vm_group: rhel_vms
+
+        - name: Create only the development VM
+          ansible.controller.job_launch:
+            name: "{{ tra_job_ids.create }}"
+            extra_vars:
+              deploy_vm_name: "{{ agentic_target }}"
+          register: tra_creation
+          failed_when: tra_creation is failed or tra_creation.status | default('') != 'successful'
+
+        - name: Complete RHEL preparation on the same VM
+          ansible.controller.job_launch:
+            name: "{{ tra_job_ids.setup }}"
+            extra_vars:
+              vm_names: "{{ agentic_target }}"
+          register: tra_rhel
+          failed_when: tra_rhel is failed or tra_rhel.status | default('') != 'successful'
+
+        # The Setup caller runs complete playbooks in separate inventories.
+        # CCNG uses hosts: all. Never give it the hypervisor inventory.
+        - name: Configure the prepared guest and install Command Center NG
+          ansible.builtin.command:
+            argv: "{{ tra_command }}"
+          environment: "{{ tra_setup_environment }}"
+          changed_when: true
+      always:
+        - name: Delete only temporary directories created by this job
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop: "{{ [tra_scratch.path | default(''), cac_downloaded_scratch.path | default('')] | reject('equalto', '') }}"

@@ -1,0 +1,101 @@
+---
+# The optional launcher shares the Base project, but only the selected
+# development use case needs this collection. Never sync in check mode.
+- name: Read the development collection from the selected content tree
+  ansible.builtin.include_vars:
+    file: "{{ dir_orgs_vars }}/hub_requirements/community.yml"
+    name: tra_manifest
+
+- name: Require the reviewed local content and its single dependency
+  ansible.builtin.assert:
+    that:
+      - usecase_entry.repository == cac_repository and usecase_entry.ref == cac_repository_ref
+      - usecase_stages == ['aap-content']
+      - tra_manifest.collections == [{'name':'containers.podman', 'version':'1.21.2'}]
+      - usecase_resources | difference(['controller_labels', 'controller_templates']) | length == 0
+      - controller_templates | map(attribute='playbook') | list == ['playbooks/tra-dev-deploy.yml']
+    quiet: true
+
+- name: Supply Podman on the selected AAP before installing the template
+  when: not ansible_check_mode
+  no_log: true
+  vars:
+    tra_pulp: /api/galaxy/pulp/api/v3/
+    tra_index: /api/galaxy/content/community/v3/plugin/ansible/content/community/collections/index/
+    tra_version_url: "{{ aap_hostname }}{{ tra_index }}containers/podman/versions/{{ tra_pin.version }}/"
+    tra_pin: "{{ tra_manifest.collections | first }}"
+    tra_gateway:
+      host: "{{ aap_hostname }}"
+      oauth_token: "{{ aap_token }}"
+      verify_ssl: true
+      expect_one: true
+      query_params:
+        name: community
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ aap_token }}"
+        Accept: application/json
+      follow_redirects: none
+      use_netrc: false
+      validate_certs: true
+      timeout: 30
+  block:
+    # gateway_api cannot distinguish an absent version from a denied read.
+    - name: Check the target community distribution for the exact version
+      ansible.builtin.uri:
+        url: "{{ tra_version_url }}"
+        status_code: [200, 404]
+      register: tra_available
+
+    - name: Extend the existing remote only when the distribution lacks the version
+      when: tra_available.status == 404
+      block:
+        - name: Read the target community remote and its repository
+          ansible.builtin.set_fact:
+            tra_remote: "{{ query('ansible.platform.gateway_api', tra_pulp ~ 'remotes/ansible/collection/', **tra_gateway) | first }}"
+            tra_repo: "{{ query('ansible.platform.gateway_api', tra_pulp ~ 'repositories/ansible/ansible/', **tra_gateway) | first }}"
+
+        - name: Check the existing remote, its pins and the proposed change
+          ansible.builtin.import_tasks: tra-dev-hub-plan.yml
+
+        # collection_remote would also send other remote settings. The Hub
+        # sync module cannot force an additive sync with optimization off.
+        - name: Wait for the remote update before starting the additive sync
+          ansible.builtin.include_tasks:
+            file: tra-dev-hub-action.yml
+            apply:
+              no_log: true
+          loop:
+            - method: PATCH
+              path: "{{ tra_remote.pulp_href }}"
+              body:
+                requirements_file: "{{ tra_merged | to_nice_yaml(indent=2, sort_keys=false) }}"
+            - method: POST
+              path: "{{ tra_repo.pulp_href }}sync/"
+              body:
+                remote: "{{ tra_remote.pulp_href }}"
+                mirror: false
+                optimize: false
+          loop_control:
+            loop_var: tra_action
+            label: "{{ tra_action.method }}"
+          when: tra_action.method == 'POST' or tra_merged != tra_current
+
+        - name: Check the served version after the target sync
+          ansible.builtin.uri:
+            url: "{{ tra_version_url }}"
+          register: tra_synced
+          until: tra_synced.status == 200
+          retries: 6
+          delay: 5
+
+    - name: Verify the served collection identity and archive digest
+      ansible.builtin.assert:
+        that:
+          - artifact.namespace.name == 'containers' and artifact.name == 'podman'
+          - artifact.version == tra_pin.version
+          - artifact.artifact.sha256 == '86fefb89cc86b213e7d3906068b525311ea91881369a3866616b5c109cd8d431'
+        quiet: true
+      vars:
+        artifact: "{{ tra_available.json if tra_available.status == 200 else tra_synced.json }}"
