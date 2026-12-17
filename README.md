@@ -1,13 +1,13 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.11.0** is in development. We are porting AutoDeploy stage by
+Version **1.12.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
 
 ## Base and TRA-dev ownership labels
 
-Base installs all seven shared job templates and both inventories with `aap_base`. Stage 70 fixes this owner independently of the optional `autodeploy` catalog entry, which retains `aap_autodeploy`. The same Base label applies to any declared Base workflows and schedules. The optional TRA-dev catalog entry and its own templates use the exact label `tra-dev`, as selected by the user. Shared Base jobs retain their `aap_base` owner when TRA-dev calls them. SCM projects, credentials and execution environments do not expose editable label associations in this Controller interface. Historical job records are not relabeled.
+Base installs all seven shared job templates and both inventories with `aap_base`. Stage 70 fixes this owner independently of the optional `aap_autodeploy` catalog entry, which retains `aap_autodeploy`. The same Base label applies to any declared Base workflows and schedules. The optional TRA-dev catalog entry and its own templates use the exact label `tra-dev`, as selected by the user. Shared Base jobs retain their `aap_base` owner when TRA-dev calls them. SCM projects, credentials and execution environments do not expose editable label associations in this Controller interface. Historical job records are not relabeled.
 
 The deployed Base check verifies `aap_base` on each shared template and inventory. Label changes do not launch an optional use case or a guest. Existing installations require their own authorized label migration; the v44 cold restore and Base redeployment are tracked separately.
 
@@ -37,7 +37,7 @@ The agreed design has two parts.
 deploy selected AAP use cases to itself or any other managed AAP.
 
 Base also provides **Update Deployable AAP UseCase Catalog**. The first
-**Deploy defined UseCases to AAP** form must offer `autodeploy` and `tra-dev` with
+**Deploy defined UseCases to AAP** form must offer `aap_autodeploy` and `tra-dev` with
 no preselection. Enter one target AAP inventory name. Selecting
 [TRA-dev](#optional-tra-dev-deployment) installs a template for later use.
 
@@ -182,7 +182,7 @@ Omit `token_variable` for public repositories. For protected repositories,
 reference a Vault variable in `credentials/all_creds.yml`. Keep its value out
 of the catalog. A separate project has its stages at the repository root.
 AutoDeploy uses the same repository and ref as Base. It reads its own
-stages under `usecases/autodeploy/` so Base stays separate.
+stages under `usecases/aap_autodeploy/` so Base stays separate.
 
 Stage 70 reads the catalog, installs the survey and verifies it. After
 publishing reviewed catalog changes, run **Update Deployable AAP UseCase Catalog** on each AAP that offers the choices. It takes no input and reads
@@ -329,7 +329,7 @@ hypervisors:
         roles:
           - primary
         usecases:
-          - autodeploy
+          - aap_autodeploy
           - aiops
       aap27-v42:
         roles:

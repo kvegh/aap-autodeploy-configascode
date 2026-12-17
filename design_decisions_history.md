@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Canonical AAP AutoDeploy use-case identifier — 2026-12-17 15:11 CET
+
+The user requires `aap_autodeploy` everywhere the optional AAP AutoDeploy
+use case is identified. Its human name is **AAP AutoDeploy** and its label
+remains `aap_autodeploy`. Version 1.12.0 replaces the active `autodeploy`
+catalog key, private `usecases/autodeploy/` directory, reader/test references
+and documentation examples with `aap_autodeploy`. Existing assignments using
+the old exact identifier must migrate to the canonical key without changing
+other assignments, counters or generated credentials.
+
+The existing generic reader already accepts underscores and resolves the
+selected directory, so no new schema, name field, alias, helper or dispatch
+branch is needed. Established automation variables, repository URLs, credential
+names and historical records retain their existing spelling. Base ownership
+remains `aap_base`; TRA-dev ownership remains `tra-dev`. A separate authorized
+catalog-survey update follows publication; this source change launches no
+optional use case or workload. Implementation commit and focused validation
+are recorded after publication.
+
 ## Verify idempotent CMDB assignments — 2026-12-17 15:03 CET
 
 The user requires each selected use case mapped to its target AAP in the
