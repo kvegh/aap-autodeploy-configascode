@@ -17,6 +17,12 @@ selected installation rename the existing objects in place to retain the
 IDs and history. Reapplying all of Base could create duplicate templates
 and modify unrelated resources. Leave other installations unchanged.
 
+Version 1.10.1 implements the caller and verification changes in `0f94736`.
+The offline checks for VM selection, TRA-dev lookups, Base bindings,
+workflow references and catalog forms passed. On the selected installation,
+the five existing IDs were preserved. The launch form requires both a use
+case and a target. Verification did not launch a use case or a VM job.
+
 ## Clarify the RHEL configuration job — 2026-12-17 13:48 CET
 
 The user chose **AutoDeploy - Configure RHEL OS** to distinguish existing
