@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Record follow-on DNS/MCP requirements and pending CMDB shape — 2026-12-17 CET
+
+The user requires a generic DNS creator job in Base (`aap_base`), versioned
+CCNG endpoint publication, and TRA-dev MCP access to all running AAPs after the
+current deployment milestone. Reuse existing publication capability; no new
+credential source or ongoing discovery service is selected. Runtime work has
+not started. Separately, actual CMDB updates from shared VM deployment and
+retirement are required. The current schema covers AAP assignments only; an
+additive generic VM map was proposed with the existing AAP map preserved.
+A unified VM map needs migration. A native schema question is pending; neither
+shape is approved or implemented yet. Inventory writes do not satisfy the
+CMDB-update requirement. The parallel image-download change remains a proposal.
+
 ## Keep object-removal ownership records as future Git work — 2026-12-17 CET
 
 After an explanation, the user directed that the use-case removal ledger

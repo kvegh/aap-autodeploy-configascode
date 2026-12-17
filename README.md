@@ -416,7 +416,8 @@ contain the version, for example `aap27.v43.<zone>`.
 - **Limits:** two digits (`v01` to `v99`). Never reset or lower the counter:
   a lower number would reuse old DNS names.
 - **Retire:** the instance retire removes the AAP VM from `cmdb_state.yml`
-  (not ported yet).
+  before physical cleanup, then removes its generated credentials and inventory
+  file. An absent CMDB entry alone does not prove cleanup completed.
 
 ## Data layout of the private repository
 
@@ -858,6 +859,31 @@ reinstall job to verify that its template exists. Removal is out of scope.
 Deferred removal, configuration reversal and shared-setting ownership topics
 are recorded in the [Git future-work list](TODO.md).
 They do not block deployment and require no current method choice.
+
+## Approved follow-on requirements and pending CMDB design
+
+After the current primary/secondary AAP and TRA-dev milestone, provide a generic
+DNS A-record publisher job in Base with `aap_base`, using the existing DNS
+playbook. Configure a versioned CCNG endpoint such as `ccng.vNN.example.invalid`
+with matching DNS, HTTPS proxy, certificate and application origin. TRA-dev must
+also have authenticated MCP access to every AAP currently running. Endpoint and
+credential values stay in private CaC. Continuous discovery architecture and
+new credential sources are not selected. These requirements are recorded;
+their implementation has not started.
+
+The user separately requires shared VM deployment and retirement jobs to update
+the actual CMDB, independently of CaC inventory. Current `cmdb_state.yml` has
+AAP assignments under each hypervisor's `aap_vms`; generic VM jobs write only
+inventory definitions. Adding a sibling `vms` map is a proposal awaiting user
+approval. A unified VM map would require an AAP-data migration. No schema has
+changed. Generic retirement currently keeps the inventory definition; AAP
+retirement removes its assignment before physical cleanup. This source behavior
+must be distinguished from proof that a VM currently exists or cleanup succeeded.
+
+The proposed download optimization is to verify the RHEL image and AAP bundle,
+then run AAP deployment and remaining image downloads as parallel workflow
+branches. It is not implemented. Both branches must succeed for a complete
+rebuild; the current deployment is not changed for this proposal.
 
 ## Rewrite plan and status
 
