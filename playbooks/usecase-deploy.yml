@@ -20,6 +20,12 @@
         fail_msg: Select one use case with usecase_name.
         quiet: true
 
+    - name: Report an empty selection so Base can verify launcher execution
+      ansible.builtin.set_stats:
+        data:
+          usecase_selection_empty: true
+      when: usecase_name == ''
+
     - name: Stop before repository access when the catalog has no selection
       ansible.builtin.meta: end_play
       when: usecase_name == ''

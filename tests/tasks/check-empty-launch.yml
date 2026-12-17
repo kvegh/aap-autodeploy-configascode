@@ -1,0 +1,44 @@
+---
+# The normal Base checks already matched the project, playbook, inventory
+# and credentials. Only the empty-catalog installation runs this test.
+- name: Check that the empty launcher is safe to run
+  ansible.builtin.assert:
+    that:
+      - not launcher.survey_enabled
+      - not launcher.ask_variables_on_launch
+      - (launcher.extra_vars | from_yaml).usecase_name == ''
+    quiet: true
+  vars:
+    launcher: "{{ base_templates | selectattr('name', 'equalto', 'Deploy AAP UseCases') | first }}"
+  no_log: true
+
+- name: Run Deploy AAP UseCases with its empty default and wait for completion
+  ansible.controller.job_launch:
+    aap_hostname: "{{ aap_hostname }}"
+    aap_token: "{{ aap_base_tokens.mcp }}"
+    aap_validate_certs: true
+    organization: Default
+    name: Deploy AAP UseCases
+    wait: true
+    timeout: 900
+    interval: 5
+  register: base_launcher_run
+  no_log: true
+
+- name: Verify that the launcher stopped before any use case deployment
+  ansible.builtin.assert:
+    that:
+      - base_launcher_run.status == 'successful'
+      - result.job_template == launcher.id
+      - result.artifacts.usecase_selection_empty
+    quiet: true
+  vars:
+    launcher: "{{ base_templates | selectattr('name', 'equalto', 'Deploy AAP UseCases') | first }}"
+    result: >-
+      {{ query('ansible.controller.controller_api', 'jobs/' ~ base_launcher_run.id,
+               host=aap_hostname, aap_token=aap_base_tokens.mcp, verify_ssl=true) | first }}
+  no_log: true
+
+- name: Report the verified Base launcher job
+  ansible.builtin.debug:
+    msg: "Job {{ base_launcher_run.id }} — Deploy AAP UseCases completed with no selection."

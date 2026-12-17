@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Exercise the launcher in Base — 2026-12-17 10:03 CET
+
+The user confirmed that Base must provide a working **Deploy AAP
+UseCases** launcher before the next consecutive rebuild. Use **AAP
+AutoDeploy** for the optional deployment use case. Keep existing technical
+identifiers. The name change requires no migration of controller objects.
+
+For an empty catalog stage 70 must verify the installed template and
+empty default, run it once, wait for the job and verify its empty-selection
+result. This tests the real launcher without assigning a use case or
+changing the clean Base state. Preserve the separate read-only object
+check. A selected deployment and repeatability remain unverified.
+
 ## Download and logging verification — 2026-12-17 10:00 CET
 
 Commit `2976595` implements the protections described below. The sample

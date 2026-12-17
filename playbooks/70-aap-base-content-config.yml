@@ -198,3 +198,7 @@
       ansible.builtin.import_tasks: ../tests/tasks/check-deployed-base.yml
       vars:
         aap_oauthtoken: "{{ aap_base_tokens.mcp }}"
+
+    - name: Verify the launcher on a new AAP without selecting an optional use case
+      ansible.builtin.import_tasks: ../tests/tasks/check-empty-launch.yml
+      when: aap_base_cmdb.usecase_catalog == {}

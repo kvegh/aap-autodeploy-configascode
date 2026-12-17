@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.7.1** is in development. We are porting AutoDeploy stage by
+Version **1.7.2** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -255,7 +255,7 @@ selected-project path with sample data before live use.
 
 ## External service credential
 
-The optional AutoDeploy use case supplies one custom credential,
+The optional AAP AutoDeploy use case supplies one custom credential,
 `AutoDeploy - External Services`, to the provider reinstall, hypervisor
 DNS publication and image download templates. Each job receives the Robot
 username and password, GoDaddy token and Drive configuration. This reduces
@@ -395,9 +395,16 @@ data. They check configuration independently of the live installation.
 
 ### Verify deployed Base
 
-Stage 70 runs a read-only test after applying the configuration. It uses
-the assigned AAP's existing Gateway token in memory. To repeat only the
-test, use the project's installed collections and a protected variables
+Stage 70 verifies the deployed objects using the assigned AAP's existing
+Gateway token in memory. When the catalog is empty, it also verifies the
+empty default and disabled prompts, runs **Deploy AAP UseCases** on that
+AAP and waits for success. The job must report `usecase_selection_empty`
+before repository access. This exercises the deployed launcher, execution
+environment and empty selection path. No optional project is installed.
+For a populated catalog, verify an explicit selection separately as below.
+
+To repeat only the read-only object checks, use the project's installed
+collections and a protected variables
 file outside Git. Set `aap_hostname` to the explicit HTTPS Gateway URL
 and `aap_oauthtoken` to a Gateway token with read access to the controller
 objects and system settings. For an image-free installation also supply
@@ -421,9 +428,9 @@ an authorized test deployment and a reviewed AutoDeploy catalog entry.
 
 1. Install AAP and apply Base. Verify the four shared VM templates and
    **Deploy AAP UseCases**.
-2. On the new AAP, select only AutoDeploy and target the same AAP.
+2. On the new AAP, select only AAP AutoDeploy and target the same AAP.
 3. Check that the job succeeds, that the expected templates exist and
-   that the CMDB lists AutoDeploy for the selected AAP.
+   that the CMDB lists AAP AutoDeploy for the selected AAP.
 4. Repeat the deployment. Check that it succeeds without duplicate
    objects or assignments. Leave unrelated AAPs unchanged.
 
