@@ -1,6 +1,5 @@
 ---
 # Synthetic profiles only. No controller, VM or external repository is used.
-# Synthetic profiles only. No controller, VM or external repository is used.
 - name: Exercise real protected preflight loading and failure cleanup
   hosts: localhost
   connection: local
@@ -74,21 +73,21 @@
             path: "{{ fixture_root.path }}/{{ item }}"
             state: directory
             mode: '0700'
-          loop: [valid/credentials, valid/inventory, invalid/credentials, invalid/inventory]
+          loop: [valid/credentials, valid/inventory, invalid/credentials, invalid/inventory, tagged/credentials, tagged/inventory]
 
         - name: Write synthetic inventory sources
           ansible.builtin.copy:
             content: "{{ {'all': {'children': {'hypervisors': {'hosts': {'first': tra_first}}, 'rhel_vms': {'hosts': {}}}}} | to_nice_yaml }}"
             dest: "{{ fixture_root.path }}/{{ item }}/inventory/hosts.yml"
             mode: '0600'
-          loop: [valid, invalid]
+          loop: [valid, invalid, tagged]
 
         - name: Write synthetic empty shared credentials
           ansible.builtin.copy:
             content: "{}\n"
             dest: "{{ fixture_root.path }}/{{ item }}/credentials/all_creds.yml"
             mode: '0600'
-          loop: [valid, invalid]
+          loop: [valid, invalid, tagged]
 
         - name: Write a temporary test Vault password
           ansible.builtin.copy:
@@ -98,7 +97,9 @@
 
         - name: Encrypt synthetic development profiles
           ansible.builtin.copy:
-            content: "{{ profile | to_nice_yaml | ansible.builtin.vault('fixture-password') }}"
+            content: >-
+              {{ (profile | to_nice_yaml ~ ('command_center_fixture_literal: !unsafe ' ~ "'" ~ '{{ missing_reference }}' ~ "'" if item == 'tagged' else ''))
+                 | ansible.builtin.vault('fixture-password') }}
             decrypt: false
             dest: "{{ fixture_root.path }}/{{ item }}/credentials/tra-dev.yml"
             mode: '0600'
@@ -106,15 +107,17 @@
             profile:
               agentic_target: "{{ agentic_target }}"
               agentic_vm: "{{ agentic_vm | combine({'image': '/unsupported.qcow2'} if item == 'invalid' else {}) }}"
-              agentic_hypervisor_connection: "{{ agentic_hypervisor_connection | combine({'ansible_host': '192.0.2.99', 'ansible_user': 'different'}
-                if item == 'invalid' else {}) }}"
+              agentic_hypervisor_connection: >-
+                {{ agentic_hypervisor_connection | combine(
+                   {'ansible_host': '192.0.2.99', 'ansible_user': 'different', 'ansible_connection': 'local', 'arbitrary field': 'hidden synthetic value'}
+                   if item == 'invalid' else ({'ansible_connection': 'ssh'} if item == 'tagged' else {})) }}
               agentic_guest_connection: "{{ agentic_guest_connection }}"
               rhel_vm_user: "{{ 'different' if item == 'invalid' else rhel_vm_user }}"
               rhel_vm_user_keys: "{{ ['different'] if item == 'invalid' else rhel_vm_user_keys }}"
               rhel_vm_domain: "{{ 'different.invalid' if item == 'invalid' else rhel_vm_domain }}"
               rhel_vm_network: "{{ rhel_vm_network }}"
               agentic_ssh_private_key: synthetic-key
-          loop: [valid, invalid]
+          loop: [valid, invalid, tagged]
           no_log: true
 
         - name: Create owned scratch directories to verify both cleanup outcomes
@@ -122,7 +125,7 @@
             path: "{{ fixture_root.path }}/{{ item }}-scratch"
             state: directory
             mode: '0700'
-          loop: [valid, invalid]
+          loop: [valid, invalid, tagged]
 
         - name: Run the real preflight entry with native Vault loading
           ansible.builtin.command:
@@ -137,7 +140,7 @@
               - -e
               - "{{ {'cac_repository': 'example/config', 'cac_repository_ref': 'main', 'tra_preflight_owner': 'first', 'cac_repository_path':
                 fixture_root.path ~ '/' ~ item, 'cac_downloaded_scratch': {'path': fixture_root.path ~ '/' ~ item ~ '-scratch'}} | to_json }}"
-          loop: [valid, invalid]
+          loop: [valid, invalid, tagged]
           register: preflight_runs
           failed_when: false
           changed_when: false
@@ -147,6 +150,16 @@
             that:
               - preflight_runs.results[0].rc == 0
               - preflight_runs.results[1].rc != 0
+              - preflight_runs.results[2].rc != 0
+              - "'\"connection_field_names_valid\": false' in preflight_runs.results[1].stdout"
+              - "'arbitrary field' not in preflight_runs.results[1].stdout"
+              - "'hidden synthetic value' not in preflight_runs.results[1].stdout"
+              - "'ansible_connection' in preflight_runs.results[1].stdout"
+              - "'\"hypervisor_transport\": \"other\"' in preflight_runs.results[1].stdout"
+              - "'\"hypervisor_transport\": \"ssh\"' in preflight_runs.results[2].stdout"
+              - "'\"yaml_unsafe_marker\": true' in preflight_runs.results[2].stdout"
+              - "'\"yaml_vault_marker\": false' in preflight_runs.results[2].stdout"
+              - "'missing_reference' not in preflight_runs.results[2].stdout"
               - "'\"owner\": false' in preflight_runs.results[1].stdout"
               - "'\"image\": false' in preflight_runs.results[1].stdout"
               - "'\"accounts\": false' in preflight_runs.results[1].stdout"
@@ -159,7 +172,7 @@
         - name: Read scratch cleanup outcomes
           ansible.builtin.stat:
             path: "{{ fixture_root.path }}/{{ item }}-scratch"
-          loop: [valid, invalid]
+          loop: [valid, invalid, tagged]
           register: scratch_results
 
         - name: Require deletion of only the owned scratch directories

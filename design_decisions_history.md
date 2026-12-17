@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Explain protected profile incompatibilities without changing them — 2026-12-17 CET
+
+Patch 1.16.1 extends only the read-only TRA-dev diagnostic. The first actual
+profile report could not distinguish a stale setting from a deliberately strict
+connection-field validator. Report validated unsupported field names and fixed
+transport classifications before that validator runs. Suppress malformed names
+and all field values. Native Vault file lookup checks raw marker presence as
+booleans without serializing the loaded profile or revealing its text.
+
+The user reaffirmed the existing RHEL 9.9 baseline for RHEL guests except Sniper
+test servers. Add a diagnostic baseline boolean and document that standing
+choice; this patch changes no profile image, owner, account, key or SSH trust
+setting. Existing fail-closed deployment checks remain unchanged. No helper,
+credential source or parser component is added. The marker flags are deliberately
+conservative: quoted markers also count, and actual editing capability remains
+a separate check. Synthetic encrypted fixtures exercise the absent/default SSH
+case, explicit SSH rejected by the current strict schema, other transport,
+malformed key-name suppression, literal template-marker preservation and cleanup.
+The three encrypted fixture cases passed 12 OK and zero failures. Focused offline
+strict production lint passed both changed YAML files. The existing external
+Cryptography DSA warning remains unresolved. Source publication and any actual
+diagnostic run remain the parent's steps.
+
+
 ## Review retirement DNS before the authorized rebuild — 2026-12-17 17:36 CET
 
 The approved complete deployment test needs the existing generic AAP retirement

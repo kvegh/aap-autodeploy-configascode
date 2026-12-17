@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.16.0** is in development. We are porting AutoDeploy stage by
+Version **1.16.1** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -41,7 +41,19 @@ Do not attach API or SSH credentials. Disable launch overrides and surveys.
 The private companion versions the source diagnostic declaration.
 
 The job shares the deployment input loader and runs the actual profile and VM
-validators. It reports only compatibility booleans for owner, image, accounts,
+validators. The diagnostic also lists unsupported connection field names only
+when they match `ansible_[a-z0-9_]+`. Other names are suppressed and set a false
+name-validation flag. Transport values become only `default_ssh`, `ssh` or
+`other`. It does not remove fields or weaken the deployment validator.
+
+The native Vault file lookup reports conservative `!unsafe` and `!vault`
+marker-presence booleans. A marker inside quoted text also counts; these flags
+do not certify a future editing parser. The diagnostic never prints the source
+text. A separate boolean identifies the standard RHEL 9.9 image. The standing
+baseline is RHEL 9.9 for all RHEL guests except the Sniper test-server exception.
+No protected profile or guest changes are made by this diagnostic patch.
+
+It also reports compatibility booleans for owner, image, accounts,
 keys, network and ports, plus numeric resources and a fixed validation phase.
 It evaluates these categories before the first profile rejection. No raw
 profile values, addresses, account names or key details are printed. An

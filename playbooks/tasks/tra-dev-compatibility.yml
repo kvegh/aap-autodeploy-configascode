@@ -10,10 +10,34 @@
     owner_port: >-
       {{ owner.host_ssh_port if owner.ansible_port | default('') == '{{ host_ssh_port }}' else owner.ansible_port | default('') }}
     address: "{{ agentic_vm.ip | default('') }}"
+    connection_fields: [ansible_host, ansible_user, ansible_port, ansible_ssh_common_args, ansible_host_key_checking]
+    owner_connection: "{{ agentic_hypervisor_connection | default({}) }}"
+    guest_connection: "{{ agentic_guest_connection | default({}) }}"
     pool: "{{ owner.net_internal.address_ranges.dev_tra_misc | default({}) }}"
   ansible.builtin.set_fact:
     tra_preflight_summary:
       loaded: true
+      # These are schema names and fixed classifications, never field values.
+      connection_field_names_valid: >-
+        {{ (owner_connection.keys() | list + guest_connection.keys() | list)
+           | reject('match', '^ansible_[a-z0-9_]+$') | list == [] }}
+      unsupported_hypervisor_keys: >-
+        {{ owner_connection.keys() | difference(connection_fields) | select('match', '^ansible_[a-z0-9_]+$') | sort }}
+      unsupported_guest_keys: >-
+        {{ guest_connection.keys() | difference(connection_fields) | select('match', '^ansible_[a-z0-9_]+$') | sort }}
+      hypervisor_transport: >-
+        {{ 'default_ssh' if 'ansible_connection' not in owner_connection else
+           ('ssh' if owner_connection.ansible_connection in ['ssh', 'ansible.builtin.ssh'] else 'other') }}
+      guest_transport: >-
+        {{ 'default_ssh' if 'ansible_connection' not in guest_connection else
+           ('ssh' if guest_connection.ansible_connection in ['ssh', 'ansible.builtin.ssh'] else 'other') }}
+      # file lookup uses the job's existing native Vault identity. Inspect text
+      # inside the expression; do not emit it or serialize loaded profile values.
+      yaml_unsafe_marker: >-
+        {{ '!unsafe' in lookup('ansible.builtin.file', tra_credentials ~ '/tra-dev.yml', rstrip=false) }}
+      yaml_vault_marker: >-
+        {{ '!vault' in lookup('ansible.builtin.file', tra_credentials ~ '/tra-dev.yml', rstrip=false) }}
+      image_baseline_rhel99: "{{ agentic_vm.image | default('') == '/opt/images/rhel-9.9-x86_64-kvm.qcow2' }}"
       owner: >-
         {{ tra_preflight_owner in vm_catalog.hypervisors.hosts and owner_address != ''
            and agentic_hypervisor_connection.ansible_host | default('') == owner_address }}
