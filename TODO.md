@@ -19,3 +19,17 @@ User direction (2026-12-15): document as an idea, do not change networking now.
 - Avoid second octets 88 (Podman `10.88.0.0/16`; extremist code) and 14, 18,
   28 (extremist codes). No conflict with the AAP container network
   `10.0.2.0/24`.
+
+## Future work: AAP use-case removal and setting reversal
+
+User direction, 2026-12-17 22:13 CET: AAP use-case removal and reversal remain
+outside the current deployment scope. Keep this topic in Git and close the
+current CCNG question; do not request a rollback-method decision now.
+
+When the user resumes removal work, decide how to restore settings changed by
+a use case. Alternatives are prior values explicitly declared in CaC, or the
+actual baseline captured before deployment. Declared values are simpler but
+must match each target; captured baselines support different starting states
+but require protected state and additional ownership/drift checks. Neither
+approach is selected. This note authorizes no removal, reversal implementation
+or resumed live operation.

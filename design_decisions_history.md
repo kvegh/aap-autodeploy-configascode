@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Keep removal and reversal as future Git work — 2026-12-17 22:13 CET
+
+The user reaffirmed that AAP use-case removal is future work. Move the deferred
+question about declared prior values versus captured deployment baselines into
+TODO.md and close the current CCNG question. No rollback method was selected,
+and no removal/reversal implementation or live operation is resumed. This
+explicit user request permits the Git future-work entry; current delivery work
+continues in Beads. Existing historical decisions are preserved.
+
 ## Verify real CaC alignment and no-change repeat — 2026-12-17 CET
 
 The published 1.17 maintenance entry passed actual candidate-only validation,
