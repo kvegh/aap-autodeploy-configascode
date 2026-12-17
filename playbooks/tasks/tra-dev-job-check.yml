@@ -28,7 +28,7 @@
         inputs: [deploy_vm_name]
         types: [text]
         optional: [deploy_vm_name]
-      AutoDeploy - Configure RHEL OS:
+      Configure RHEL OS:
         playbook: playbooks/vm-setup-rhel.yml
         inventory: AutoDeploy
         inputs: [vm_names]
@@ -94,6 +94,6 @@
         tra_job_ids:
           define: "{{ ids['Define new VM'] }}"
           create: "{{ ids['Deploy defined VMs'] }}"
-          setup: "{{ ids['AutoDeploy - Configure RHEL OS'] }}"
+          setup: "{{ ids['Configure RHEL OS'] }}"
       vars:
         ids: "{{ tra_templates | items2dict(key_name='name', value_name='id') }}"

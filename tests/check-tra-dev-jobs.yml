@@ -69,7 +69,7 @@
         id: 33
         inventory: 22
         extra_vars: ''
-        name: AutoDeploy - Configure RHEL OS
+        name: Configure RHEL OS
         playbook: playbooks/vm-setup-rhel.yml
       - "{{ create_job | combine(job_case.job | default({})) }}"
       - <<: *base_job
@@ -99,7 +99,7 @@
       Deploy defined VMs:
         spec:
           - "{{ create_input | combine(job_case.question | default({})) }}"
-      AutoDeploy - Configure RHEL OS:
+      Configure RHEL OS:
         spec:
           - {variable: vm_names, type: text, required: "{{ job_case.setup_required | default(true) }}", default: ''}
   tasks:

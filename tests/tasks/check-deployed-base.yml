@@ -23,7 +23,7 @@
         playbook: playbooks/vm-deploy.yml
         inventory: AutoDeploy
         credentials: &windows_credentials [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login]
-      AutoDeploy - Configure RHEL OS:
+      Configure RHEL OS:
         playbook: playbooks/vm-setup-rhel.yml
         inventory: AutoDeploy
         credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Red Hat Subscription]

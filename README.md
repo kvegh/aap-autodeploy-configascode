@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.10.1** is in development. We are porting AutoDeploy stage by
+Version **1.10.2** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -474,7 +474,7 @@ use case entry. Reserve AAP names and addresses for stage 30.
    **Leaving the name blank in the form creates all missing VMs.**
    An API caller must omit `deploy_vm_name` for that behavior. A supplied
    empty string, wildcard, list or unknown name fails. For RHEL, run
-   **AutoDeploy - Configure RHEL OS** with the same name in `vm_names`.
+   **Configure RHEL OS** with the same name in `vm_names`.
    Confirm the guest and its network before you deploy software.
 
 The job checks a single revision with `ansible-inventory --list` because

@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Remove the prefix from Configure RHEL OS — 2026-12-17 14:05 CET
+
+The user corrected the earlier RHEL job name. Use **Configure RHEL OS**
+for both the template and its survey, consistent with the other four VM
+jobs. The ownership label already identifies the project. Keep the
+existing playbook, required VM names, credentials and execution order.
+Use the same name for workflow references, TRA-dev lookups and tests.
+This supersedes only the prefixed Base name. Separate source controller
+copies retain their existing names.
+
 ## Rename five Base job templates — 2026-12-17 13:53–13:57 CET
 
 The user chose **Define new VM**, **Deploy defined VMs**, **Retire VMs**
