@@ -1,5 +1,51 @@
 # Design decisions history
 
+## Reuse the installed AAP for configuration tests — 2026-12-17 10:56 CET
+
+The user requires two deployment entry points. The full rebuild must
+call the standalone configuration workflow. The user also requires
+stage 52 to save a cold external snapshot named `before_aap_config`
+after installation and administrator verification. A separate retirement
+workflow remains available. Reinstall only when changes justify it.
+This supersedes repeating full rebuilds for configuration-only issues.
+
+The companion workflow change moves stages 60 and 70 into the child. Its
+positive minimum survey length omits a blank nested answer. Stage 30
+supplies the version in the parent. A standalone launch requires the
+existing assignment. The parent removes exactly its two obsolete nodes.
+A revert is a separate destructive operation. Reconcile only the restored
+guest's generated credentials before applying Base again.
+
+Core 2.20 offline checks passed for the two workflow paths, retirement
+and installation bindings. A running workflow retains its previous
+graph. Source publication does not verify nested execution.
+
+Commit `27681f0` adds the cold checkpoint to stage 52 on full rebuilds.
+The Gateway lookup cannot disable redirects for a password check.
+`aap-admin-login.yml` uses the documented Gateway identity endpoint
+with TLS validation, redirects disabled and protected logging.
+`aap-cold-snapshot.yml` uses the existing libvirt collection for power and
+identity. The RHEL system roles do not supply a KVM snapshot operation.
+The pinned libvirt module reports shutdown in progress and power off
+alike. The play uses read-only virsh queries to distinguish them and
+inspect the disks. It creates one supported external snapshot with virsh.
+The qemu-img check verifies the new overlay backing file while offline.
+Retirement includes that exact overlay for selected AAP guests only.
+A shutdown timeout requires inspection. No force-off fallback applies.
+
+Core 2.20 syntax, strict scoped lint and synthetic tests passed. They
+included a wrong version, an incorrect VM name and a running snapshot.
+The deployment test must still verify the cold state and login after boot.
+
+## Keep TRA-dev optional — 2026-12-17 10:53 CET
+
+The user moved TRA-dev out of Base after discussion. This supersedes
+the earlier requirement below. Base provides shared jobs and the launcher.
+Installing the optional use case on a chosen AAP must leave guest creation
+and CCNG installation for a later explicit job launch. The existing CCNG
+installer passed syntax and 12 offline deployment tests. Its live firewall
+and guest configuration were not tested. No TRA-dev deployment was approved.
+
 ## Include the development launcher in Base — 2026-12-17 10:46 CET
 
 The user requires **AutoDeploy - Deploy TRA-dev** as a job template
