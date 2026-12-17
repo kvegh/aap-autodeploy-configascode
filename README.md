@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.5.0** is in development. We are porting AutoDeploy stage by
+Version **1.6.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -323,6 +323,32 @@ Live credential injection and inventory updates still need verification
 during the first end-to-end deployment. Conversion of an existing custom
 Windows login to a Machine credential has not been tested.
 
+## First installation through Base
+
+Use the matching private configuration and its documented credential
+bindings. The installation templates run on the source AAP. Verify
+the target and explicit reinstall approval before stage 10. A reinstall
+erases guests and local data. Run it once. Wait for the provider key
+check. Stop at a failed stage and inspect the result before continuing.
+
+1. Run hypervisor stages 11, 12, 13, 14, 20, 21 and 22 in order.
+2. Run stage 30 once for a new assignment. Check the returned version,
+   CMDB and VM file. To resume, enter the assigned version. Refresh
+   the Git inventory and verify the host list before Deploy VMs, which
+   creates all missing guests. Run Set up RHEL VMs and stage 40 with
+   the exact new VM name.
+3. Use the assigned version for 50 and 51. Stage 50 shares the DNS
+   playbook with stage 11 and receives only the DNS token. Check
+   subscriber agreement acceptance before stage 51.
+4. Run 52 with the VM name. Run 60 and 70 with the version. Verify the
+   authenticated API, subscription, synchronized Hub content, default
+   execution environment and the Base job templates below. This is
+   the stopping point for a Base-only deployment.
+
+The companion tests `check-install-bindings.yml`, `check-base-platform.yml`,
+`check-external-services.yml` and `check-vm-bindings.yml` use local sample
+data. They check configuration independently of the live installation.
+
 ## Acceptance tests
 
 Keep focused offline checks for credential bindings, target selection
@@ -342,8 +368,8 @@ reinstall job to verify that its template exists. Removal is out of scope.
 
 ## Rewrite plan and status
 
-State 2026-12-16. Details and reasons: [design_decisions_history.md](design_decisions_history.md).
-Nothing below is live-tested.
+State 2026-12-17. Details and reasons: [design_decisions_history.md](design_decisions_history.md).
+Source template settings were verified. Live installation testing has started.
 
 Done (ported, reviewed, syntax check and ansible-lint clean): hypervisor
 stages 10-22, stages 30, 40, 51, 52, 60, 70, the generic VM jobs and the
@@ -354,22 +380,22 @@ Open steps (the step numbers are the ones the history uses):
    Jobs should receive secrets through AAP credentials. Keep related fields
    together and prefix each secret variable with `vaulted_`.
    CaC repository write, Vault, AAP API, registry and Galaxy credentials
-   are still pending. Stage 52 reads protected installer inputs from Vault.
+   are defined in the companion CaC. Stage 52 reads protected installer inputs from Vault.
    These inputs and the CA key need no individual AAP credentials. Use the
    Gateway login for initial configuration. The AAP 2.7 installer requires
    the Metrics service with Controller. Dashboard configuration belongs
    to the Dashboard use case.
-4. Job templates and workflows in the private repository: inventory sync
-   after stage 30 and instance retire with inventory update on launch.
+4. The installation templates are defined. Workflow integration and
+   inventory refresh after instance retirement remain open.
 5. Test VM order playbook and workflow.
 - [Deploy AAP UseCases](#use-case-launcher) has a generic playbook and Base
   template. The catalog is empty until a use case completes review. The
-  Git write and Vault credentials and live verification are pending.
+  live use case test is pending.
 6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
    2026-12-16; port open.
 7. Use-case alignment: aiops and sniper move to the inventory model.
 8. Implement the [end-to-end test](#acceptance-tests) and finish the operator instructions.
 9. Swap of the repository names and end-to-end test.
 
-The user set use case deployment as the current priority on 2026-12-16.
-Other work remains separate.
+The immediate milestone is one clean installation through Base.
+Optional use cases and the repository rename remain separate.

@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Verify one clean installation through Base — 2026-12-17 09:10 CET
+
+The user authorized one clean rebuild and the next consecutive AAP
+deployment through Base. Check each job result before the next stage.
+Use individual templates on the source controller to verify the path
+before adding workflows. This requires manual sequencing. Keep the
+existing allocator idle for this assignment. Keep optional use cases
+and the repository rename separate.
+
+The companion configuration for 1.6.0 adds the missing installation
+templates, Hub, subscription and Base credential definitions. Use
+a dedicated DNS credential when publishing the AAP address. Access to
+all four shared inputs remains limited to the three approved jobs.
+Offline checks and source template readback passed. Installation and
+Base acceptance remain in progress.
+
 ## Acceptance scope — 2026-12-16 21:42 CET
 
 The user approved the [test plan](README.md#acceptance-tests). Retain
