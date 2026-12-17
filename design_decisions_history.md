@@ -2397,3 +2397,10 @@ Ansible expands the loop before evaluating the block condition. Version
 workflow path still requires a complete page. Root and nested loops use
 distinct variables. A conditional loop alone failed locally because the
 child variable was undefined. The separate include passed the regression.
+
+Progress check implementation `a6790814861d373c5ceb0846ebae86524cb1a0c5`
+passed nine local checks with two expected refusals. The first subsequent
+source check still used the cached previous revision. After verifying the
+project refresh, the deployed reader reported the running workflow, finished
+jobs, current installation task timestamp and an unlaunched Base node.
+Nested workflow traversal and full deployment remain unverified at this point.
