@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Verify idempotent CMDB assignments — 2026-12-17 15:03 CET
+
+The user requires each selected use case mapped to its target AAP in the
+existing CMDB, with idempotent repeats. The implementation already appends a
+missing assignment, preserves other targets and the counter, and writes Git
+only when the desired mapping differs. An existing assignment still executes
+the selected stages. The list records desired intent before deployment;
+success remains evidenced by actual job results.
+
+The existing `tests/check-usecase-assign.yml` passed with ansible-core 2.20.12:
+10 OK, zero changed and zero failed. The write condition and unconditional
+stage execution were reviewed in `playbooks/usecase-deploy.yml`. No source
+code, dependencies or live resources changed for this check. Functional code
+remains version 1.11.0 implementation `5c48127`. This focused verification
+does not establish full review or live use-case acceptance.
+
 ## Label source validation and publication — 2026-12-17 14:55 CET
 
 Implementation `5c48127` delivers version 1.11.0. Focused offline checks

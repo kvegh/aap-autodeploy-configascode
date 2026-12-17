@@ -214,6 +214,11 @@ and keeps prior ones. As in stage 30, the GitHub contents API checks the
 current file revision during the write. A concurrent edit stops that write.
 A failed deployment can leave a desired assignment in the CMDB.
 
+Repeating an existing assignment makes no CMDB write or Git commit. It still
+applies the selected stages, so a saved assignment does not skip repair of
+a partially completed deployment. Other assignments and the counter remain
+unchanged.
+
 All stages run in order on localhost. Keep the AAP Base inventory free of
 CaC resource variables. They could add objects to the first stage. Before
 each further read, the launcher clears prior objects and the reader's
