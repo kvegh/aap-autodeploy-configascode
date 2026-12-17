@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Download and logging verification — 2026-12-17 10:00 CET
+
+Commit `2976595` implements the protections described below. The sample
+assignment passed in verbose check mode without emitting the sample
+value. All four callers passed syntax checks. The deployer belongs in
+Base. An empty catalog must leave it available without starting an
+optional deployment. Its first real catalog deployment and repeatability
+test remain unverified.
+
 ## Protect repository authentication — 2026-12-17 10:00 CET
 
 The Base launcher review found that the shared archive download could
