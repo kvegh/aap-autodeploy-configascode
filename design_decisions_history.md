@@ -1,5 +1,28 @@
 # Design decisions history
 
+## Include the development launcher in Base — 2026-12-17 10:46 CET
+
+The user requires **AutoDeploy - Deploy TRA-dev** as a job template
+after Base setup. Starting it must reuse the generic VM capability and
+RHEL preparation before guest setup and CCNG installation. Base setup
+itself must not start a development guest. This requirement extends
+the five-template baseline. It does not authorize a live guest launch.
+
+The original Setup caller uses the removed explicit parameter VM path.
+The current CCNG 2.2.0 playbook `ansible/deploy_command_center.yml`
+in `command-center-ng` at `0ee8fd7` installs on an existing guest.
+Its play targets all hosts. Restrict its inventory to one guest. The
+demo template has a different account and origin. Check proxy protection
+and native login separately because that play treats both as warnings.
+
+Proposed for discussion, pending approval at this checkpoint, is to
+register the VM in the private inventory only on explicit launch,
+then call the shared jobs before the guest-specific steps. Adding
+the VM earlier would let ordinary VM creation provision it during a
+rebuild. The earlier saved profile selects its own hypervisor.
+Verify the target and protected inputs before reuse. No code change
+or live acceptance for this additional template is implied.
+
 ## Verify the launcher corrections — 2026-12-17 10:11 CET
 
 Commit `8662232` implements the stage and label corrections in 1.7.3.

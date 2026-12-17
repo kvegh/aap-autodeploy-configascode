@@ -23,6 +23,13 @@ The agreed design has two parts.
 **Deploy AAP UseCases** job template. Each managed AAP must be able to
 deploy selected AAP use cases to itself or any other managed AAP.
 
+The expanded Base requirement adds **AutoDeploy - Deploy TRA-dev**.
+This template must use shared VM deployment and RHEL setup before
+guest configuration and the existing [CCNG installer](https://github.com/kvegh/command-center-ng/blob/main/ansible/deploy_command_center.yml).
+Installing the template must leave the development VM untouched.
+The five-template verification below predates this requirement.
+The additional template is pending.
+
 **AAP AutoDeploy** is an optional use case. Deploy it on an AAP that
 needs to install another AAP. It adds the job templates for hypervisor
 setup, AAP installation and AAP configuration. It uses the shared Base
@@ -457,7 +464,9 @@ reinstall job to verify that its template exists. Removal is out of scope.
 ## Rewrite plan and status
 
 State 2026-12-17. Details and reasons: [design_decisions_history.md](design_decisions_history.md).
-Source template settings were verified. Live installation testing has started.
+The individual installation stages passed through the five-template
+Base check, including the empty launcher test. Separate retirement
+passed. The single-workflow rebuild is in progress.
 
 Done (ported, reviewed, syntax check and ansible-lint clean): hypervisor
 stages 10-22, stages 30, 40, 51, 52, 60, 70, the generic VM jobs and the
