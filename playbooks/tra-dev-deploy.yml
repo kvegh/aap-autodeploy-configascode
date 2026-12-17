@@ -46,43 +46,8 @@
         - name: Read the private inventory and encrypted profile at one revision
           ansible.builtin.import_tasks: tasks/private-repository-download.yml
 
-        - name: Read the protected profile header
-          ansible.builtin.slurp:
-            src: "{{ tra_credentials }}/tra-dev.yml"
-          register: tra_encrypted
-
-        - name: Require a whole-file Vault profile
-          ansible.builtin.assert:
-            that: (tra_encrypted.content | b64decode).startswith('$ANSIBLE_VAULT;')
-            quiet: true
-
-        - name: Inspect profile keys separately from the launch variables
-          ansible.builtin.include_vars:
-            file: "{{ tra_credentials }}/tra-dev.yml"
-            name: tra_profile
-
-        - name: Reject controller and connection overrides outside the guest settings
-          ansible.builtin.assert:
-            that:
-              - tra_profile.keys() | reject('match', '^(agentic_|command_center_|rhel_vm_)') | list == []
-            quiet: true
-
-        - name: Load the shared credentials and the fixed development profile
-          ansible.builtin.include_vars:
-            file: "{{ tra_credentials }}/{{ item }}"
-          loop: [all_creds.yml, tra-dev.yml]
-
-        # Match the inventory resolution used by Define new VM. Never publish
-        # this output as job artifacts or pass it to the child templates.
-        - name: Read the private YAML inventory with Ansible
-          ansible.builtin.command:
-            argv: [ansible-inventory, -i, "{{ cac_scratch.path }}/inventory/", --list]
-          environment:
-            ANSIBLE_INVENTORY_ENABLED: yaml
-            ANSIBLE_INVENTORY_ANY_UNPARSED_IS_FAILED: "true"
-            ANSIBLE_INVENTORY_UNPARSED_IS_FAILED: "true"
-          changed_when: false
-          register: tra_inventory
+        - name: Load the protected profile and shared inventory
+          ansible.builtin.import_tasks: tasks/tra-dev-load.yml
 
         - name: Check the profile against the shared VM definition and owner
           ansible.builtin.import_tasks: tasks/tra-dev-profile.yml

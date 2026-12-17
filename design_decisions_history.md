@@ -1,5 +1,28 @@
 # Design decisions history
 
+## Check protected TRA-dev inputs before deployment — 2026-12-17 CET
+
+Version 1.15.0 adds a localhost-only preflight using the existing repository and
+native Vault credentials. The ordinary deployment refuses check mode and later
+launches VM jobs; existing tests use synthetic profiles. Neither safely checks
+the actual saved profile in isolation. Extracting the identical protected input
+loader and adding one diagnostic entry resolves that concrete gap without a
+new credential source, helper, provisioner or transport. Native Ansible modules
+and the existing inventory CLI provide the required behavior. The extracted
+read-only inventory command now also runs during offline check-mode fixtures.
+
+The preflight compares all compatibility categories before the real validator
+can stop at its first mismatch. It emits only booleans, static category names
+and numeric resources, fails closed, and removes only its job-created checkout.
+Synthetic native Vault tests passed positive, multi-mismatch and cleanup cases;
+existing profile/input tests passed. Strict offline production lint passed 14
+files. Initial fixture indentation and a core2.20 dictionary-method name clash
+were corrected before publication. The existing external Cryptography DSA
+warning remains unresolved. No live profile was decrypted or diagnostic job
+launched by this source delivery; formal full acceptance remains incomplete.
+Implementation publication will be recorded after its commit is known.
+
+
 ## Record the next complete deployment test scope — 2026-12-17 CET
 
 The user approved a bare-metal rebuild test after the current Base installation

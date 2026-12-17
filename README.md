@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.14.0** is in development. We are porting AutoDeploy stage by
+Version **1.15.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -30,6 +30,33 @@ and CCNG functional workflows, job outcomes and preservation boundaries.
 This is the planned acceptance scope. It has not started or passed. Exact
 targets, destructive authorization and execution state belong in protected
 project records. This plan adds no runtime workflow or address-management table.
+
+## Read-only TRA-dev input preflight
+
+`playbooks/tra-dev-preflight.yml` checks the real whole-file Vault profile and
+shared inventory on localhost before any guest deployment. Use a normal job
+template with an empty inventory, fixed `cac_repository`, `cac_repository_ref`
+and `tra_preflight_owner`, and the existing repository-read and Vault credentials.
+Do not attach API or SSH credentials. Disable launch overrides and surveys.
+The private companion versions the source diagnostic declaration.
+
+The job shares the deployment input loader and runs the actual profile and VM
+validators. It reports only compatibility booleans for owner, image, accounts,
+keys, network and ports, plus numeric resources and a fixed validation phase.
+It evaluates these categories before the first profile rejection. No raw
+profile values, addresses, account names or key details are printed. An
+incompatible or unreadable profile fails the job. The job removes its downloaded
+checkout on success and task failure. It does not write Git, configure AAP,
+connect to a guest or launch another job.
+
+Run `ansible-playbook -i localhost, tests/check-tra-dev-preflight.yml` with the
+existing project EE dependencies for a local regression. It creates only
+synthetic encrypted data and a temporary fixture password, then tests the real
+preflight entry for acceptance, simultaneous incompatibilities, sanitized output
+and cleanup. Expect 12 OK and zero failures. The existing profile and input-loader
+regressions also passed. Focused offline strict production lint passed 14 files.
+These source results do not establish compatibility of any real protected
+profile, a deployed diagnostic job or complete AAP/TRA/CCNG acceptance.
 
 ## What AutoDeploy provides
 

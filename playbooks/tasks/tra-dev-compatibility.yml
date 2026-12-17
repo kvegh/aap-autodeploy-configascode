@@ -1,0 +1,46 @@
+---
+# Diagnostic categories compare with the requested owner even if the actual
+# validator stops at an earlier profile mismatch. Never expose source values.
+- name: Compare all profile categories with the selected owner
+  no_log: true
+  vars:
+    owner: "{{ vm_catalog._meta.hostvars.get(tra_preflight_owner, {}) }}"
+    owner_address: >-
+      {{ owner.robot_expected_server_ip if owner.ansible_host | default('') == '{{ robot_expected_server_ip }}' else owner.ansible_host | default('') }}
+    owner_port: >-
+      {{ owner.host_ssh_port if owner.ansible_port | default('') == '{{ host_ssh_port }}' else owner.ansible_port | default('') }}
+    address: "{{ agentic_vm.ip | default('') }}"
+    pool: "{{ owner.net_internal.address_ranges.dev_tra_misc | default({}) }}"
+  ansible.builtin.set_fact:
+    tra_preflight_summary:
+      loaded: true
+      owner: >-
+        {{ tra_preflight_owner in vm_catalog.hypervisors.hosts and owner_address != ''
+           and agentic_hypervisor_connection.ansible_host | default('') == owner_address }}
+      image: >-
+        {{ agentic_vm.image | default('') in
+           ['/opt/images/rhel-9.9-x86_64-kvm.qcow2', '/opt/images/rhel-9.4-x86_64-kvm.qcow2']
+           and agentic_vm.image | default('') in
+           owner.images_download | default([]) | map(attribute='dest') | list }}
+      accounts: >-
+        {{ owner.host_automation_user | default('') != ''
+           and agentic_hypervisor_connection.ansible_user | default('') == owner.host_automation_user
+           and rhel_vm_user | default('') == owner.host_automation_user
+           and agentic_guest_connection.ansible_user | default('') == owner.host_automation_user }}
+      keys: >-
+        {{ rhel_vm_user_keys | default([]) | length > 0
+           and rhel_vm_user_keys | default([]) == (owner.host_authorized_keys | default({})).get(rhel_vm_user | default(''), []) }}
+      network: >-
+        {{ address is match('^[0-9]+(?:\.[0-9]+){3}$') and pool.start is defined and pool.end is defined
+           and address.split('.')[:3] == pool.start.split('.')[:3]
+           and pool.start.split('.')[-1] | int <= address.split('.')[-1] | int <= pool.end.split('.')[-1] | int
+           and rhel_vm_domain | default('') == owner.net_internal.domain | default('')
+           and rhel_vm_network | default('') == 'internal'
+           and agentic_guest_connection.ansible_host | default('') == address }}
+      ports: >-
+        {{ owner_port | string != '' and agentic_hypervisor_connection.ansible_port | default('') | string == owner_port | string
+           and agentic_guest_connection.ansible_port | default('') | string == '22' }}
+      key_material_present: "{{ agentic_ssh_private_key | default('') is string and agentic_ssh_private_key | default('') | length > 0 }}"
+      vcpus: "{{ agentic_vm.vcpus | default(0) | int }}"
+      memory_mib: "{{ agentic_vm.memory_mib | default(0) | int }}"
+      disk_gib: "{{ agentic_vm.disk_size | default('0G') | regex_replace('G$', '') | int }}"

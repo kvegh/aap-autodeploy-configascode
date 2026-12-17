@@ -1,0 +1,94 @@
+---
+# Read-only profile validation in the execution environment. No controller API,
+# SSH connection, registration, child launch or guest preparation is permitted.
+- name: Check protected development inputs without deploying infrastructure
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  no_log: true
+  vars:
+    tra_credentials: "{{ cac_scratch.path }}/credentials"
+  tasks:
+    - name: Require fixed owner and repository inputs
+      ansible.builtin.assert:
+        that:
+          - ansible_limit | default('') == ''
+          - ansible_check_mode == (cac_repository_path is defined)
+          - cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\Z')
+          - cac_repository_ref is match('^[a-zA-Z0-9_.-]+\Z')
+          - tra_preflight_owner is string and tra_preflight_owner is match('^[a-zA-Z0-9_.-]+\Z')
+        quiet: true
+
+    - name: Initialize a report without protected values
+      ansible.builtin.set_fact:
+        tra_preflight_phase: load
+        tra_preflight_valid: false
+        tra_preflight_summary: {loaded: false, owner: false, image: false, accounts: false, keys: false, network: false, ports: false}
+
+    - name: Read and validate the profile and always release downloaded files
+      block:
+        - name: Read one managed private repository revision
+          ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+        - name: Load the same inputs as the deployment entry
+          ansible.builtin.import_tasks: tasks/tra-dev-load.yml
+
+        - name: Mark the compatibility summary phase
+          ansible.builtin.set_fact:
+            tra_preflight_phase: compatibility
+
+        - name: Compare all categories before running fail-closed validation
+          ansible.builtin.import_tasks: tasks/tra-dev-compatibility.yml
+          vars:
+            vm_catalog: "{{ tra_inventory.stdout | from_json }}"
+
+        - name: Mark the actual profile validation phase
+          ansible.builtin.set_fact:
+            tra_preflight_phase: profile
+
+        - name: Run the real shared profile and VM definition checks
+          ansible.builtin.import_tasks: tasks/tra-dev-profile.yml
+          vars:
+            vm_catalog: "{{ tra_inventory.stdout | from_json }}"
+
+        - name: Require the explicit intended owner and all compatibility categories
+          ansible.builtin.assert:
+            that:
+              - tra_definition.define_vm_hypervisor == tra_preflight_owner
+              - tra_preflight_summary.owner and tra_preflight_summary.image
+              - tra_preflight_summary.accounts and tra_preflight_summary['keys']
+              - tra_preflight_summary.network and tra_preflight_summary.ports
+              - tra_preflight_summary.key_material_present
+            quiet: true
+
+        - name: Record successful validation only after all guards pass
+          ansible.builtin.set_fact:
+            tra_preflight_valid: true
+            tra_preflight_phase: complete
+      rescue:
+        - name: Retain only the fixed failure category
+          ansible.builtin.set_fact:
+            tra_preflight_valid: false
+      always:
+        - name: Delete only this job's downloaded checkout
+          ansible.builtin.file:
+            path: "{{ cac_downloaded_scratch.path }}"
+            state: absent
+          when: cac_downloaded_scratch.path is defined
+          check_mode: false
+
+    - name: Report compatibility without addresses accounts or key details
+      ansible.builtin.debug:
+        msg:
+          compatible: "{{ tra_preflight_valid }}"
+          phase: "{{ tra_preflight_phase }}"
+          checks: "{{ tra_preflight_summary }}"
+      no_log: false
+
+    - name: Fail when protected inputs are incompatible or could not be checked
+      ansible.builtin.assert:
+        that: tra_preflight_valid
+        quiet: true
+        fail_msg: TRA-dev preflight failed. See only the sanitized compatibility categories above.
+      no_log: false
