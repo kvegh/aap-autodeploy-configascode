@@ -15,7 +15,7 @@ single-allocator boundary; no lock service is added. No hidden retry or
 cancellation is added. Only owned scratch is
 removed. Syntax, strict lint and eight native guard checks passed with three
 expected refusal rescues. Actual deployment and TRA/CCNG functional outcomes
-remain unverified. Implementation commit: pending publication. No CMDB schema,
+remain unverified. Implementation commit: `1bb0615ed7daa9fcd770e4070ba0071075c76c75`. No CMDB schema,
 DNS, trust, authentication-source or live running workflow setting is changed.
 
 ## Record follow-on DNS/MCP requirements and pending CMDB shape — 2026-12-17 CET
