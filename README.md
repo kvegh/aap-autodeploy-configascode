@@ -1,9 +1,22 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.10.4** is in development. We are porting AutoDeploy stage by
+Version **1.11.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
+
+## Base and TRA-dev ownership labels
+
+Base installs all seven shared job templates and both inventories with `aap_base`. Stage 70 fixes this owner independently of the optional `autodeploy` catalog entry, which retains `aap_autodeploy`. The same Base label applies to any declared Base workflows and schedules. The optional TRA-dev catalog entry and its own templates use the exact label `tra-dev`, as selected by the user. Shared Base jobs retain their `aap_base` owner when TRA-dev calls them. SCM projects, credentials and execution environments do not expose editable label associations in this Controller interface. Historical job records are not relabeled.
+
+The deployed Base check verifies `aap_base` on each shared template and inventory. Label changes do not launch an optional use case or a guest. Existing installations require their own authorized label migration; the v44 cold restore and Base redeployment are tracked separately.
+
+The user also requires VM provisioning to start when deploying a VM-requiring
+use case. TRA-dev must provide a VM deployment job and a separate CCNG
+installation job targeting that prepared VM, while reusing the generic Base
+VM jobs. This is the agreed requirement for work after the current Base
+redeployment. The current content-only TRA-dev still installs its manual
+combined launcher; this label change does not implement the new sequence.
 
 ## What AutoDeploy provides
 
@@ -44,7 +57,7 @@ job template to create the AAP VM.
 
 Selecting **tra-dev** in **Deploy defined UseCases to AAP** installs a single job
 template on the chosen AAP. The catalog entry must point to the same
-private repository and branch as Base. Use the label `tra_dev` and only
+private repository and branch as Base. Use the label `tra-dev` and only
 the `aap-content` stage. Do not assign a VM during Base setup or add an
 infrastructure stage that would start one on selection.
 

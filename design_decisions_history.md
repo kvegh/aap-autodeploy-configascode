@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Separate Base and TRA-dev ownership — 2026-12-17 14:39 CET
+
+The user requires `aap_base` for all label-capable objects delivered through
+Base and the exact hyphenated `tra-dev` for TRA-dev-owned objects. This
+supersedes Base's inherited `aap_autodeploy` and TRA-dev's `tra_dev` label.
+The optional AutoDeploy use case retains `aap_autodeploy`; shared Base jobs
+retain `aap_base` when called by TRA-dev. The explicit TRA-dev spelling is
+an approved exception to the general underscore convention.
+
+Version 1.11.0 fixes Base ownership in stage 70, updates the TRA-dev catalog
+and checks the exact labels. Existing native label modules and inventory
+association tasks remain in use. No new helper, API capability, architecture,
+production change or guest launch is introduced. Source validation and
+publication are recorded after the implementation commit. Live acceptance
+belongs to the separate authorized v44 rollback and Base redeployment.
+
+The user additionally confirmed that a VM-requiring use case must trigger VM
+provisioning. TRA-dev must deliver a VM deployment job and a separate CCNG
+installation job for the prepared VM. Both reuse the shared Base VM capability.
+Implementation and testing follow the current Base redeployment. The precise
+placement relative to all CaC stages is not newly decided here; retain the
+current infrastructure-before-content mechanism until that scope is resolved.
+This label patch preserves the current content-only/manual TRA-dev behavior.
+
 ## Update Deployable AAP UseCase Catalog — 2026-12-17 14:09 CET
 
 The user chose **Update Deployable AAP UseCase Catalog** to describe

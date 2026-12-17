@@ -87,7 +87,7 @@
 
     - name: Check both inventory labels after association
       ansible.builtin.assert:
-        that: project_label | default('aap_autodeploy') in item.summary_fields.labels.results | map(attribute='name')
+        that: "'aap_base' in item.summary_fields.labels.results | map(attribute='name')"
         quiet: true
       loop: "{{ base_inventories }}"
       no_log: true
@@ -106,7 +106,7 @@
           - job.inventory == (base_inventories | selectattr('name', 'equalto', expected.inventory) | first).id
           - job.playbook == expected.playbook and job.job_type == 'run'
           - job.execution_environment == base_ee.id
-          - project_label | default('aap_autodeploy') in job.summary_fields.labels.results | map(attribute='name')
+          - "'aap_base' in job.summary_fields.labels.results | map(attribute='name')"
           - >-
             query('ansible.controller.controller_api', 'job_templates/' ~ job.id ~ '/credentials', return_all=true, **base_login)
             | map(attribute='name') | sort == expected.credentials | sort

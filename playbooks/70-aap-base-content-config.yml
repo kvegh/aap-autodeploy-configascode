@@ -43,7 +43,7 @@
 #   autodeploy_deployment_version   deployment version, for example v43
 #   cac_repository, cac_repository_ref
 #                                   private repository and ref
-#   project_label                   AutoDeploy's project label
+#   project_label                   Fixed Base ownership label aap_base
 #   aap_content_cac_dir             base content tree (part 7) in the private
 #                                   repository
 #   aap_deployer_cac_dir            use case deployer tree in the private
@@ -61,6 +61,8 @@
   gather_facts: false
   become: false
   vars:
+    # Base owns the shared jobs; optional AutoDeploy keeps its own label.
+    project_label: aap_base
     aap_hostname: "https://{{ vm_fqdn }}"
     aap_username: "{{ aap_base_user }}"
     aap_password: "{{ aap_base_password | default(vaulted_aap_installer.gateway_admin_password) }}"

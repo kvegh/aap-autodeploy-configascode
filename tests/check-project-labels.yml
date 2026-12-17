@@ -11,6 +11,14 @@
         related:
           labels: [{name: maintenance}]
   tasks:
+    - name: Require Base ownership independent of the optional AutoDeploy label
+      ansible.builtin.assert:
+        that:
+          - base_play.vars.project_label == 'aap_base'
+        quiet: true
+      vars:
+        base_play: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../playbooks/70-aap-base-content-config.yml') | from_yaml) | first }}"
+
     - name: Apply the label to a stage with schedules only
       ansible.builtin.import_tasks: ../playbooks/tasks/project-label-add.yml
 
