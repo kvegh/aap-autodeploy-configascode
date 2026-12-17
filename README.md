@@ -591,13 +591,17 @@ reinstall job to verify that its template exists. Removal is out of scope.
 ## Rewrite plan and status
 
 State 2026-12-17. Details and reasons: [design_decisions_history.md](design_decisions_history.md).
-The individual installation stages passed through the five-template
-Base check, including the empty launcher test. Separate retirement
-passed. The next rebuild stopped before VM creation when a collection
-download failed checksum verification. A fresh copy matched the Hub
-digest. VM creation then passed with the existing allocation and checks.
-The new six-template Base check and resumed installation still need
-live verification. This recovery cannot prove an uninterrupted rebuild.
+The first test installation passed the five-template Base check and the
+separate retirement workflow. The next rebuild stopped before VM creation
+when a collection download failed checksum verification. A fresh copy
+matched the Hub digest. The same allocation then passed VM creation and
+RHEL setup. The first installer attempt passed. Administrator authentication
+worked before shutdown and after restarting from the cold snapshot's
+overlay. The snapshot metadata and disk chain passed verification.
+The standalone configuration workflow passed both stages, the six-template
+check including **Define VM**, both VM forms and the empty launcher test.
+No optional guest was deployed. Snapshot restore and a full uninterrupted
+run through the nested workflow remain unverified.
 
 Done (ported, reviewed, syntax check and ansible-lint clean): hypervisor
 stages 10-22, stages 30, 40, 51, 52, 60, 70, the generic VM jobs and the

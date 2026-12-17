@@ -1,5 +1,30 @@
 # Design decisions history
 
+## Verify the cold installation and configuration workflow — 2026-12-17 12:13 CET
+
+The dedicated host passed the hypervisor stages. A collection checksum
+failure occurred before guest creation. A fresh copy matched the Hub
+digest. Resume with the existing allocation and keep checksum checks.
+After recovery, the first installer attempt passed. The cold external
+snapshot and both administrator checks passed. The standalone child
+workflow verified six Base templates, two VM forms and the empty launcher.
+
+The shared configuration path avoids a second copy of stages 60 and 70.
+The source controller now has one 17-node parent with the two-node child
+after stage 52. Retirement stays separate. Check the graph after a
+migration. The controller 4.8.11 bulk module exits after its first
+successful deletion. Remove obsolete direct nodes separately, then apply
+the desired associations and read them back. The normal simplified CaC
+role manages nodes individually. No full rebuild ran after this change.
+
+Keep the installation for future configuration tests, as the user
+requested. A restore and a full nested execution remain untested.
+The user also approved one optional development job on explicit launch.
+The isolated implementation passed offline tests. A missing collection
+on the source Hub prevents activating the shared dependency. The
+development profile must match a supported owner and guest definition
+before deployment. The Base workflow does not provision this guest.
+
 ## Define one guest and resume a fresh installation — 2026-12-17 11:28 CET
 
 The user approved **Define VM** as a Base job and an optional exact
