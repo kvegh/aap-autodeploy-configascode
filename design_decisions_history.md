@@ -2423,3 +2423,7 @@ passed 125 checks with eleven expected refusals. The allocator and assignment
 fixtures verified kind and owner guards. Separate Linux appliances remain
 outside VM creation and retain hypervisor-only retirement. Focused offline
 lint passed. The isolated branch is for review before the data migration.
+
+VM registration, retirement and AAP consumer changes are in commit
+`d09969909de6ebb317f70a8dbad974515382719b`. Publication on the isolated branch
+does not change main, controller templates or live data.
