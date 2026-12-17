@@ -1,18 +1,24 @@
 ---
-# Add the project's label (project_label, defined once in the project's
-# private CaC) to every job template and workflow that filetree_read loaded.
-# Existing labels stay. Inventories get it through
-# tasks/project-label-inventories.yml after dispatch. The label itself must
-# exist: the tree defines it in controller_labels as "{{ project_label }}".
-- name: Add the project label to the job templates and workflows
+# Match the CoP roles. Explicit labels take precedence over exported related.labels.
+# Skip missing types because dispatch treats even an empty definition as present.
+- name: Add the project label to job templates, workflows and schedules
   ansible.builtin.set_fact:
-    controller_templates: >-
-      {{ controller_templates | default([])
-      | zip(controller_templates | default([]) | map(attribute='labels', default=[])
-      | map('union', [project_label]) | map('community.general.dict_kv', 'labels'))
-      | map('combine') | list }}
-    controller_workflows: >-
-      {{ controller_workflows | default([])
-      | zip(controller_workflows | default([]) | map(attribute='labels', default=[])
-      | map('union', [project_label]) | map('community.general.dict_kv', 'labels'))
-      | map('combine') | list }}
+    "{{ project_label_type }}": >-
+      {%- set labeled = [] -%}
+      {%- for resource in project_label_objects -%}
+        {%- set existing = resource.labels if resource.labels is defined
+            else resource.related.labels | default([]) | map(attribute='name') | list -%}
+        {%- set labels = existing if project_label in existing else existing + [project_label] -%}
+        {%- set _ = labeled.append(resource | combine({'labels': labels})) -%}
+      {%- endfor -%}
+      {{ labeled }}
+  loop:
+    - controller_templates
+    - controller_workflows
+    - controller_schedules
+  loop_control:
+    loop_var: project_label_type
+  vars:
+    project_label_objects: "{{ lookup('ansible.builtin.vars', project_label_type, default=[]) }}"
+  when: project_label_objects | length > 0
+  no_log: true

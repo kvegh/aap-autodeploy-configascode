@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Check the stage inputs and label scope — 2026-12-17 10:10 CET
+
+The source review found two silent omissions in the selected use case
+path. With the pinned reader, a valid label file masked a broken
+schedule file. The dispatch role also accepted an empty alias instead
+of the validated prerequisites list. Check each file with the native
+variable loader and reject conflicting aliases before dispatch. This
+adds a local read per file and keeps the existing CoP role.
+
+The earlier removal of schedule labels in `5112c5d` applied when Base
+was the only caller. The new caller dispatches schedules too. Preserve
+explicit labels or the exported label names and add the project label
+once. Match inventories and labels by organization and name with the
+existing target token. The pinned inventory module cannot associate
+labels, so retain the association endpoint. Check both inventories in
+the deployed Base test.
+
+Commit `a14fc5a` added the empty selection test. Offline execution proved
+the stop and the result marker. The selected path still needs a reviewed
+catalog entry, including checks of the project sync, target permissions,
+external prerequisites, failure handling and repeat behavior. Verify
+project synchronization explicitly after a failed first sync. A source
+review and an empty catalog run cannot establish those results.
+
 ## Exercise the launcher in Base — 2026-12-17 10:03 CET
 
 The user confirmed that Base must provide a working **Deploy AAP

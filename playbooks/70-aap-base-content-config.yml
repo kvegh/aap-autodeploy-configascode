@@ -193,6 +193,8 @@
 
     - name: Associate the project label with the deployer's inventories
       ansible.builtin.import_tasks: tasks/project-label-inventories.yml
+      vars:
+        project_label_token: "{{ aap_base_tokens.mcp }}"
 
     - name: Verify the deployed Base objects with the new platform token
       ansible.builtin.import_tasks: ../tests/tasks/check-deployed-base.yml

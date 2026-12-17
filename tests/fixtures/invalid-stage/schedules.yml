@@ -1,0 +1,5 @@
+---
+# Valid YAML, but include_vars requires a mapping at the root.
+- controller_schedules:
+    - name: sample
+      enabled: false

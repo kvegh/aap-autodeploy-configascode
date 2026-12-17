@@ -77,6 +77,13 @@
       vars:
         base_cac: "{{ base_projects | selectattr('name', 'equalto', 'AutoDeploy CaC') | first }}"
 
+    - name: Check both inventory labels after association
+      ansible.builtin.assert:
+        that: project_label | default('aap_autodeploy') in item.summary_fields.labels.results | map(attribute='name')
+        quiet: true
+      loop: "{{ base_inventories }}"
+      no_log: true
+
     - name: Verify the global default execution environment for a standard installation
       ansible.builtin.assert:
         that: >-

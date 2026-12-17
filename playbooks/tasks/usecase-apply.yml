@@ -1,4 +1,20 @@
 ---
+# filetree_read 4.13.1 can skip a broken file if another file loads.
+# Check each data file in isolation. Keep the CoP reader's stage semantics.
+- name: Find the stage data files
+  ansible.builtin.find:
+    paths: "{{ dir_orgs_vars }}"
+    patterns: ['*.yml', '*.yaml', '*.json']
+    recurse: true
+  register: usecase_stage_files
+
+- name: Validate each stage file as a variable mapping
+  ansible.builtin.include_vars:
+    file: "{{ item.path }}"
+    name: usecase_checked_file
+  loop: "{{ usecase_stage_files.files }}"
+  no_log: true
+
 # filetree_read 4.13.1 appends to these lists and retains missing types.
 # Reset the prior stage's definitions before reading the next directory.
 - name: Clear the previous stage's objects and reader lists
@@ -32,14 +48,24 @@
     quiet: true
     fail_msg: "No supported CaC definitions found for {{ project_label }} in {{ usecase_stage }}."
 
+# The pinned dispatch roles prefer these aliases over the validated lists.
+- name: Reject aliases that override the CoP filetree lists
+  ansible.builtin.assert:
+    that:
+      - "'controller_templates' not in usecase_resources or job_templates is undefined"
+      - "'controller_workflows' not in usecase_resources or workflow_job_templates is undefined"
+      - "'controller_inventories' not in usecase_resources or inventory is undefined"
+      - "'controller_projects' not in usecase_resources or projects is undefined"
+      - "'controller_schedules' not in usecase_resources or schedules is undefined"
+    quiet: true
+    fail_msg: Use only the controller_* variables for the declared resources in this stage.
+
 - name: Validate the prerequisites template before changing AAP
   ansible.builtin.include_tasks: usecase-prerequisites.yml
   when: usecase_stage == 'usecase-infra'
 
-- name: Add the project label to declared templates
+- name: Add the project label to declared templates and schedules
   ansible.builtin.import_tasks: project-label-add.yml
-  when: "'controller_templates' in usecase_resources or 'controller_workflows' in usecase_resources"
-  no_log: true
 
 - name: Apply the stage before starting any external prerequisites
   when: not ansible_check_mode
@@ -64,6 +90,12 @@
           - controller_workflow_launch
           - gateway_role_team_assignments
           - gateway_role_user_assignments
+
+    - name: Label the inventories created by this stage
+      ansible.builtin.import_tasks: project-label-inventories.yml
+      vars:
+        project_label_token: "{{ aap_token }}"
+      when: "'controller_inventories' in usecase_resources"
 
     - name: Apply team permissions on the new objects
       ansible.builtin.include_role:

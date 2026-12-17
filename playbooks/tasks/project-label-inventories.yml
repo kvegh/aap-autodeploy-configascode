@@ -1,35 +1,39 @@
 ---
-# Associate the project's label with every inventory that filetree_read
-# loaded. The certified inventory module has no labels option, so the label
-# association uses the controller API. Runs after dispatch, which created the
-# label (controller_labels) and the inventories.
-- name: Read the project label and the declared inventories
-  ansible.builtin.set_fact:
-    _project_label_id: >-
-      {{ query('ansible.controller.controller_api', 'labels', host=aap_hostname, username=aap_username,
-               password=aap_password, verify_ssl=aap_validate_certs,
-               query_params={'name': project_label}) | map(attribute='id') | first }}
-    _project_label_inventories: >-
-      {{ query('ansible.controller.controller_api', 'inventories', host=aap_hostname, username=aap_username,
-               password=aap_password, verify_ssl=aap_validate_certs, return_all=true)
-         | selectattr('name', 'in', controller_inventories | default([]) | map(attribute='name')) | list }}
-  no_log: true
-
-- name: Associate the project label with the inventories that lack it
+# The pinned controller inventory module has no labels option. Use the
+# association endpoint only after both lookups match the same organization.
+- name: Add the project label to each declared inventory that lacks it
   ansible.builtin.uri:
-    url: "{{ aap_hostname }}/api/controller/v2/inventories/{{ item.id }}/labels/"
+    url: "{{ aap_hostname }}/api/controller/v2/inventories/{{ project_inventory.id }}/labels/"
     method: POST
-    url_username: "{{ aap_username }}"
-    url_password: "{{ aap_password }}"
-    force_basic_auth: true
-    validate_certs: "{{ aap_validate_certs }}"
+    headers:
+      Authorization: "Bearer {{ project_label_token }}"
+    use_netrc: false
+    follow_redirects: none
+    validate_certs: true
     body_format: json
     body:
-      id: "{{ _project_label_id }}"
+      id: "{{ inventory_label.id }}"
     status_code: 204
-  loop: "{{ _project_label_inventories }}"
+  vars:
+    label_login:
+      host: "{{ aap_hostname }}"
+      aap_token: "{{ project_label_token }}"
+      verify_ssl: true
+      expect_one: true
+    inventory_org: "{{ item.organization.name | default(item.organization) }}"
+    project_inventory: >-
+      {{ query('ansible.controller.controller_api', 'inventories',
+               query_params={'organization__name': inventory_org, 'name': item.name},
+               **label_login) | first }}
+    inventory_label: >-
+      {{ query('ansible.controller.controller_api', 'labels',
+               query_params={'organization__name': inventory_org, 'name': project_label},
+               **label_login) | first }}
+  loop: "{{ controller_inventories | default([]) }}"
   loop_control:
     label: "{{ item.name }}"
-  when: _project_label_id | int not in item.summary_fields.labels.results | map(attribute='id') | list
+  when:
+    - item.state | default(platform_state | default('present')) != 'absent'
+    - inventory_label.id not in project_inventory.summary_fields.labels.results | map(attribute='id') | list
   changed_when: true
   no_log: true

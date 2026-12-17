@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.7.2** is in development. We are porting AutoDeploy stage by
+Version **1.7.3** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -133,6 +133,20 @@ working lists. It dispatches only populated resource types. Recheck the
 list names in [the stage tasks](playbooks/tasks/usecase-apply.yml) when
 upgrading `infra.aap_configuration_extended` from 4.13.1.
 
+Each stage file must contain a variable mapping. The launcher checks
+each file before dispatch. Use the CoP filetree names for templates,
+workflows, inventories, projects and schedules. A second list under a
+short alias can override the validated objects, so the launcher rejects
+that combination.
+
+Define the project label in each organization that receives inventories.
+The launcher adds it to templates, workflows, schedules and inventories.
+Explicit labels take precedence over exported `related.labels`. Keep
+schedule label prompts compatible with the target template. Inventory
+lookups match both name and organization. The inventory module in
+`ansible.controller` 4.8.11 has no label parameter. The playbook uses
+the existing Gateway token to associate missing labels through the API.
+
 The prerequisites template must
 accept `deployment_version` through an enabled survey or extra variables.
 The deployer waits for success before it processes dependent content.
@@ -143,6 +157,7 @@ Use the collections in `collections/requirements.yml`. From this repository
 run the following checks with the sample inputs. No credentials are needed.
 
 ```sh
+ansible-playbook -i localhost, --check tests/check-project-labels.yml
 ansible-playbook -i localhost, --check tests/check-usecase-assign.yml
 ansible-playbook -i localhost, --check tests/check-usecase-prerequisites.yml
 ansible-playbook -i localhost, --check tests/check-usecase-stages.yml
@@ -152,8 +167,10 @@ ansible-playbook -i localhost, --check tests/check-usecase-stages.yml -e usecase
 All commands must exit with zero and report `failed=0`. The prerequisites
 check expects five rejected inputs. The stage check uses the installed CoP
 reader on one project per run. It checks stage order, isolation and omitted
-stages. These checks
-skip controller changes, launches and Git writes. Live survey submission,
+stages. The first example also expects two rescued errors, one for an
+invalid file and one for conflicting template lists. The second expects
+none. The label check covers schedules, existing labels and repeated
+runs. These checks skip controller changes, launches and Git writes. Live survey submission,
 target permissions, project sync and end-to-end deployment remain unverified.
 
 ## Deployment version counter (stage 30)
@@ -416,7 +433,7 @@ ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base
 
 Expect exit code zero and no failed tasks. The check verifies project
 sync results, the default execution environment for standard installs,
-both inventories, the Git source settings and the five templates with
+both inventories and their labels, the Git source settings and the five templates with
 their playbooks, credentials and label. It does not launch a VM job,
 refresh the inventory or deploy an optional use case.
 
