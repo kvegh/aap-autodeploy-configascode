@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Label source validation and publication — 2026-12-17 14:55 CET
+
+Implementation `5c48127` delivers version 1.11.0. Focused offline checks
+passed with existing ansible-core 2.20.12 and the saved project collections:
+public project-label checks (9 OK), private TRA-dev bindings (25 OK), and
+private Base catalog rendering (28 OK). Strict production lint passed the
+changed public content (9 files) and private tests (3 files). Diff whitespace
+checks passed. An initial YAML assertion quoting error was corrected and the
+failed public lint check then passed. No live deployment was run by this work.
+
+Existing local runtime/dependency warnings include Cryptography's DSA
+warning and the CoP reader's deprecated to_native import. They remain visible;
+these focused checks do not constitute a formal review or full acceptance.
+Both implementation commits were pushed and fresh remote main references
+matched. The unrelated held RHEL header edit was excluded. Current v44
+rollback and deployment evidence remains a separate operation.
+
 ## Separate Base and TRA-dev ownership — 2026-12-17 14:39 CET
 
 The user requires `aap_base` for all label-capable objects delivered through
