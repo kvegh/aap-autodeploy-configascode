@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Verification implementation — 2026-12-17 09:16 CET
+
+Commit `9395492` adds the stage 70 and standalone checks. Syntax and
+scoped production lint passed. The task list includes the checks after
+label association. The standalone guard rejected missing inputs before
+contacting a controller. The live source controller confirmed the API
+filters and the default execution environment under system settings.
+The new target has yet to run the check.
+
 ## Check Base after applying it — 2026-12-17 09:15 CET
 
 For the requested Base test, 1.6.1 adds a read-only controller check to
