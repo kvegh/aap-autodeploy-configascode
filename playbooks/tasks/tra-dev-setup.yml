@@ -28,6 +28,7 @@
   ansible.builtin.assert:
     that:
       - "'agentic_prepared_guest' in lookup('ansible.builtin.file', tra_setup ~ '/playbooks/deploy-development.yml')"
+      - "'agentic_install_command_center' in lookup('ansible.builtin.file', tra_setup ~ '/playbooks/deploy-development.yml')"
     quiet: true
 
 # The Hub modules manage repositories, not job-local installations.
@@ -35,7 +36,7 @@
 # See [Optional TRA-dev deployment](../../README.md#optional-tra-dev-deployment).
 - name: Read the optional use case's community requirements
   ansible.builtin.include_vars:
-    file: "{{ cac_scratch.path }}/usecases/tra-dev/aap-content/hub_requirements/community.yml"
+    file: "{{ cac_scratch.path }}/usecases/tra-dev/usecase-infra/hub_requirements/community.yml"
     name: tra_requirements
 
 - name: Prepare the Podman collection only in this job
@@ -121,6 +122,7 @@
   vars:
     tra_inputs:
       agentic_prepared_guest: "{{ agentic_target }}"
+      agentic_install_command_center: false
       autodeploy_secrets_dir: "{{ cac_scratch.path }}"
       autodeploy_source_dir: "{{ playbook_dir | dirname }}"
       usecase_secrets_dir: "{{ tra_credentials }}"

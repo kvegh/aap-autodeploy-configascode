@@ -119,3 +119,34 @@
         that: tra_job_ids | default({}) == ({} if job_case.reject is defined else expected)
       vars:
         expected: {define: 31, create: 32, setup: 33}
+
+- name: Check that the separate CCNG job cannot target a foreign inventory host
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    agentic_target: example-dev
+    agentic_guest_connection: {ansible_host: 192.0.2.88, ansible_port: 22}
+    valid_ccng_host:
+      name: example-dev
+      enabled: true
+      variables: '{"ansible_connection":"ssh","ansible_host":"192.0.2.88","ansible_port":22}'
+  tasks:
+    - name: Accept the same prepared guest
+      ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-guest-check.yml
+      vars:
+        tra_ccng_hosts: ["{{ valid_ccng_host }}"]
+
+    - name: Refuse an unrelated extra host without deleting it
+      block:
+        - name: Check the populated inventory
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-guest-check.yml
+          vars:
+            tra_ccng_hosts: ["{{ valid_ccng_host }}", {name: other-guest}]
+        - name: Stop if the extra inventory host was accepted
+          ansible.builtin.fail:
+            msg: The separate CCNG job would include an unrelated host.
+      rescue:
+        - name: Require rejection at the inventory boundary
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require only the prepared guest in the CCNG inventory'

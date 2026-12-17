@@ -14,7 +14,9 @@
 # be rerun.
 # For a fresh guest after an interrupted rebuild, also supply
 # resume_rebuild_version (the existing stage 30 assignment, e.g. v43).
-# A normal standalone rerun must omit it to avoid a shutdown.
+# The VM-through-Base workflow requests the same checkpoint with
+# aap_checkpoint_before_base. A normal standalone rerun omits both inputs
+# to avoid a shutdown.
 #
 # Credentials: the machine credential (automation account, both
 # SSH hops), "AutoDeploy - CaC repository" (counter_git_username,
@@ -75,12 +77,15 @@
       when: resume_rebuild_version is defined
 
     - name: Validate the assignment before a fresh installation
-      when: &checkpoint_requested autodeploy_rebuild | default(false) | bool or resume_rebuild_version is defined
+      when: &checkpoint_requested >-
+        autodeploy_rebuild | default(false) | bool or resume_rebuild_version is defined or
+        aap_checkpoint_before_base | default(false) | bool
       block:
         - name: Check the synchronized inventory against the stage 30 assignment
           ansible.builtin.import_tasks: tasks/rebuild-inventory.yml
           vars:
             rebuild_before_install: false
+          when: autodeploy_rebuild | default(false) | bool or resume_rebuild_version is defined
 
         - name: Require the same installed AAP as the configuration workflow
           ansible.builtin.import_tasks: tasks/aap-config-target.yml
@@ -278,7 +283,7 @@
     aap_overlay: "{{ rhel_vm_dir | default('/opt/vms') }}/{{ vm_names }}.before_aap_config.qcow2"
     aap_disk_target: "{{ aap_original_disk.stdout_lines[2].split()[2] }}"
   tasks:
-    - name: Checkpoint the fresh VM during a full or resumed rebuild
+    - name: Checkpoint the fresh VM before configuring Base
       when: *checkpoint_requested
       block:
         - name: Require a successful first installation before platform configuration

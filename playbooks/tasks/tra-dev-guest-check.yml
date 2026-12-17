@@ -1,0 +1,16 @@
+---
+# A dedicated inventory can retain foreign hosts from an earlier edit.
+# CCNG uses hosts: all; stop without deleting any unrelated inventory data.
+- name: Require only the prepared guest in the CCNG inventory
+  ansible.builtin.assert:
+    that:
+      - tra_ccng_hosts | map(attribute='name') | list == [agentic_target]
+      - tra_ccng_hosts[0].enabled is true
+      - tra_ccng_variables.ansible_connection == 'ssh'
+      - tra_ccng_variables.ansible_host == agentic_guest_connection.ansible_host
+      - tra_ccng_variables.ansible_port | string == agentic_guest_connection.ansible_port | string
+    quiet: true
+    fail_msg: The TRA-dev CCNG inventory must contain only the prepared development guest at its validated address.
+  vars:
+    tra_ccng_variables: "{{ tra_ccng_hosts[0].variables | from_yaml }}"
+  no_log: true

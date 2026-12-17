@@ -42,6 +42,16 @@
           <domain><uuid>11111111-2222-3333-4444-555555555555</uuid></domain>
         </domainsnapshot>
   tasks:
+    - name: Require the allocator to pass one exact guest to the shared VM job
+      ansible.builtin.assert:
+        that:
+          - assignment.keys() | sort == ['autodeploy_deployment_version', 'deploy_vm_name', 'vm_names']
+          - assignment.deploy_vm_name == assignment.vm_names
+        quiet: true
+      vars:
+        allocator: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../playbooks/30-deployment-version-assign.yml') | from_yaml }}"
+        assignment: "{{ (allocator[0].tasks | last)['ansible.builtin.set_stats'].data }}"
+
     - name: Verify the selected configuration target
       ansible.builtin.import_tasks: ../playbooks/tasks/aap-config-target.yml
 

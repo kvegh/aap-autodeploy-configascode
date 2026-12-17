@@ -1,5 +1,43 @@
 # Design decisions history
 
+## Three AAP deployment entry points — 2026-12-17 CET
+
+The user requires a full hypervisor rebuild, a new-AAP-VM-through-Base entry
+point on a prepared hypervisor, and configuration-only entry point. The middle
+workflow reuses the shared Base VM jobs and preserves other AAP guests. The
+full path nests the middle path; the middle path nests configuration.
+Stage 30 publishes the exact allocated VM selector. The middle path requests
+the existing cold checkpoint after first installation and administrator
+verification, before Base, without enabling destructive rebuild semantics.
+
+Version 1.13.0 reuses the existing checkpoint helper and collections. No new
+native API or helper was introduced. Focused offline checks passed for the
+artifact/checkpoint gates, normal middle entry with another assigned guest,
+valid recovery and rejection of mismatched recovery or dedicated rebuild
+against an occupied hypervisor. Strict production lint passed 11 files.
+These source checks do not establish live acceptance of the new entry point.
+
+## Start TRA-dev infrastructure during use-case deployment — 2026-12-17 CET
+
+The user requires TRA-dev deployment to supply both VM and CCNG job/playbook
+bindings and automatically start its infrastructure. Use the existing native
+prerequisite workflow mode with two success-linked jobs. This supersedes the
+content-only/manual TRA-dev launcher. The generic infrastructure-before-config
+and-content order stays unchanged. Shared Base VM jobs remain the sole VM
+provisioner; the second job uses CCNG's existing playbook on one guest.
+
+Version 1.13.0 loads the encrypted profile for CaC rendering, prepares the Hub
+pin at the infrastructure stage and retains the exact shared VM/profile checks.
+Setup 0.6.0 receives `agentic_install_command_center: false` to retain guest
+bootstrap, MCP verification and HTTPS while leaving CCNG to its separate job.
+A complete inventory check rejects foreign hosts before CCNG's all-host play.
+Existing native controller modules/lookup and built-in YAML tasks provide the
+capability; no custom helper, transport or credential source was added.
+
+The protected profile and its known owner mismatch were not changed. Source
+checks are separate from live VM/CCNG acceptance. Validation and implementation
+commit references follow when the coordinated source changes are published.
+
 ## Canonical identifier source validation — 2026-12-17 15:21 CET
 
 Version 1.12.0 implementation `cdf8931` uses `aap_autodeploy` in the active
@@ -2051,3 +2089,20 @@ check now read the same repositories. It also re-enables Red Hat's check.
 Verified: `ansible-playbook --syntax-check`. Not verified: a live conversion
 without the override (next hypervisor rebuild). If convert2rhel stops at
 IS_LOADED_KERNEL_LATEST again, revisit this decision.
+
+## TRA-dev focused validation — 2026-12-17 CET
+
+The existing shared-job checks and one-guest CCNG boundary check passed across
+19 host recaps; the profile regression cases and additive Hub test passed.
+The real project loader test passed 19 OK after correction of a shared Vault
+variable export ordering issue. Its initial synthetic fixture omitted a
+catalog label and was decrypted by copy's default; the fixture now supplies
+the label and explicitly preserves ciphertext. No protected data was used.
+The private actual CaC render and prerequisite/Hub contract check passed
+50 OK. Existing strict production lint passed the changed public content
+offline with saved collections; the normal dependency resolver could not
+retrieve the pinned certified controller collection, so no installation was
+performed. Local Cryptography dependency warnings remain visible.
+
+This is focused source validation, not a formal review, live VM acceptance
+or a successful CCNG deployment. The protected profile mismatch remains held.

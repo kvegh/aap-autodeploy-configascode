@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.12.0** is in development. We are porting AutoDeploy stage by
+Version **1.13.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -14,9 +14,9 @@ The deployed Base check verifies `aap_base` on each shared template and inventor
 The user also requires VM provisioning to start when deploying a VM-requiring
 use case. TRA-dev must provide a VM deployment job and a separate CCNG
 installation job targeting that prepared VM, while reusing the generic Base
-VM jobs. This is the agreed requirement for work after the current Base
-redeployment. The current content-only TRA-dev still installs its manual
-combined launcher; this label change does not implement the new sequence.
+VM jobs. Version 1.13.0 supplies the automatic prerequisite workflow and
+separate jobs. Source validation does not establish a successful live guest
+or CCNG deployment.
 
 ## What AutoDeploy provides
 
@@ -39,7 +39,7 @@ deploy selected AAP use cases to itself or any other managed AAP.
 Base also provides **Update Deployable AAP UseCase Catalog**. The first
 **Deploy defined UseCases to AAP** form must offer `aap_autodeploy` and `tra-dev` with
 no preselection. Enter one target AAP inventory name. Selecting
-[TRA-dev](#optional-tra-dev-deployment) installs a template for later use.
+[TRA-dev](#optional-tra-dev-deployment) deploys and starts its infrastructure workflow.
 
 The development HTTPS publisher passes `dns_require_matching_address: true`
 to the shared stage 11 DNS play. It must supply a single hypervisor and
@@ -55,62 +55,80 @@ job template to create the AAP VM.
 
 ### Optional TRA-dev deployment
 
-Selecting **tra-dev** in **Deploy defined UseCases to AAP** installs a single job
-template on the chosen AAP. The catalog entry must point to the same
-private repository and branch as Base. Use the label `tra-dev` and only
-the `aap-content` stage. Do not assign a VM during Base setup or add an
-infrastructure stage that would start one on selection.
+Selecting **tra-dev** in **Deploy defined UseCases to AAP** deploys its
+`usecase-infra` CaC on the selected AAP, then automatically starts
+**Deploy External Prerequirements: tra-dev** and waits for success. The
+catalog entry uses the same private repository and branch as Base. Base
+only supplies the catalog choice; it never creates the development guest.
 
-Only launch **AutoDeploy - Deploy TRA-dev** after verifying the saved
-profile, the target owner and permission to deploy there. This job has
-no survey. It uses the empty Base inventory so the inventory refresh
-can finish. It checks all three child templates and the exact survey
-fields before launching by ID. Keep those definitions and the Git
-inventory stable for the duration of a deployment.
+The prerequisite workflow runs two real AAP jobs in order:
 
-1. Require one matching inventory owner and a whole-file Vault profile
-   in `credentials/tra-dev.yml`. Validate its SSH accounts, addresses,
-   resource sizes, RHEL image, shared MAC calculation and authorized keys.
-   **Define new VM** registers a missing entry. An identical existing entry
-   triggers a fresh inventory import. A conflicting definition stops the job.
-2. **Deploy defined VMs** receives `deploy_vm_name` for exactly that guest.
-   Omitting this field on a direct launch creates all missing guests.
-3. **Configure RHEL OS** receives the same name as `vm_names`. The caller
-   waits for each job and stops if any job fails.
-4. Setup 0.5.0 or later receives `agentic_prepared_guest` and skips
-   provisioning. It runs bootstrap and the selected functional checks,
-   publishes HTTPS when enabled, then installs CCNG on that guest only.
+1. **Deploy TRA-dev VM** calls the shared Base jobs **Define new VM**,
+   **Deploy defined VMs** and **Configure RHEL OS** for exactly the guest in
+   the protected profile. It waits for each child and stops on failure.
+   Setup 0.6.0 or later then bootstraps that prepared guest, runs selected
+   MCP checks and publishes HTTPS when enabled. The caller supplies
+   `agentic_install_command_center: false`; this job does not run CCNG.
+2. **Deploy Command Center NG for TRA-dev** uses CCNG's existing public
+   `ansible/deploy_command_center.yml` on its `main` branch. It receives the
+   dedicated **TRA-dev** inventory and Machine credential backed by the
+   same protected guest profile. Only success of the first job enables
+   this node. No temporary file or secret is passed as a workflow artifact.
 
-The job needs the Base repository writer, Vault and local AAP API
+All TRA-dev-owned label-capable objects carry `tra-dev`; shared Base jobs
+retain `aap_base`. The CCNG job also retains `ccng`. CCNG uses `hosts: all`,
+so its dedicated inventory must contain only the validated development
+host. The preparation job checks its complete host list and destination
+before it can succeed; an unrelated host stops the workflow without deletion.
+Keep the profile, inventory and workflow definitions stable during deployment.
+
+`credentials/tra-dev.yml` remains whole-file Vault encrypted. Selection
+loads it in a protected namespace to render the guest inventory and Machine
+credential. The VM job rechecks the owner, SSH transport, supported image,
+addresses, resources, authorized keys and generated MAC against the current
+Git inventory before registration. A matching existing definition is reused
+and freshly synchronized. A conflicting definition or unmatched owner stops
+before VM changes. The saved profile's known owner mismatch remains a live
+test blocker until an authorized configuration decision resolves it; source
+publication does not repair or approve that environment-specific data.
+
+The VM job needs the Base repository writer, Vault and local AAP API
 credentials, the existing shared Setup reader and the protected development
-profile. The selection step checks the target community Hub for
-`containers.podman` 1.21.2. If absent, it keeps existing requirements,
-adds the pin when necessary and waits for an additive sync. It verifies the
-archive digest before installing the template. Other projects keep their
-existing dependencies. Avoid concurrent edits to the community remote.
+profile. Selection checks the target community Hub for `containers.podman`
+1.21.2. If absent, it preserves existing requirements, adds the pin when
+needed and waits for an additive sync. It verifies the archive digest before
+starting the prerequisite workflow. Do not edit the community remote concurrently.
 
-At guest launch, the job reads the same pin and verifies the download from
-the local Hub. A short-lived signed URL carries the archive without a
-forwarded Gateway token. The job checks the exact origin, path and SHA-256,
-then runs Ansible Galaxy offline in its private directory. Both Setup calls
-use those collections. No collection is installed permanently in Base.
+At guest preparation, the same pin is downloaded from the local Hub through
+a short-lived signed URL without forwarding the Gateway token. Ansible Galaxy
+installs the verified local archive in the private job directory. This is
+job-local collection preparation, not a permanent Base dependency. Native
+controller modules manage child jobs and inventory updates. The existing
+Ansible CLI caller preserves Setup's complete playbooks and independent
+inventories; no module provides that whole-playbook execution boundary.
+The caller removes its temporary checkouts, collection directory and Vault
+password file on success or task failure.
 
-The controller modules manage the child jobs and inventory update.
-`ansible-inventory --list` resolves a separate inventory directory.
-The native `ansible-playbook` command preserves the independent plays,
-handlers and one-host CCNG inventory. The existing Vault password stays
-in a mode-0600 file in the job's temporary directory. The caller removes
-both temporary directories on success and task failure.
-
-With the project collections, run `ansible-playbook -i localhost,` on
+Run `ansible-playbook -i localhost,` with the project collections on
 `tests/check-tra-dev-jobs.yml`, `tests/check-tra-dev-profile.yml` and
-`tests/check-tra-dev-hub.yml`.
-Expect no unhandled failures. These synthetic tests cover form drift,
-non-SSH overrides, owner mismatches and replay. They do not prove live
-provisioning. For an authorized test, verify that selection creates
-only the template. After a separate launch, verify all child job results,
-the one inventory entry, the selected MCP checks and CCNG functionality
-on that guest. A rerun must retain the guest definition and identity.
+`tests/check-tra-dev-hub.yml`. Expect no unhandled failures. These synthetic
+checks cover shared-job drift, foreign inventory hosts, owner mismatch,
+profile replay and preservation of existing collection pins. The private
+binding check also renders the actual CaC, validates the prerequisite
+workflow and executes the public Hub contract in check mode without API writes.
+
+The real profile-loader regression is `tests/check-tra-dev-inputs.yml`.
+It uses only synthetic encrypted data. Supply a temporary Vault password
+file containing `fixture-password` with `--vault-password-file`; remove that
+file after the test. Expect 19 OK and no failures. This verifies that shared
+Vault variable references resolve before the protected profile is rendered.
+
+For an authorized live test, deploy the use case and verify the prerequisite
+workflow starts automatically. Check the three shared VM child results, both
+workflow jobs, the exact guest definition, native MCP results and CCNG's
+functional checks. A repeat must preserve the guest identity and CMDB mapping
+while reconciling actual content. Live guest and CCNG acceptance remain
+unverified until that test succeeds.
 
 ### Use case project structure
 
@@ -388,9 +406,19 @@ registration before starting.
   Its results supply the VM name and deployment version. After inventory
   sync, the VM job requires exactly that guest on the same hypervisor.
   Stage 52 saves the cold installation described below and verifies
-  administrator access again. The final node calls **AutoDeploy -
-  Configure AAP through Base**. Verify all 17 parent nodes and both
-  child nodes, including the stage 70 functional test.
+  administrator access again. The final node calls the VM-through-Base
+  workflow below. Verify every node in all three workflows, including the
+  stage 70 deployed check.
+- **AutoDeploy - Deploy AAP VM through Base** starts with a prepared
+  hypervisor, allocates a new AAP assignment and runs the shared VM creation
+  and RHEL preparation jobs for only that new guest. It continues through
+  AAP DNS, certificate and installation, saves the cold pre-configuration
+  checkpoint, then calls the configuration workflow. It does not erase the
+  hypervisor or retire existing guests; another assigned AAP can remain there.
+  The full rebuild workflow also calls this middle workflow after preparing
+  its dedicated hypervisor. Both paths save the same cold checkpoint after
+  first installation and administrator verification. Ordinary standalone
+  installer reruns do not request that checkpoint.
 - **AutoDeploy - Configure AAP through Base** runs stages 60 and 70.
   For a standalone launch enter the version assigned to the installed
   VM, including the `v` prefix. A nested launch inherits it from stage 30.

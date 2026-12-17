@@ -150,3 +150,4 @@
         data:
           autodeploy_deployment_version: "v{{ '%02d' | format(cmdb_number | int) }}"
           vm_names: "{{ cmdb_vm_name }}"
+          deploy_vm_name: "{{ cmdb_vm_name }}"

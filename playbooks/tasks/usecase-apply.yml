@@ -69,7 +69,7 @@
 
 - name: Prepare the development collection only on explicit selection
   ansible.builtin.include_tasks: tra-dev-hub.yml
-  when: usecase_name | default('') == 'tra-dev' and usecase_stage == 'aap-content'
+  when: usecase_name | default('') == 'tra-dev' and usecase_stage == 'usecase-infra'
 
 - name: Apply the stage before starting any external prerequisites
   when: not ansible_check_mode
