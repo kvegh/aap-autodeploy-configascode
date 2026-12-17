@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.7.0** is in development. We are porting AutoDeploy stage by
+Version **1.7.1** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -244,6 +244,14 @@ Removing use case objects and restoring previous AAP settings are
 deferred. Deployment still applies the selected use case's external
 prerequisites, settings and content. VM and AAP instance retirement
 remain separate operations.
+
+## Repository downloads
+
+Use the repository credential for the initial GitHub API request only.
+The archive download follows a temporary redirect without forwarding
+the authorization header. Keep the shared input assignment hidden in
+job output. Verify the download during installation and check the
+selected-project path with sample data before live use.
 
 ## External service credential
 

@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Protect repository authentication — 2026-12-17 10:00 CET
+
+The Base launcher review found that the shared archive download could
+forward the authorization header to a redirect. GitHub provides a
+temporary archive URL. Restrict authorization to the initial request
+with the existing Ansible download module and ignore ambient netrc
+credentials. Suppress the task result when binding the shared variables
+to the selected project. No disclosure was observed. The installer and
+both configuration stages use the same download. A local sample checked
+selection without printing the supplied value. Syntax and scoped strict
+lint passed. The first live installation will exercise the download.
+
 ## Workflow implementation — 2026-12-17 09:40 CET
 
 Public commit `cf05d7f` adds the guarded rebuild and test retirement

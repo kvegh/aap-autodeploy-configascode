@@ -25,6 +25,7 @@
       ansible.builtin.set_fact:
         usecase_variables: "{{ usecase_secrets }}"
         usecase_root: "{{ cac_scratch.path | realpath }}/usecases/{{ usecase_name | lower }}"
+      no_log: true
 
 - name: Read a separate use case repository
   when: usecase_entry.repository != cac_repository
