@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Define one guest and resume a fresh installation — 2026-12-17 11:28 CET
+
+The user approved **Define VM** as a Base job and an optional exact
+guest name for **Deploy VMs**. The precise approval times are unknown.
+Use the private inventory as the VM catalog. A separate name list would
+duplicate data. Register one host only after checking the image, resource
+values, owner and existing /24 address plan. Check the Git branch head
+atomically so two jobs cannot commit the same address from the same
+revision. Use the existing Git and controller credentials on the empty
+Base inventory. Provisioning stays separate. Without a selector, the
+shared creation job still creates all missing guests. A TRA-dev caller
+must supply its exact name. The optional caller sequence remains open.
+
+The test rebuild stopped on a collection checksum mismatch before guest
+creation. A fresh Hub download matched the digest, and the same job
+then created one VM without repeating the reinstall or allocation.
+A direct stage 52 launch lacks the workflow flag that requests the cold
+snapshot. For recovery, accept an optional original version and check
+the assignment before installation. This keeps the ordinary standalone
+path unchanged. Only use this field on a fresh dedicated rebuild.
+Do not infer an uninterrupted workflow from this recovery.
+
+Implementation `b9b05ef` passed synthetic selection, definition and recovery
+tests, including duplicate addresses and mismatched versions. Offline
+checks covered all four image profiles and the active inventory format.
+The Git mutation, Base sync, survey and recovery snapshot still need
+deployed verification.
+
 ## Protect development DNS publication — 2026-12-17 11:12 CET
 
 The TRA-dev source review found that the shared writer could replace a
