@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Protect development DNS publication — 2026-12-17 11:12 CET
+
+The TRA-dev source review found that the shared writer could replace a
+different A record if the address changed after the caller's preflight.
+Change `4ba6b61` makes the writer validate its own response for the
+development caller. Existing general DNS jobs retain their update behavior.
+The provider has no applicable certified collection module. Both authenticated
+requests now reject redirects and ignore ambient netrc credentials. The
+read and write remain separate provider requests. They cannot exclude a
+concurrent edit after the last read.
+
+Strict lint and synthetic tests for absent, matching and changed addresses
+passed. No live development DNS request or guest deployment was made.
+
 ## Reuse the installed AAP for configuration tests — 2026-12-17 10:56 CET
 
 The user requires two deployment entry points. The full rebuild must
