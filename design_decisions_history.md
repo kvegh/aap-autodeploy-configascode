@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Verify the launcher corrections — 2026-12-17 10:11 CET
+
+Commit `8662232` implements the stage and label corrections in 1.7.3.
+The three-stage test rejected both invalid samples with zero unexpected
+failures. The content-only example and label tests passed. The other
+four aliases were rejected separately. The organization filters and
+existing association passed a read-only controller check. Syntax checks
+passed and strict production lint passed on 15 project files. External
+role lint was outside that result. The library DSA deprecation warning
+remains. Live association and selected use case behavior are still
+unverified.
+
 ## Check the stage inputs and label scope — 2026-12-17 10:10 CET
 
 The source review found two silent omissions in the selected use case
