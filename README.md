@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.16.1** is in development. We are porting AutoDeploy stage by
+Version **1.16.2** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -49,7 +49,12 @@ name-validation flag. Transport values become only `default_ssh`, `ssh` or
 The native Vault file lookup reports conservative `!unsafe` and `!vault`
 marker-presence booleans. A marker inside quoted text also counts; these flags
 do not certify a future editing parser. The diagnostic never prints the source
-text. A separate boolean identifies the standard RHEL 9.9 image. The standing
+text. A rescued failure adds only `none`, `undefined_reference`,
+`validation_failure` or `other_failure`, plus identifier-validated missing
+variable/attribute names. It never forwards the native exception message.
+An undefined nested connection value can fail during loop evaluation even
+when all connection field names are supported; this is reported separately
+from an actual schema rejection. A separate boolean identifies the standard RHEL 9.9 image. The standing
 baseline is RHEL 9.9 for all RHEL guests except the Sniper test-server exception.
 No protected profile or guest changes are made by this diagnostic patch.
 
@@ -65,7 +70,7 @@ Run `ansible-playbook -i localhost, tests/check-tra-dev-preflight.yml` with the
 existing project EE dependencies for a local regression. It creates only
 synthetic encrypted data and a temporary fixture password, then tests the real
 preflight entry for acceptance, simultaneous incompatibilities, sanitized output
-and cleanup. Expect 12 OK and zero failures. The existing profile and input-loader
+and cleanup. Expect 15 OK and zero failures. The existing profile and input-loader
 regressions also passed. Focused offline strict production lint passed 14 files.
 These source results do not establish compatibility of any real protected
 profile, a deployed diagnostic job or complete AAP/TRA/CCNG acceptance.

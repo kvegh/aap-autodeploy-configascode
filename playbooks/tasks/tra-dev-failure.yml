@@ -1,0 +1,20 @@
+---
+# Parse only a bounded identifier syntax from the protected native error.
+# Never forward the original message, exception, source line or field values.
+- name: Retain only validated undefined variable or attribute names
+  no_log: true
+  vars:
+    failure_message: "{{ ansible_failed_result.msg | default('') }}"
+  ansible.builtin.set_fact:
+    tra_preflight_missing_names: >-
+      {{ ((failure_message | regex_findall("'([A-Za-z_][A-Za-z0-9_]{0,127})' is undefined"))
+          + (failure_message | regex_findall("has no attribute '([A-Za-z_][A-Za-z0-9_]{0,127})'"))) | unique | sort }}
+
+- name: Classify failure without exposing the protected native error
+  no_log: true
+  ansible.builtin.set_fact:
+    tra_preflight_failure:
+      kind: >-
+        {{ 'undefined_reference' if tra_preflight_missing_names | length > 0 else
+           ('validation_failure' if ansible_failed_result.assertion is defined else 'other_failure') }}
+      missing_names: "{{ tra_preflight_missing_names }}"

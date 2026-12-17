@@ -1,5 +1,27 @@
 # Design decisions history
 
+## Classify lazy connection-reference failures safely — 2026-12-17 CET
+
+Patch 1.16.2 keeps all profile, type and SSH guards intact. A connection mapping
+can have valid field names while an undefined nested reference fails when the
+validator's loop evaluates its values. Add protected native rescue classification
+so this can be distinguished from an assertion failure. Expose only a fixed kind
+and names matching an identifier pattern of at most 128 characters; never expose
+the raw exception, source line or protected values. No parser, profile editing,
+credential selection, trust change or guest operation is added.
+
+A synthetic encrypted connection contains an undefined reference with surrounding
+redaction sentinels. The fixture requires a failed preflight with the missing
+name reported, an empty unsupported-key list and no sentinel values in output.
+This tests the actual loader, validator/rescue path and scratch cleanup. A focused
+redaction fixture also rejects malformed variable/attribute names and retains
+only the two valid identifiers from a message containing surrounding sentinels.
+The combined fixture run passed 15 OK and zero failures. Focused offline strict
+production lint passed eight discovered YAML files; the existing external
+Cryptography DSA warning remains. Source publication and actual protected-profile
+diagnosis remain the parent's steps.
+
+
 ## Explain protected profile incompatibilities without changing them — 2026-12-17 CET
 
 Patch 1.16.1 extends only the read-only TRA-dev diagnostic. The first actual

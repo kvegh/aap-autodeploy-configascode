@@ -73,21 +73,29 @@
             path: "{{ fixture_root.path }}/{{ item }}"
             state: directory
             mode: '0700'
-          loop: [valid/credentials, valid/inventory, invalid/credentials, invalid/inventory, tagged/credentials, tagged/inventory]
+          loop:
+            - valid/credentials
+            - valid/inventory
+            - invalid/credentials
+            - invalid/inventory
+            - tagged/credentials
+            - tagged/inventory
+            - undefined/credentials
+            - undefined/inventory
 
         - name: Write synthetic inventory sources
           ansible.builtin.copy:
             content: "{{ {'all': {'children': {'hypervisors': {'hosts': {'first': tra_first}}, 'rhel_vms': {'hosts': {}}}}} | to_nice_yaml }}"
             dest: "{{ fixture_root.path }}/{{ item }}/inventory/hosts.yml"
             mode: '0600'
-          loop: [valid, invalid, tagged]
+          loop: [valid, invalid, tagged, undefined]
 
         - name: Write synthetic empty shared credentials
           ansible.builtin.copy:
             content: "{}\n"
             dest: "{{ fixture_root.path }}/{{ item }}/credentials/all_creds.yml"
             mode: '0600'
-          loop: [valid, invalid, tagged]
+          loop: [valid, invalid, tagged, undefined]
 
         - name: Write a temporary test Vault password
           ansible.builtin.copy:
@@ -98,12 +106,17 @@
         - name: Encrypt synthetic development profiles
           ansible.builtin.copy:
             content: >-
-              {{ (profile | to_nice_yaml ~ ('command_center_fixture_literal: !unsafe ' ~ "'" ~ '{{ missing_reference }}' ~ "'" if item == 'tagged' else ''))
-                 | ansible.builtin.vault('fixture-password') }}
+              {{ (fixture_yaml | regex_replace('(?m)^  ansible_ssh_common_args:.*$', replacement)
+                  if item == 'undefined' else fixture_yaml) | ansible.builtin.vault('fixture-password') }}
             decrypt: false
             dest: "{{ fixture_root.path }}/{{ item }}/credentials/tra-dev.yml"
             mode: '0600'
           vars:
+            fixture_yaml: >-
+              {{ profile | to_nice_yaml(indent=2) ~ ('command_center_fixture_literal: !unsafe ' ~ "'" ~ '{{ missing_reference }}' ~ "'"
+                 if item == 'tagged' else '') }}
+            replacement: >-
+              {{ '  ansible_ssh_common_args: ' ~ "'" ~ 'hidden-prefix-{{ missing_setup_option }}-hidden-suffix' ~ "'" }}
             profile:
               agentic_target: "{{ agentic_target }}"
               agentic_vm: "{{ agentic_vm | combine({'image': '/unsupported.qcow2'} if item == 'invalid' else {}) }}"
@@ -117,7 +130,7 @@
               rhel_vm_domain: "{{ 'different.invalid' if item == 'invalid' else rhel_vm_domain }}"
               rhel_vm_network: "{{ rhel_vm_network }}"
               agentic_ssh_private_key: synthetic-key
-          loop: [valid, invalid, tagged]
+          loop: [valid, invalid, tagged, undefined]
           no_log: true
 
         - name: Create owned scratch directories to verify both cleanup outcomes
@@ -125,7 +138,7 @@
             path: "{{ fixture_root.path }}/{{ item }}-scratch"
             state: directory
             mode: '0700'
-          loop: [valid, invalid, tagged]
+          loop: [valid, invalid, tagged, undefined]
 
         - name: Run the real preflight entry with native Vault loading
           ansible.builtin.command:
@@ -140,7 +153,7 @@
               - -e
               - "{{ {'cac_repository': 'example/config', 'cac_repository_ref': 'main', 'tra_preflight_owner': 'first', 'cac_repository_path':
                 fixture_root.path ~ '/' ~ item, 'cac_downloaded_scratch': {'path': fixture_root.path ~ '/' ~ item ~ '-scratch'}} | to_json }}"
-          loop: [valid, invalid, tagged]
+          loop: [valid, invalid, tagged, undefined]
           register: preflight_runs
           failed_when: false
           changed_when: false
@@ -151,6 +164,12 @@
               - preflight_runs.results[0].rc == 0
               - preflight_runs.results[1].rc != 0
               - preflight_runs.results[2].rc != 0
+              - preflight_runs.results[3].rc != 0
+              - "'\"kind\": \"undefined_reference\"' in preflight_runs.results[3].stdout"
+              - "'missing_setup_option' in preflight_runs.results[3].stdout"
+              - "'\"unsupported_guest_keys\": []' in preflight_runs.results[3].stdout"
+              - "'hidden-prefix' not in preflight_runs.results[3].stdout"
+              - "'hidden-suffix' not in preflight_runs.results[3].stdout"
               - "'\"connection_field_names_valid\": false' in preflight_runs.results[1].stdout"
               - "'arbitrary field' not in preflight_runs.results[1].stdout"
               - "'hidden synthetic value' not in preflight_runs.results[1].stdout"
@@ -172,7 +191,7 @@
         - name: Read scratch cleanup outcomes
           ansible.builtin.stat:
             path: "{{ fixture_root.path }}/{{ item }}-scratch"
-          loop: [valid, invalid, tagged]
+          loop: [valid, invalid, tagged, undefined]
           register: scratch_results
 
         - name: Require deletion of only the owned scratch directories
@@ -183,3 +202,22 @@
           ansible.builtin.file:
             path: "{{ fixture_root.path }}"
             state: absent
+
+- name: Check failure metadata redaction with synthetic native errors
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Classify synthetic native error text without exposing it
+      ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-failure.yml
+      vars:
+        ansible_failed_result:
+          msg: >-
+            secret-prefix 'missing_name' is undefined; object has no attribute 'nested_name';
+            secret-suffix object has no attribute 'not a name'; 'another invalid name' is undefined
+
+    - name: Require only the fixed enum and validated identifier names
+      ansible.builtin.assert:
+        that:
+          - tra_preflight_failure == {'kind':'undefined_reference', 'missing_names':['missing_name', 'nested_name']}
+        quiet: true

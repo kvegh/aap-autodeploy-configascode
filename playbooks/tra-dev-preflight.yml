@@ -24,6 +24,7 @@
       ansible.builtin.set_fact:
         tra_preflight_phase: load
         tra_preflight_valid: false
+        tra_preflight_failure: {kind: none, missing_names: []}
         tra_preflight_summary: {loaded: false, owner: false, image: false, accounts: false, keys: false, network: false, ports: false}
 
     - name: Read and validate the profile and always release downloaded files
@@ -67,6 +68,9 @@
             tra_preflight_valid: true
             tra_preflight_phase: complete
       rescue:
+        - name: Classify only safe native error metadata
+          ansible.builtin.import_tasks: tasks/tra-dev-failure.yml
+
         - name: Retain only the fixed failure category
           ansible.builtin.set_fact:
             tra_preflight_valid: false
@@ -84,6 +88,7 @@
           compatible: "{{ tra_preflight_valid }}"
           phase: "{{ tra_preflight_phase }}"
           checks: "{{ tra_preflight_summary }}"
+          failure: "{{ tra_preflight_failure }}"
       no_log: false
 
     - name: Fail when protected inputs are incompatible or could not be checked
