@@ -14,7 +14,9 @@ MAC addresses because a snapshot can change the active disk.
 
 The access, profile, peer, edge, domain, VM selection and key checks
 passed offline. Deployment and functional verification are separate.
-The current runtime combines versioned domain selection with protected access and the unified CMDB. The implementation commit is pending.
+The current runtime combines versioned domain selection with protected access and the unified CMDB.
+
+Implementation `98d6c4905d150b8e049a7f6e70cec25c186bac1d` was verified on `main`.
 
 ## Require the unified VM map for TRA-dev — recorded 2026-12-18 10:45 CET
 
