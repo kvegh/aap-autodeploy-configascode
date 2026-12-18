@@ -37,10 +37,6 @@
       robot_expected_server_ip: 192.0.2.10
       ansible_port: '{{ 2222 if tra_case.direct | default(false) else ''{{ host_ssh_port }}'' }}'
       host_ssh_port: 2222
-      host_automation_user: automation
-      host_authorized_keys:
-        automation:
-          - synthetic
       images_download:
         - dest: /opt/images/rhel-9.9-x86_64-kvm.qcow2
       net_internal:
@@ -92,6 +88,14 @@
             mode: '0600'
           loop: [valid, invalid, tagged, deferred, undefined]
 
+        - name: Keep encrypted access settings separate from the Git inventory
+          ansible.builtin.copy:
+            content: "{{ lookup('ansible.builtin.file', 'fixtures/access.yml') | ansible.builtin.vault('fixture-password') }}"
+            dest: "{{ fixture_root.path }}/{{ item }}/credentials/access.yml"
+            decrypt: false
+            mode: "0600"
+          loop: [valid, invalid, tagged, deferred, undefined]
+
         - name: Write synthetic empty shared credentials
           ansible.builtin.copy:
             content: "{}\n"
@@ -123,6 +127,10 @@
             required_replacement: >-
               {{ 'rhel_vm_domain: ' ~ "'" ~ 'hidden-prefix-{{ missing_setup_option }}-hidden-suffix' ~ "'" }}
             profile:
+              agentic_user: sample-service
+              agentic_home: /home/sample-service
+              command_center_user: sample-service
+              command_center_shared_instructions_file: /home/sample-service/ccng-wd/AGENTS.md
               agentic_target: "{{ agentic_target }}"
               agentic_vm: "{{ agentic_vm | combine({'image': '/unsupported.qcow2'} if item == 'invalid' else {}) }}"
               agentic_hypervisor_connection: >-

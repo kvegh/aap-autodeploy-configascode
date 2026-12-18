@@ -25,7 +25,14 @@
     tra_owner_name: "{{ tra_hypervisors | first }}"
     tra_owner: "{{ tra_hosts[tra_owner_name] }}"
     tra_owner_port: "{{ tra_owner.host_ssh_port if tra_owner.ansible_port == tra_port_reference else tra_owner.ansible_port }}"
-    tra_guest: "{{ tra_hosts[agentic_target] }}"
+    # Profile-only checks have no Gateway. They may check one saved name,
+    # but only a deployment can allocate a versioned name.
+    tra_names: >-
+      {{ tra_hosts.keys() | select('match', '^tra-dev(?:-v[0-9]{2})?$') | list
+         if agentic_target == 'tra-dev' else [] }}
+    tra_new_name: "{{ agentic_target ~ '-' ~ tra_domain_version if tra_domain_version is defined else agentic_target }}"
+    tra_vm_name: "{{ tra_names | first | default(tra_new_name) }}"
+    tra_guest: "{{ tra_hosts[tra_vm_name] }}"
     # Older profiles and inventory entries relied on the same RHEL role default.
     tra_vm_defaults:
       fqdn: "{{ agentic_target }}.{{ rhel_vm_domain }}"
@@ -62,14 +69,15 @@
     - name: Verify that the shared jobs use the profile connections and authorized keys
       ansible.builtin.assert:
         that:
+          - tra_owner.keys() | intersect(autodeploy_access.keys()) | length == 0
           - tra_owner.ansible_connection | default('ssh') in ['ssh', 'ansible.builtin.ssh']
           - tra_owner_port | string is match('^[1-9][0-9]{0,4}\Z') and tra_owner_port | int <= 65535
           - agentic_hypervisor_connection.ansible_port | string == tra_owner_port | string
-          - agentic_hypervisor_connection.ansible_user == tra_owner.host_automation_user
-          - tra_owner.ansible_user | default(tra_owner.host_automation_user) == tra_owner.host_automation_user
-          - rhel_vm_user == tra_owner.host_automation_user
+          - agentic_hypervisor_connection.ansible_user == autodeploy_access.host_automation_user
+          - tra_owner.ansible_user | default(autodeploy_access.host_automation_user) == autodeploy_access.host_automation_user
+          - rhel_vm_user == autodeploy_access.host_automation_user
           - rhel_vm_user_keys is sequence and rhel_vm_user_keys is not string and rhel_vm_user_keys | length > 0
-          - rhel_vm_user_keys == tra_owner.host_authorized_keys[rhel_vm_user]
+          - rhel_vm_user_keys == autodeploy_access.host_authorized_keys[rhel_vm_user]
           - agentic_guest_connection.ansible_host == agentic_vm.ip
           - agentic_guest_connection.ansible_user == rhel_vm_user
           - agentic_guest_connection.ansible_port | string == '22'
@@ -78,14 +86,25 @@
         quiet: true
         fail_msg: The profile and inventory must agree on both connections, provisioning access and network.
 
+    - name: Require one development identity for the deploying AAP
+      ansible.builtin.assert:
+        that:
+          - tra_names | length <= 1
+          - tra_domain_version is not defined or agentic_target == 'tra-dev'
+          - tra_domain_version is not defined or tra_domain_version is match('^v(0[1-9]|[1-9][0-9])\Z')
+          - tra_domain_version is not defined or tra_vm_name in [agentic_target, tra_new_name]
+        quiet: true
+        fail_msg: Resolve conflicting TRA-dev inventory names before deployment.
+
     - name: Allow reuse only of the same RHEL guest and owner
       ansible.builtin.assert:
         that:
-          - agentic_target in vm_catalog.get('rhel_vms', {}).get('hosts', [])
-          - agentic_target not in vm_catalog.get('aap_vms', {}).get('hosts', [])
-          - agentic_target not in vm_catalog.get('windows_vms', {}).get('hosts', [])
-          - agentic_target not in vm_catalog.get('linux_vms', {}).get('hosts', [])
-          - agentic_target not in vm_catalog.hypervisors.hosts
+          - tra_vm_name in vm_catalog.get('rhel_vms', {}).get('hosts', [])
+          - tra_vm_name not in vm_catalog.get('aap_vms', {}).get('hosts', [])
+          - tra_vm_name not in vm_catalog.get('windows_vms', {}).get('hosts', [])
+          - tra_vm_name not in vm_catalog.get('linux_vms', {}).get('hosts', [])
+          - tra_vm_name not in vm_catalog.hypervisors.hosts
+          - tra_guest.keys() | intersect(autodeploy_access.keys()) | length == 0
           - tra_guest.vm_os == 'rhel' and tra_guest.vm_hypervisor == tra_owner_name
           - tra_guest.vm is mapping and tra_vm_defaults | combine(tra_guest.vm) == tra_vm
           - tra_guest.ansible_connection | default('ssh') in ['ssh', 'ansible.builtin.ssh']
@@ -94,7 +113,7 @@
           - tra_guest.ansible_port | default(22) | string == '22'
         quiet: true
         fail_msg: An existing guest must match the development profile exactly.
-      when: agentic_target in tra_hosts
+      when: tra_vm_name in tra_hosts
 
     # Exclude only the verified guest from the shared uniqueness checks.
     # Preserve all other hosts, including the owner's other reservations.
@@ -102,9 +121,9 @@
       ansible.builtin.set_fact:
         tra_check_catalog: >-
           {{ vm_catalog | combine({'_meta': {'hostvars': tra_hosts | dict2items
-             | rejectattr('key', 'equalto', agentic_target) | items2dict}}) }}
+             | rejectattr('key', 'equalto', tra_vm_name) | items2dict}}) }}
         tra_request:
-          define_vm_name: "{{ agentic_target }}"
+          define_vm_name: "{{ tra_vm_name }}"
           define_vm_hypervisor: "{{ tra_owner_name }}"
           define_vm_os: "{{ tra_images[agentic_vm.image] }}"
           define_vm_range: dev_tra_misc
@@ -136,7 +155,7 @@
         quiet: true
         fail_msg: The development profile must match the guest generated by Define new VM.
       vars:
-        tra_generated: "{{ vm_definition.all.children.rhel_vms.hosts[agentic_target] }}"
+        tra_generated: "{{ vm_definition.all.children.rhel_vms.hosts[tra_vm_name] }}"
 
     - name: Expose the validated definition and whether Git already has that guest
       ansible.builtin.set_fact:
@@ -144,5 +163,5 @@
         # Inventory sync compares exact fields. Preserve an existing implicit hostname.
         tra_expected_host:
           vm_hypervisor: "{{ tra_owner_name }}"
-          vm: "{{ tra_guest.vm if agentic_target in tra_hosts else vm_definition.all.children.rhel_vms.hosts[agentic_target].vm }}"
-        tra_defined: "{{ agentic_target in tra_hosts }}"
+          vm: "{{ tra_guest.vm if tra_vm_name in tra_hosts else vm_definition.all.children.rhel_vms.hosts[tra_vm_name].vm }}"
+        tra_defined: "{{ tra_vm_name in tra_hosts }}"

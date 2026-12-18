@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Integrate the fresh TRA-dev installation — recorded 2026-12-18 11:12 CET
+
+The operator released the prior source-only restriction for new guests.
+Keep the logical identity stable while versioning VM resources. Use the
+existing Vault for account names in Git and render the approved inventory
+fields in AAP. A separate account credential was rejected. Existing disk
+and authentication data must survive repeats. Preserve the first suffix
+on a retained hypervisor. Combine the work in `fbf0bf4`, `f5bdb5c`,
+`7054d48` and `2156609` with `ef6d24e`. Do not replace the current
+runtime with older branches. Existing VM checks use the domain name and
+MAC addresses because a snapshot can change the active disk.
+
+The access, profile, peer, edge, domain, VM selection and key checks
+passed offline. Deployment and functional verification are separate.
+The current runtime combines versioned domain selection with protected access and the unified CMDB. The implementation commit is pending.
+
 ## Require the unified VM map for TRA-dev — recorded 2026-12-18 10:45 CET
 
 The user required `vms` as the permanent CMDB map for every owner.

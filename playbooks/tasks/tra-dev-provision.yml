@@ -19,7 +19,7 @@
   vars:
     vm_login: "{{ tra_login }}"
     vm_refresh_required: "{{ tra_defined }}"
-    define_vm_name: "{{ agentic_target }}"
+    define_vm_name: "{{ tra_definition.define_vm_name }}"
     vm_expected_host: "{{ tra_expected_host }}"
     vm_group: rhel_vms
 
@@ -27,7 +27,7 @@
   ansible.controller.job_launch:
     name: "{{ tra_job_ids.create }}"
     extra_vars:
-      deploy_vm_name: "{{ agentic_target }}"
+      deploy_vm_name: "{{ tra_definition.define_vm_name }}"
   register: tra_creation
   failed_when: tra_creation is failed or tra_creation.status | default('') != 'successful'
 
@@ -35,6 +35,6 @@
   ansible.controller.job_launch:
     name: "{{ tra_job_ids.setup }}"
     extra_vars:
-      vm_names: "{{ agentic_target }}"
+      vm_names: "{{ tra_definition.define_vm_name }}"
   register: tra_rhel
   failed_when: tra_rhel is failed or tra_rhel.status | default('') != 'successful'

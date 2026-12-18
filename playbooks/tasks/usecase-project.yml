@@ -98,6 +98,9 @@
           - usecase_stages == ['usecase-infra']
         quiet: true
 
+    - name: Read the protected service owner for the selected TRA-dev import
+      ansible.builtin.import_tasks: access-inputs.yml
+
     - name: Load the same protected settings as the VM deployment
       ansible.builtin.import_tasks: tra-dev-profile-inputs.yml
       vars:

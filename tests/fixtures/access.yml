@@ -1,0 +1,18 @@
+---
+# Synthetic inputs only. The loader tests encrypt this file before use.
+host_bootstrap_user: sample-bootstrap
+host_automation_user: automation
+host_users: [{name: sample-owner, groups: [wheel]}]
+host_authorized_keys:
+  automation: [synthetic]
+  sample-owner: [synthetic-personal]
+host_vm_key_owner: sample-owner
+tra_admin: {name: sample-owner, public_key: synthetic-personal}
+host_wheel_sudo_rule: sample-rule
+tra_service_user: sample-service
+aap_install_user: sample-installer
+aap_installer_postgresql_admin_username: sample-database
+aap_base_user: sample-base
+robot_ssh_keys: [{name: sample-bootstrap, public_key: synthetic}]
+aap_hypervisor_ssh_public_keys: [synthetic]
+host_certbot_email: sample@example.invalid

@@ -1,0 +1,12 @@
+---
+# The shared deployment verifies domain XML against the exact saved name
+# and MACs before CMDB registration. A snapshot can change the active disk.
+- name: Reject duplicate development domains or a stale legacy declaration
+  ansible.builtin.assert:
+    that:
+      - rhel_vm_tra_entries | length == 1
+      - rhel_vm_tra_guest.name is match('^tra-dev(?:-v(0[1-9]|[1-9][0-9]))?\Z')
+      - rhel_vm_tra_domains in [[], [rhel_vm_tra_guest.name]]
+      - rhel_vm_tra_guest.name != 'tra-dev' or rhel_vm_tra_domains == ['tra-dev']
+    quiet: true
+    fail_msg: Resolve competing TRA-dev domains or a stale unversioned registration before provisioning.

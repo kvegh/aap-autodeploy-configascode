@@ -62,7 +62,7 @@
   become: true
   no_log: true
   vars:
-    login_path: "/etc/nginx/{{ agentic_target }}.htpasswd"
+    login_path: "/etc/nginx/{{ tra_definition.define_vm_name }}.htpasswd"
   block:
     - name: Inspect the login path without following links
       ansible.builtin.stat:

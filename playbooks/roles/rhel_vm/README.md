@@ -24,8 +24,8 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
    DHCP host entry on `rhel_vm_network` (`community.libvirt.virt_net`
    `command: modify`, matched by MAC: MAC, address, name), copy of the image
    to `<rhel_vm_dir>/<name>.qcow2`, `qemu-img resize` to `disk_size`,
-   `virt-customize` (host name, `rhel_vm_user` with exactly
-   `rhel_vm_user_keys` and passwordless sudo, empty machine-id,
+   `virt-customize` (host name, `rhel_vm_user` with the declared and hypervisor
+   public keys and passwordless sudo, empty machine-id,
    `subscription-manager clean`, cloud-init removed, `copy_in` files, SELinux
    relabel), `community.libvirt.virt_install` (import, OS type `rhel9.0`,
    virtio, one NIC on `rhel_vm_network` with the MAC, started, autostart).
@@ -37,6 +37,12 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
    packages, reboot only if `dnf needs-restarting -r` asks for it. With
    `register: false` only the wait and the growth run.
 
+For TRA-dev the role checks that only one development domain uses the
+reserved name pattern. The shared deployment job verifies the existing domain name and MAC
+addresses before recording the guest. The active disk may be a snapshot
+overlay. The role refuses to create an unversioned TRA-dev guest.
+A new `tra-dev-vNN` entry keeps the original guest hostname through `fqdn`.
+
 ## Parameters
 
 `tasks/main.yml`:
@@ -45,7 +51,9 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
 |---|---|---|---|
 | `rhel_vm_list` | list of dict | required | VMs, entries below |
 | `rhel_vm_user` | str | required | account created in the image, login of the later plays |
-| `rhel_vm_user_keys` | list of str | required | its authorized SSH public keys, exactly these |
+| `rhel_vm_user_keys` | list of str | required | existing authorized SSH public keys |
+| `rhel_vm_key_owner` | str | required | existing personal wheel account on the hypervisor |
+| `rhel_vm_personal_users` | list of dict | required | declared personal accounts with name and groups |
 | `rhel_vm_domain` | str | required unless every entry has `fqdn` | host name default `<name>.<rhel_vm_domain>` |
 | `rhel_vm_image` | path | `/opt/images/rhel-9.9-x86_64-kvm.qcow2` | base image of entries without `image` |
 | `rhel_vm_dir` | path | `/opt/vms` | directory of the VM disks (vms pool) |
@@ -89,6 +97,8 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
             rhel_vm_list: "{{ myproject_vms }}"
             rhel_vm_user: ansible
             rhel_vm_user_keys: "{{ myproject_user_keys }}"
+            rhel_vm_key_owner: "{{ host_vm_key_owner }}"
+            rhel_vm_personal_users: "{{ host_users }}"
             rhel_vm_domain: demo.internal
 
     - name: Set up the new VMs (separate job, on their inventory hosts)
@@ -121,6 +131,31 @@ VM list entries (private configuration of the project):
         memory_mib: 2048
         image: /opt/images/rhel-9.4-x86_64-kvm.qcow2
         register: false
+
+## One outbound login key per hypervisor
+
+Before any new RHEL disk or DHCP change, `tasks/guest-key.yml` checks the
+declared account, its actual groups and its home. The personal account needs
+an existing owner-only `.ssh` directory (0700). Stage 12 prepares this
+account. An additional AAP can skip that stage, so the role checks it here.
+
+The [RHEL SSH system role](https://docs.redhat.com/en-us/documentation/red_hat_enterprise_linux/9/pdf/securing_networks/Red_Hat_Enterprise_Linux-9-Securing_networks-en-US.pdf#page=24)
+manages client settings. The [Ansible user module](https://docs.ansible.com/projects/ansible-core/2.20/collections/ansible/builtin/user_module.html)
+can generate a key, but neither operation locks both files across independent
+controllers through creation and verification. The role uses util-linux
+`runuser` to run `files/guest-key.sh` as the selected owner. Bash receives the
+home path and waits up to 30 seconds for a directory lock with `flock`. GNU
+`stat` checks permissions and links. OpenSSH creates an unencrypted Ed25519
+pair only if both files are absent. It verifies the public key against the
+private key on every use. A timeout, missing half, mismatch, wrong owner,
+unsafe permissions or link stops the job. Inspect the pair before retrying.
+Only the result and verified public key return to Ansible with logging off.
+The guest's existing [virt-customize](https://libguestfs.org/virt-customize.1.html)
+command receives one `--ssh-inject` option and selector for each distinct key
+line. Existing key restrictions stay in place, including restrictions on
+an already authorized hypervisor key.
+The offline shell test uses throwaway homes to exercise the same helper twice
+in parallel. See the [project checks](../../../README.md#hypervisor-access-to-new-rhel-guests).
 
 ## Idempotency and limits
 

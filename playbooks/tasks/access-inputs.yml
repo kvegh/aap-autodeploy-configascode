@@ -1,0 +1,57 @@
+---
+# Git readers must not see the account names. The SCM source reads only
+# inventory/. Import the separate access map with the job's existing Vault ID.
+- name: Read protected account settings from the selected CaC revision
+  no_log: true
+  vars:
+    access_path: "{{ cac_scratch.path | realpath }}/credentials/access.yml"
+    access_fields:
+      - host_bootstrap_user
+      - host_automation_user
+      - host_users
+      - host_authorized_keys
+      - host_vm_key_owner
+      - tra_admin
+      - host_wheel_sudo_rule
+      - tra_service_user
+      - aap_install_user
+      - aap_installer_postgresql_admin_username
+      - aap_base_user
+      - robot_ssh_keys
+      - aap_hypervisor_ssh_public_keys
+      - host_certbot_email
+  block:
+    - name: Require a regular file inside the selected credentials directory
+      ansible.builtin.assert:
+        that: access_path is file and access_path | realpath == access_path
+        quiet: true
+
+    - name: Read the access file header without decrypting its contents
+      ansible.builtin.slurp:
+        src: "{{ access_path }}"
+      register: access_encrypted
+
+    - name: Require a whole-file Vault document for account settings
+      ansible.builtin.assert:
+        that: (access_encrypted.content | b64decode).startswith('$ANSIBLE_VAULT;')
+        quiet: true
+
+    - name: Load access settings in a dedicated namespace
+      ansible.builtin.include_vars:
+        file: "{{ access_path }}"
+        name: autodeploy_access
+
+    - name: Require only the approved inventory fields and personal key owner
+      ansible.builtin.assert:
+        that:
+          - autodeploy_access.keys() | sort == access_fields | sort
+          - autodeploy_access.tra_admin.keys() | sort == ['name', 'public_key']
+          - autodeploy_access.tra_service_user is match('^[a-z_][a-z0-9_-]*\Z')
+          - autodeploy_access.tra_service_user not in ['root', autodeploy_access.host_automation_user]
+          - autodeploy_access.aap_base_user is string and autodeploy_access.aap_base_user | length > 0
+          - autodeploy_access.host_vm_key_owner not in ['root', autodeploy_access.host_automation_user]
+          - access_owners | length == 1 and 'wheel' in access_owners[0].groups
+          - autodeploy_access.host_authorized_keys[autodeploy_access.host_automation_user] | length > 0
+        quiet: true
+      vars:
+        access_owners: "{{ autodeploy_access.host_users | selectattr('name', 'equalto', autodeploy_access.host_vm_key_owner) | list }}"

@@ -51,8 +51,20 @@
         rhel_vm_list: "{{ vm_entries | selectattr('os', 'equalto', 'rhel') | list }}"
         rhel_vm_user: "{{ host_automation_user }}"
         rhel_vm_user_keys: "{{ host_authorized_keys[host_automation_user] }}"
+        rhel_vm_key_owner: "{{ host_vm_key_owner }}"
+        rhel_vm_personal_users: "{{ host_users }}"
         rhel_vm_domain: "{{ net_internal.domain }}"
       when: deploy_vm_name is not defined or rhel_vm_list | length > 0
+
+    - name: Apply the first AAP suffix after the assigned guest is available
+      ansible.builtin.include_tasks: tasks/hypervisor-hostname.yml
+      vars:
+        first_aap_version: "{{ autodeploy_deployment_version }}"
+      when:
+        - autodeploy_deployment_version is defined
+        - deploy_vm_name is defined and deploy_vm_name in groups.get('aap_vms', [])
+        - deploy_vm_name == 'aap' ~ aap_version_short ~ '-' ~ autodeploy_deployment_version
+        - hostvars[deploy_vm_name].vm_hypervisor == inventory_hostname
 
     - name: Create the missing Windows VMs
       ansible.builtin.include_role:

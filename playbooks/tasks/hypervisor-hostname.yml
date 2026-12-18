@@ -1,0 +1,25 @@
+---
+# Stage 20 runs before assignment. Preserve a matching suffix on repeat
+# setup and on later AAP deployments, even if the first VM was retired.
+- name: Read the current short hostname
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', platform]
+    filter: ansible_hostname
+
+- name: Select the hypervisor name from the current host and first assignment
+  ansible.builtin.import_tasks: hypervisor-name-selection.yml
+  vars:
+    current_short_name: "{{ ansible_facts.hostname }}"
+
+- name: Set the hypervisor hostname
+  ansible.builtin.hostname:
+    name: "{{ hypervisor_system_name }}"
+
+- name: Retain the DNS and inventory names as local aliases
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^{{ dns_host_ipv4 | regex_escape }}\s'
+    line: "{{ dns_host_ipv4 }} {{ [host_fqdn, host_short_name, hypervisor_system_name] | unique | join(' ') }}"
+    owner: root
+    group: root
+    mode: "0644"

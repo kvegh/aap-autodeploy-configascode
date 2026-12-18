@@ -55,12 +55,16 @@
         - name: Read the private inventory and encrypted profile at one revision
           ansible.builtin.import_tasks: tasks/private-repository-download.yml
 
+        - name: Read the protected Base accounts before checking the guest profile
+          ansible.builtin.import_tasks: tasks/access-inputs.yml
+
         - name: Load the protected profile and shared inventory
           ansible.builtin.import_tasks: tasks/tra-dev-load.yml
 
         - name: Check the profile against the shared VM definition and owner
           ansible.builtin.import_tasks: tasks/tra-dev-profile.yml
           vars:
+            tra_domain_version: "{{ tra_login.host.split('.')[1] }}"
             vm_catalog: "{{ tra_inventory.stdout | from_json }}"
 
         - name: Resolve the local AAP endpoint before changing the VM catalog
@@ -71,6 +75,7 @@
         - name: Verify the selected AAP version and the CCNG origin
           ansible.builtin.assert:
             that:
+              - tra_definition.define_vm_name in [agentic_target, agentic_target ~ '-' ~ agentic_deployment_version]
               - deployment_version | default(agentic_deployment_version) == agentic_deployment_version
               - agentic_public_dns_record == 'ccng.' ~ agentic_deployment_version
               - agentic_public_dns_zone == tra_mcp_rules.dns_zone

@@ -49,8 +49,7 @@
 #   aap_deployer_cac_dir            use case deployer tree in the private
 #                                   repository
 #   vm_name, vm_fqdn                AAP VM name (its creds file) and AAP name
-#   aap_base_user                   login; its password is the installer's
-#                                   admin password
+# From credentials/access.yml: the Base login and inventory account settings.
 # From credentials/: vaulted_aap_installer.gateway_admin_password, this AAP's
 # tokens (credentials/<vm_name>-creds.yml) and the secrets the trees refer to.
 # Given to the trees: aap_base_tokens (mcp).
@@ -64,7 +63,7 @@
     # Base owns the shared jobs; optional AutoDeploy keeps its own label.
     project_label: aap_base
     aap_hostname: "https://{{ vm_fqdn }}"
-    aap_username: "{{ aap_base_user }}"
+    aap_username: "{{ autodeploy_access.aap_base_user }}"
     aap_password: "{{ aap_base_password | default(vaulted_aap_installer.gateway_admin_password) }}"
     aap_validate_certs: true
     aap_configuration_secure_logging: true
@@ -95,6 +94,9 @@
 
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+    - name: Load account settings before resolving the Base login and inventory
+      ansible.builtin.import_tasks: tasks/access-inputs.yml
 
     - name: Load the shared secrets and this AAP's tokens
       ansible.builtin.include_vars:

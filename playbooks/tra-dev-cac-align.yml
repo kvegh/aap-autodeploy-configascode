@@ -56,6 +56,9 @@
             cac_download_revision: "{{ tra_align_branch.json.object.sha }}"
           check_mode: false
 
+        - name: Read the protected Base accounts before building the candidate
+          ansible.builtin.import_tasks: tasks/access-inputs.yml
+
         - name: Read original encrypted profile and shared credentials as bytes
           ansible.builtin.slurp:
             src: "{{ cac_scratch.path }}/{{ item }}"

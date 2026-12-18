@@ -6,10 +6,6 @@
   gather_facts: false
   vars:
     fixture_owner:
-      host_automation_user: automation
-      host_authorized_keys:
-        automation:
-          - synthetic-public
       ansible_connection: ssh
       ansible_host: 192.0.2.10
       ansible_port: 2222
@@ -70,7 +66,7 @@
               {{ fixture_profile.content | b64decode
                  | replace('rhel-9.4-', 'rhel-9.9-') | replace('192.0.2.99', '192.0.2.10')
                  | replace('ansible_user: legacy', 'ansible_user: automation') | replace('rhel_vm_user: legacy', 'rhel_vm_user: automation')
-                 | replace('legacy-public', 'synthetic-public') | replace('vaulted_legacy_login', 'vaulted_linux_login') }}
+                 | replace('legacy-public', 'synthetic') | replace('vaulted_legacy_login', 'vaulted_linux_login') }}
             plaintext: >-
               {{ aligned_plaintext if item == 'aligned' else
                  ((fixture_profile.content | b64decode | regex_replace('rhel_vm_network: internal', 'rhel_vm_network: other'))
@@ -78,6 +74,14 @@
                  ('\ncommand_center_fixture_marker: "!unsafe marker"\n' if item == 'tagged' else ''))) }}
           loop: [valid, tagged, drift, aligned]
           no_log: true
+
+        - name: Write the separate encrypted access source
+          ansible.builtin.copy:
+            content: "{{ lookup('ansible.builtin.file', 'fixtures/access.yml') | ansible.builtin.vault('fixture-password') }}"
+            dest: "{{ fixture_root.path }}/{{ item }}/credentials/access.yml"
+            decrypt: false
+            mode: "0600"
+          loop: [valid, tagged, drift, aligned]
 
         - name: Write only synthetic shared sources
           ansible.builtin.copy:

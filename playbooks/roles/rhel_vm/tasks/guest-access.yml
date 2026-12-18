@@ -1,0 +1,26 @@
+---
+# Never add an unrestricted duplicate of a key with existing login restrictions.
+- name: Require one verified public key and keep any existing restrictions
+  ansible.builtin.assert:
+    that:
+      - rhel_vm_guest_key.stdout_lines | length == 2
+      - rhel_vm_guest_key.stdout_lines[0] in ['created', 'reused']
+      - rhel_vm_guest_key.stdout_lines[1] is match('^ssh-ed25519 [A-Za-z0-9+/]{68}\Z')
+    quiet: true
+  no_log: true
+
+- name: Build a separate virt-customize injection for each guest key
+  ansible.builtin.set_fact:
+    rhel_vm_ssh_argv: >-
+      {%- set argv = [] -%}
+      {%- for key in effective_keys -%}
+      {%- set _ = argv.extend(['--ssh-inject', rhel_vm_user ~ ':string:' ~ key]) -%}
+      {%- endfor -%}
+      {{ argv }}
+  vars:
+    public_key: "{{ rhel_vm_guest_key.stdout_lines[1] }}"
+    declared_keys: "{{ (rhel_vm_user_keys | join('\n')).splitlines() | map('trim') | reject('equalto', '') | unique(case_sensitive=true) | list }}"
+    effective_keys: >-
+      {{ declared_keys if public_key.split()[1] in (declared_keys | join(' ')).split()
+         else (declared_keys | list) + [public_key] }}
+  no_log: true

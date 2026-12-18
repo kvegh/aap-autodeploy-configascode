@@ -27,3 +27,18 @@
   ansible.builtin.include_vars:
     file: "{{ tra_credentials }}/tra-dev.yml"
   no_log: true
+
+- name: Require the shared TRA service account in the development profile
+  ansible.builtin.assert:
+    that:
+      - tra_profile.agentic_user == autodeploy_access.tra_service_user
+      - tra_profile.agentic_home == '/home/' ~ autodeploy_access.tra_service_user
+      - tra_profile.command_center_user == autodeploy_access.tra_service_user
+      - tra_profile.command_center_shared_instructions_file == tra_profile.agentic_home ~ '/ccng-wd/AGENTS.md'
+      - agentic_user == tra_profile.agentic_user
+      - agentic_home == tra_profile.agentic_home
+      - command_center_user == tra_profile.command_center_user
+      - command_center_shared_instructions_file == tra_profile.command_center_shared_instructions_file
+    quiet: true
+    fail_msg: TRA-dev requires the shared CCNG service account and workspace.
+  no_log: true

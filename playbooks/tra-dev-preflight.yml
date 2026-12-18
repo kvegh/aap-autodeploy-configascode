@@ -32,6 +32,9 @@
         - name: Read one managed private repository revision
           ansible.builtin.import_tasks: tasks/private-repository-download.yml
 
+        - name: Read the protected Base accounts from the same revision
+          ansible.builtin.import_tasks: tasks/access-inputs.yml
+
         - name: Load the same inputs as the deployment entry
           ansible.builtin.import_tasks: tasks/tra-dev-load.yml
 

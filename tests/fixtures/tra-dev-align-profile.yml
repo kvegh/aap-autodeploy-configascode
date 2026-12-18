@@ -27,12 +27,12 @@ rhel_vm_network: internal
 agentic_ssh_private_key: '{{ vaulted_legacy_login }}'
 agentic_git_ssh_private_key: '{{ vaulted_existing_git_private }}'
 agentic_git_ssh_public_key: '{{ vaulted_existing_git_public }}'
-agentic_user: development
-agentic_home: /home/development
+agentic_user: sample-service
+agentic_home: /home/sample-service
 agentic_publish_https: true
 agentic_public_ipv4: 192.0.2.99
 agentic_public_fqdn: development.example.invalid
-command_center_user: development
+command_center_user: sample-service
 command_center_revision: main
 command_center_public_origin: https://development.example.invalid
-command_center_shared_instructions_file: /home/development/ccng-wd/AGENTS.md
+command_center_shared_instructions_file: /home/sample-service/ccng-wd/AGENTS.md

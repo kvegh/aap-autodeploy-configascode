@@ -55,7 +55,7 @@
         limit: "{{ tra_definition.define_vm_hypervisor }}"
         extra_vars:
           dns_record_name: "{{ agentic_public_dns_record }}"
-          proxy_guest: "{{ agentic_target }}"
+          proxy_guest: "{{ tra_definition.define_vm_name }}"
           proxy_port: "{{ command_center_port | int }}"
       register: tra_https_job
       failed_when: tra_https_job is failed or tra_https_job.status | default('') != 'successful'

@@ -1,0 +1,60 @@
+---
+- name: Require a single declared personal wheel account and the existing VM login keys
+  ansible.builtin.assert:
+    that:
+      - rhel_vm_key_owner is defined and rhel_vm_key_owner is string
+      - rhel_vm_key_owner is match('^[a-z_][a-z0-9_-]*\Z')
+      - rhel_vm_key_owner not in ['root', rhel_vm_user]
+      - owners | length == 1
+      - owners[0].groups is defined and owners[0].groups is not string and 'wheel' in owners[0].groups
+      - rhel_vm_user_keys is sequence and rhel_vm_user_keys is not string and rhel_vm_user_keys | length > 0
+    fail_msg: Select one existing personal wheel account and supply the normal VM access keys.
+    quiet: true
+  vars:
+    owners: "{{ rhel_vm_personal_users | selectattr('name', 'equalto', rhel_vm_key_owner) | list }}"
+  no_log: true
+
+- name: Resolve the selected account on this hypervisor
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ rhel_vm_key_owner }}"
+  no_log: true
+
+- name: Read current group membership including supplementary groups
+  ansible.builtin.command:
+    argv: [id, -Gn, --, "{{ rhel_vm_key_owner }}"]
+  register: rhel_vm_owner_groups
+  no_log: true
+  changed_when: false
+
+- name: Require the existing non-root wheel account with an absolute home directory
+  ansible.builtin.assert:
+    that:
+      - owner[1] | int > 0
+      - owner[4] is match('^/[^/]')
+      - "'wheel' in rhel_vm_owner_groups.stdout.split()"
+    quiet: true
+  vars:
+    owner: "{{ ansible_facts.getent_passwd[rhel_vm_key_owner] }}"
+  no_log: true
+
+# Multiple controllers can deploy at once. The user module cannot lock both
+# files from the first existence check through pair verification. See README.
+- name: Create or verify the dedicated pair under the personal account
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ rhel_vm_key_owner }}"
+      - --
+      - /bin/bash
+      - -s
+      - --
+      - "{{ ansible_facts.getent_passwd[rhel_vm_key_owner][4] }}"
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/guest-key.sh') }}"
+  register: rhel_vm_guest_key
+  changed_when: rhel_vm_guest_key.stdout_lines | first | default('') == 'created'
+  no_log: true
+
+- name: Combine the guest keys without changing the saved configuration
+  ansible.builtin.include_tasks: guest-access.yml

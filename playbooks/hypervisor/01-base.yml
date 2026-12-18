@@ -35,18 +35,8 @@
         name: "{{ epel_release_url }}"
         state: present
 
-    - name: Set the hostname
-      ansible.builtin.hostname:
-        name: "{{ host_short_name }}"
-
-    - name: Map the host names to the public address
-      ansible.builtin.lineinfile:
-        path: /etc/hosts
-        regexp: '^{{ dns_host_ipv4 | regex_escape }}\s'
-        line: "{{ dns_host_ipv4 }} {{ host_fqdn }} {{ host_short_name }}"
-        owner: root
-        group: root
-        mode: "0644"
+    - name: Set the initial host name or retain the first AAP suffix
+      ansible.builtin.import_tasks: ../tasks/hypervisor-hostname.yml
 
     - name: Set the timezone
       community.general.timezone:

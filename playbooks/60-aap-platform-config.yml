@@ -26,8 +26,7 @@
 #                                   the creds file is written to)
 #   aap_config_cac_dir              AAP config tree in the private repository
 #   vm_name, vm_fqdn                AAP VM name and AAP name
-#   aap_base_user                   login and token owner; its password is the
-#                                   installer's admin password
+# From credentials/access.yml: the Base login and token owner.
 # From credentials/all_creds.yml: vaulted_aap_installer.gateway_admin_password,
 # vaulted_redhat_subscription_client_id and _secret, vaulted_cac_vault_password
 # (to encrypt the tokens) and the secrets the tree refers to.
@@ -43,7 +42,7 @@
   become: false
   vars:
     aap_hostname: "https://{{ vm_fqdn }}"
-    aap_username: "{{ aap_base_user }}"
+    aap_username: "{{ autodeploy_access.aap_base_user }}"
     aap_password: "{{ aap_base_password | default(vaulted_aap_installer.gateway_admin_password) }}"
     aap_validate_certs: true
     # The token module also sets the fact aap_token, which the CoP roles would
@@ -79,6 +78,9 @@
 
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+    - name: Load the protected login before creating the first Gateway tokens
+      ansible.builtin.import_tasks: tasks/access-inputs.yml
 
     - name: Load the shared secrets
       ansible.builtin.include_vars:

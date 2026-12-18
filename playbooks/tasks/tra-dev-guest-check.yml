@@ -6,11 +6,13 @@
     that:
       - tra_ccng_hosts | map(attribute='name') | list == [agentic_target]
       - tra_ccng_hosts[0].enabled is true
+      - tra_ccng_variables.command_center_user == autodeploy_access.tra_service_user
+      - tra_ccng_variables.command_center_shared_instructions_file == '/home/' ~ autodeploy_access.tra_service_user ~ '/ccng-wd/AGENTS.md'
       - tra_ccng_variables.ansible_connection == 'ssh'
       - tra_ccng_variables.ansible_host == agentic_guest_connection.ansible_host
       - tra_ccng_variables.ansible_port | string == agentic_guest_connection.ansible_port | string
     quiet: true
-    fail_msg: The TRA-dev CCNG inventory must contain only the prepared development guest at its validated address.
+    fail_msg: The TRA-dev CCNG inventory must contain only the prepared development guest with the validated address and CCNG account.
   vars:
     tra_ccng_variables: "{{ tra_ccng_hosts[0].variables | from_yaml }}"
   no_log: true

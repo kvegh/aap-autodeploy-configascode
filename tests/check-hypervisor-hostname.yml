@@ -1,0 +1,38 @@
+---
+- name: Verify the first AAP names its owner without changing DNS
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    host_short_name: example
+  tasks:
+    - name: Allow initial host preparation before version assignment
+      ansible.builtin.import_tasks: ../playbooks/tasks/hypervisor-name-selection.yml
+      vars:
+        current_short_name: localhost
+    - name: Verify the initial name
+      ansible.builtin.assert:
+        that: hypervisor_system_name == 'example'
+    - name: Give the first AAP version to the hypervisor
+      ansible.builtin.import_tasks: ../playbooks/tasks/hypervisor-name-selection.yml
+      vars:
+        current_short_name: example
+        first_aap_version: v06
+    - name: Verify the first assignment
+      ansible.builtin.assert:
+        that: hypervisor_system_name == 'example-v06'
+    - name: Keep the suffix when a later AAP is installed
+      ansible.builtin.import_tasks: ../playbooks/tasks/hypervisor-name-selection.yml
+      vars:
+        current_short_name: example-v06
+        first_aap_version: v07
+    - name: Verify the first name did not change
+      ansible.builtin.assert:
+        that: hypervisor_system_name == 'example-v06'
+    - name: Reapply base configuration after the first assignment
+      ansible.builtin.import_tasks: ../playbooks/tasks/hypervisor-name-selection.yml
+      vars:
+        current_short_name: example-v06
+    - name: Verify repeated configuration retains the version
+      ansible.builtin.assert:
+        that: hypervisor_system_name == 'example-v06'

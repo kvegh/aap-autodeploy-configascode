@@ -1,0 +1,65 @@
+---
+# Synthetic domain metadata only. Never invoke libvirt or change a guest.
+- name: Set up independent TRA-dev domain cases
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Register the selected and existing domains
+      ansible.builtin.add_host:
+        name: "test-domain-{{ item.id }}"
+        groups: tra_domain_cases
+        tra_case: "{{ item }}"
+      loop:
+        - {id: fresh, existing: []}
+        - {id: repeat, existing: [tra-dev-v03]}
+        - {id: legacy, selected: tra-dev, existing: [tra-dev]}
+        - {id: stale, selected: tra-dev, existing: [], reject: Reject duplicate}
+        - {id: old, existing: [tra-dev], reject: Reject duplicate}
+        - {id: other, existing: [tra-dev-v04], reject: Reject duplicate}
+        - {id: both, existing: [tra-dev, tra-dev-v03], reject: Reject duplicate}
+        - {id: reserved, selected: tra-dev-v00, existing: [], reject: Reject duplicate}
+        - {id: duplicate, existing: [], duplicate: true, reject: Reject duplicate}
+        - {id: snapshot, existing: [tra-dev-v03], disk: active-overlay}
+        - {id: wrong-name, existing: [tra-dev-v03], domain: tra-dev-v04, reject: Require the exact}
+        - {id: mac, existing: [tra-dev-v03], mac: '52:54:00:11:22:ff', reject: Require the exact}
+
+- name: Exercise the development guard without a hypervisor
+  hosts: tra_domain_cases
+  gather_facts: false
+  connection: local
+  vars:
+    rhel_vm_tra_domains: "{{ tra_case.existing }}"
+    rhel_vm_tra_entries: >-
+      {{ [rhel_vm_tra_guest] + ([{'name': 'tra-dev'}] if tra_case.duplicate | default(false) else []) }}
+    rhel_vm_tra_guest:
+      name: "{{ tra_case.selected | default('tra-dev-v03') }}"
+      mac: '52:54:00:11:22:33'
+      os: rhel
+    vm_cmdb_xml: >-
+      <domain><name>{{ tra_case.domain | default(rhel_vm_tra_guest.name) }}</name>
+      <devices><disk><source file='/example/{{ tra_case.disk | default(rhel_vm_tra_guest.name) }}.qcow2'/></disk>
+      <interface><mac address='{{ tra_case.mac | default(rhel_vm_tra_guest.mac) }}'/></interface></devices></domain>
+  tasks:
+    - name: Check that the selected guest can be created or safely reused
+      block:
+        - name: Apply the exact domain guard
+          ansible.builtin.import_tasks: ../playbooks/roles/rhel_vm/tasks/tra-domain-check.yml
+
+        - name: Verify the real CMDB identity check also accepts a snapshot
+          ansible.builtin.import_tasks: ../playbooks/tasks/vm-cmdb-identity.yml
+          vars:
+            vm_cmdb_guest: "{{ rhel_vm_tra_guest }}"
+          when: rhel_vm_tra_guest.name in rhel_vm_tra_domains
+
+        - name: Require only matching development identities to pass
+          ansible.builtin.assert:
+            that: tra_case.reject is not defined
+            quiet: true
+      rescue:
+        - name: Require rejection at the expected guard
+          ansible.builtin.assert:
+            that:
+              - tra_case.reject is defined
+              - ansible_failed_task.name.startswith(tra_case.reject)
+            quiet: true

@@ -5,8 +5,9 @@
   ansible.builtin.assert:
     that:
       - tra_align_owner in vm_catalog.hypervisors.hosts
-      - tra_align_base.host_automation_user is string and tra_align_base.host_automation_user | length > 0
-      - tra_align_base.host_authorized_keys[tra_align_base.host_automation_user] | length > 0
+      - tra_align_base.keys() | intersect(autodeploy_access.keys()) | length == 0
+      - autodeploy_access.host_automation_user is string and autodeploy_access.host_automation_user | length > 0
+      - autodeploy_access.host_authorized_keys[autodeploy_access.host_automation_user] | length > 0
       - "'/opt/images/rhel-9.9-x86_64-kvm.qcow2' in tra_align_base.images_download | map(attribute='dest') | list"
       - tra_align_original.keys() | reject('match', '^(agentic_|command_center_|rhel_vm_)') | list == []
       - tra_align_original.agentic_hypervisor_connection is mapping
@@ -20,10 +21,10 @@
       {{ tra_align_original | combine({
            'agentic_vm': tra_align_original.agentic_vm | combine({'image':'/opt/images/rhel-9.9-x86_64-kvm.qcow2'}),
            'agentic_hypervisor_connection': tra_align_original.agentic_hypervisor_connection | combine({
-              'ansible_host':tra_align_address, 'ansible_user':tra_align_base.host_automation_user, 'ansible_port':tra_align_port}),
-           'agentic_guest_connection': tra_align_original.agentic_guest_connection | combine({'ansible_user':tra_align_base.host_automation_user}),
-           'rhel_vm_user':tra_align_base.host_automation_user,
-           'rhel_vm_user_keys':tra_align_base.host_authorized_keys[tra_align_base.host_automation_user],
+              'ansible_host':tra_align_address, 'ansible_user':autodeploy_access.host_automation_user, 'ansible_port':tra_align_port}),
+           'agentic_guest_connection': tra_align_original.agentic_guest_connection | combine({'ansible_user':autodeploy_access.host_automation_user}),
+           'rhel_vm_user':autodeploy_access.host_automation_user,
+           'rhel_vm_user_keys':autodeploy_access.host_authorized_keys[autodeploy_access.host_automation_user],
            'agentic_ssh_private_key':tra_align_reference.agentic_ssh_private_key
          }, {'agentic_public_ipv4':tra_align_address} if tra_align_original.agentic_publish_https | default(false) | bool else {}) }}
 

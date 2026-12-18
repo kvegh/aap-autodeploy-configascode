@@ -1,12 +1,49 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.26.0** retains the single `vms` map per hypervisor from 1.22.1.
+Version **1.27.0** retains the single `vms` map per hypervisor from 1.22.1.
 The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
 The previous `aap_vms` map remains in Git history. The inventory group
 keeps its name.
 Use the paired runtime and configuration revisions together. Keep deployment
 and retirement paused until the projects, inventory and affected Base jobs
 have been refreshed and checked on both controllers.
+
+## New TRA-dev installations
+
+Use the paired 1.27.0 configuration and Setup 0.12.0. Keep VM creation,
+retirement and use-case launches idle during the switch. Update the source
+inventory with the approved account variables from encrypted configuration
+before synchronizing Git. Apply Base content on the managed controllers.
+Verify the inventory after two synchronizations. The Git inventory no
+longer defines the protected account fields. AAP inventory readers can
+see the rendered names. Secrets and the personal administrator profile
+stay outside the inventory.
+
+The shared VM job verifies the existing hypervisor user's dedicated
+Ed25519 pair. It creates a pair only if both files are missing. It injects
+the public key when preparing a new RHEL disk. A rerun leaves existing
+guests alone. The hypervisor keeps the suffix of its first AAP until its
+operating system is rebuilt.
+
+The deploying AAP supplies the version for the shared inventory, CMDB,
+libvirt domain, DHCP reservation, disk and proxy login file. For example,
+the VM for version v03 is `tra-dev-v03`. Its logical name in Setup and the
+CCNG inventory remains `tra-dev`. Its guest hostname uses that logical
+name and the configured internal domain. Preserve the existing IP, MAC,
+Git identity and login inputs. Check the SSH host key after each rebuild.
+
+Only one development guest may own that address. The role rejects
+conflicting domains. It can reuse a matching original guest. After confirmed
+retirement, remove the obsolete inventory definition before requesting a
+new version. The deployment does not rename running VMs.
+
+Run `bash tests/check-rhel-vm-key.sh` with a non-root test account.
+Run `ansible-playbook -i localhost, tests/check-vm-deploy.yml` and repeat
+with `-e deploy_vm_name=demo`. Run the same offline command with
+`tests/check-hypervisor-hostname.yml`, `tests/check-tra-dev-domain.yml`,
+`tests/check-tra-dev-profile.yml` and `tests/check-tra-dev-edge.yml`.
+Expect zero unhandled failures. Verify actual key login, domain, DNS,
+service owner and AAP connections on the authorized deployment.
 
 The 1.22.1 offline checks passed on 2026-12-18 CET. Thirteen runtime
 suites and eight private suites covered the shared jobs, recorded names,

@@ -47,13 +47,13 @@
            and agentic_vm.image | default('') in
            owner.images_download | default([]) | map(attribute='dest') | list }}
       accounts: >-
-        {{ owner.host_automation_user | default('') != ''
-           and agentic_hypervisor_connection.ansible_user | default('') == owner.host_automation_user
-           and rhel_vm_user | default('') == owner.host_automation_user
-           and agentic_guest_connection.ansible_user | default('') == owner.host_automation_user }}
+        {{ autodeploy_access.host_automation_user | default('') != ''
+           and agentic_hypervisor_connection.ansible_user | default('') == autodeploy_access.host_automation_user
+           and rhel_vm_user | default('') == autodeploy_access.host_automation_user
+           and agentic_guest_connection.ansible_user | default('') == autodeploy_access.host_automation_user }}
       keys: >-
         {{ rhel_vm_user_keys | default([]) | length > 0
-           and rhel_vm_user_keys | default([]) == (owner.host_authorized_keys | default({})).get(rhel_vm_user | default(''), []) }}
+           and rhel_vm_user_keys | default([]) == (autodeploy_access.host_authorized_keys | default({})).get(rhel_vm_user | default(''), []) }}
       network: >-
         {{ address is match('^[0-9]+(?:\.[0-9]+){3}$') and pool.start is defined and pool.end is defined
            and address.split('.')[:3] == pool.start.split('.')[:3]
