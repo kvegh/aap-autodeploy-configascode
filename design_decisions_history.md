@@ -16,7 +16,9 @@ to check libvirt XML, nginx references and certificate ownership before
 removal. Hold concurrent edits during retirement. A retry can finish after
 the shared job removes the VM without contacting the former guest address.
 
-AutoDeploy 1.28.0 adds manual TRA-dev retirement to the existing use case. The implementation commit is pending.
+AutoDeploy 1.28.0 adds manual TRA-dev retirement to the existing use case.
+
+Implementation `652e91e4431475034161bc67c5ac412a0f9a1873` was verified on `main`.
 
 ## Integrate the fresh TRA-dev installation — recorded 2026-12-18 11:12 CET
 
