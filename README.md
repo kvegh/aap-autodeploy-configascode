@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.18.3** is in development. We are porting AutoDeploy stage by
+Version **1.18.4** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -251,6 +251,17 @@ other guest variables. This keeps the VM address, account and home directory
 available to the CaC while rejecting controller overrides. The encrypted
 fixture in `tests/check-tra-dev-inputs.yml` covers both cases.
 
+The VM job selects the MCP endpoint of the AAP that runs the job. The
+authenticated Gateway must match the configured AAP name and DNS zone.
+The AAP and development guest must use the same hypervisor. Before VM
+changes, the job resolves the inventory address rule and checks the
+private AAP range. Only the nested Setup run receives `TRA_AAP_MCP_URL`
+(`https://<private-address>:8448/mcp`) and `TRA_AAP_MCP_CA` (the complete
+AutoDeploy CA in PEM format). The protected profile reads the inherited
+`AAP_TOKEN` or `CONTROLLER_OAUTH_TOKEN` directly. Keep the token out of
+command arguments, artifacts and generated environment overrides.
+This selection covers the local AAP only.
+
 The VM job needs the Base repository writer, Vault and local AAP API
 credentials, the existing shared Setup reader and the protected development
 profile. Selection checks the target community Hub for `containers.podman`
@@ -269,10 +280,11 @@ The caller removes its temporary checkouts, collection directory and Vault
 password file on success or task failure.
 
 Run `ansible-playbook -i localhost,` with the project collections on
-`tests/check-tra-dev-jobs.yml`, `tests/check-tra-dev-profile.yml` and
-`tests/check-tra-dev-hub.yml`. Expect no unhandled failures. These synthetic
-checks cover shared-job drift, foreign inventory hosts, owner mismatch,
-profile replay and preservation of existing collection pins. The private
+`tests/check-tra-dev-jobs.yml`, `tests/check-tra-dev-profile.yml`,
+`tests/check-tra-dev-mcp.yml` and `tests/check-tra-dev-hub.yml`. Expect
+no unhandled failures. These synthetic checks cover shared-job drift,
+foreign inventory hosts, owner mismatch, profile replay, MCP endpoint
+selection, CA line breaks and preservation of existing collection pins. The private
 binding check also renders the actual CaC, validates the prerequisite
 workflow and executes the public Hub contract in check mode without API writes.
 
@@ -916,10 +928,10 @@ After the current primary/secondary AAP and TRA-dev milestone, provide a generic
 DNS A-record publisher job in Base with `aap_base`, using the existing DNS
 playbook. Configure a versioned CCNG endpoint such as `ccng.vNN.example.invalid`
 with matching DNS, HTTPS proxy, certificate and application origin. TRA-dev must
-also have authenticated MCP access to every AAP currently running. Endpoint and
-credential values stay in private CaC. Continuous discovery architecture and
-new credential sources are not selected. These requirements are recorded;
-their implementation has not started.
+also have authenticated MCP access to every AAP currently running. The
+local AAP selection above covers only the controller running the VM job.
+Access to other AAPs remains future work. Keep deployment data in private
+CaC. Continuous discovery and new credential sources remain undecided.
 
 The user separately requires shared VM deployment and retirement jobs to update
 the actual CMDB, independently of CaC inventory. Current `cmdb_state.yml` has

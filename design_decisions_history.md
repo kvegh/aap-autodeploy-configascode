@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Select the local AAP for TRA-dev MCP access — 2026-12-18 07:04 CET
+
+The user requires MCP access from TRA-dev to the AAPs in use. Start with
+the AAP running the VM job. The public route to its MCP port failed.
+The private address worked with the AutoDeploy CA. Reuse the authenticated
+Gateway identity, inventory rule and guest owner to select that address
+before registration. This avoids a fixed installation name or a new
+controller query. Stop on an inventory mismatch. Leave certificate checks
+enabled. Only the nested Setup command receives the URL and multiline CA.
+The protected profile reads the existing job token from its inherited
+environment. This avoids copying the token into command arguments.
+
+The 1.18.4 caller passed syntax checks. Two synthetic selections passed
+and seven mismatches stopped at the expected checks. The tests verify
+the endpoint path and CA line breaks. Live Setup and MCP acceptance remain
+pending. Discovery of additional controllers is outside this change.
+
 ## Resolve guest profile references during TRA-dev selection — 2026-12-17 23:59 CET
 
 The launcher stopped at the protected input check before assignment.

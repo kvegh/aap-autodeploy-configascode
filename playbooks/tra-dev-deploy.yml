@@ -54,6 +54,11 @@
           vars:
             vm_catalog: "{{ tra_inventory.stdout | from_json }}"
 
+        - name: Resolve the local AAP endpoint before changing the VM catalog
+          ansible.builtin.import_tasks: tasks/tra-dev-mcp.yml
+          vars:
+            vm_catalog: "{{ tra_inventory.stdout | from_json }}"
+
         - name: Require protected Setup access and the selected development identity
           ansible.builtin.assert:
             that:
@@ -123,7 +128,8 @@
         - name: Configure the prepared guest before the separate CCNG job
           ansible.builtin.command:
             argv: "{{ tra_command }}"
-          environment: "{{ tra_setup_environment }}"
+          environment: "{{ tra_setup_environment | combine(tra_mcp_environment) }}"
+          no_log: true
           changed_when: true
         # CCNG uses hosts: all. Refuse an extra inventory host before the
         # workflow can start its separate software deployment node.

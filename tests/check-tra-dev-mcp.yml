@@ -1,0 +1,77 @@
+---
+- name: Register synthetic AAP selections without launching jobs
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Set up independent gateway and inventory combinations
+      ansible.builtin.add_host:
+        name: "test-{{ item.id }}"
+        groups: tra_mcp_cases
+        mcp_case: "{{ item }}"
+      loop:
+        - {id: first, expected: 'https://10.23.9.105:8448/mcp'}
+        - {id: second, gateway: 'aap27.v12.example.invalid:443/', expected: 'https://10.23.9.112:8448/mcp'}
+        - {id: zone, gateway: aap27.v05.other.invalid, reject: Match the authenticated}
+        - {id: release, gateway: aap26.v05.example.invalid, reject: Match the authenticated}
+        - {id: missing, gateway: aap27.v06.example.invalid, reject: Match the authenticated}
+        - {id: owner, owner: another-owner, reject: Match the authenticated}
+        - {id: guest-ip, address: 10.23.9.123, reject: Match the authenticated}
+        - {id: range, end: 10.23.9.103, reject: Require a private}
+        - {id: public, prefix: 192.0.2, reject: Require a private}
+
+- name: Check selection of exactly one private endpoint for Setup
+  hosts: tra_mcp_cases
+  gather_facts: false
+  connection: local
+  vars:
+    cac_scratch:
+      path: "{{ playbook_dir }}/fixtures/tra-dev-mcp"
+    tra_login:
+      host: "https://{{ mcp_case.gateway | default('aap27.v05.example.invalid') }}"
+    tra_definition:
+      define_vm_hypervisor: test-owner
+    test_prefix: "{{ mcp_case.prefix | default('10.23.9') }}"
+    test_vm:
+      vm_hypervisor: "{{ mcp_case.owner | default('test-owner') }}"
+      vm:
+        ip: "{{ mcp_case.address | default('{{ vm_address }}') }}"
+        fqdn: "{{ '{{ vm_fqdn }}' }}"
+    vm_catalog:
+      aap_vms: {hosts: [aap27-v05, aap27-v12]}
+      rhel_vms: {hosts: [aap27-v05, aap27-v12]}
+      _meta:
+        hostvars:
+          test-owner:
+            net_internal:
+              address: "{{ test_prefix }}.1"
+              aap_address_range:
+                start: "{{ test_prefix }}.100"
+                end: "{{ mcp_case.end | default(test_prefix ~ '.199') }}"
+          aap27-v05: "{{ test_vm }}"
+          aap27-v12: "{{ test_vm }}"
+    expected_ca: |
+      -----BEGIN CERTIFICATE-----
+      c2FtcGxl
+      -----END CERTIFICATE-----
+  tasks:
+    - name: Exercise the caller's inventory loader and selection
+      block:
+        - name: Resolve the selected private MCP connection
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-mcp.yml
+
+        - name: Verify the exact MCP path, CA line breaks and absence of additional credentials
+          ansible.builtin.assert:
+            that:
+              - mcp_case.reject is not defined
+              - >-
+                tra_mcp_environment == {'TRA_AAP_MCP_URL': mcp_case.expected, 'TRA_AAP_MCP_CA': expected_ca}
+            quiet: true
+      rescue:
+        - name: Require each mismatch to fail at its intended boundary
+          ansible.builtin.assert:
+            that:
+              - mcp_case.reject is defined
+              - ansible_failed_task.name.startswith(mcp_case.reject)
+              - tra_mcp_environment is not defined
+            quiet: true

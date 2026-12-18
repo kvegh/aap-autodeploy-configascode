@@ -1,0 +1,6 @@
+---
+# Synthetic PEM framing only. No TLS connection.
+autodeploy_ca_cert: |
+  -----BEGIN CERTIFICATE-----
+  c2FtcGxl
+  -----END CERTIFICATE-----
