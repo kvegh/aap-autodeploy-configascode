@@ -11,7 +11,7 @@
 #
 # The new AAP VM also gets its file in the private CaC inventory,
 # inventory/vms/<vm_name>.yml: the host in groups rhel_vms and aap_vms with
-# vm_hypervisor; all other values come from group_vars/aap_vms. The file is
+# vm_hypervisor and vm_fqdn. Remaining values come from group_vars/aap_vms. The file is
 # created when it is missing, also on a rerun.
 #
 # Inventory: run with the AAP launch limit set to one host of group
@@ -24,6 +24,7 @@
 #   cmdb_state_path        path of cmdb_state.yml in that repository
 #   cmdb_file_comment      fixed comment block written at the top of the file
 #   aap_version_short      AAP version in VM names, for example 27
+#   vm_fqdn                existing inventory rule evaluated with the selected aap_vm_version
 #   counter_git_username   GitHub account that owns the token
 #   counter_git_token      token with contents write access to that repository
 #
@@ -61,19 +62,6 @@
       {{ cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'contains', cmdb_vm_name)
          | map(attribute='key') | list }}
     vm_file_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/inventory/vms/{{ cmdb_vm_name }}.yml"
-    vm_file_content: |
-      ---
-      # Written by stage 30. The AAP VM {{ cmdb_vm_name }}; its values come from
-      # group_vars/aap_vms. Deleted by the instance retire.
-      all:
-        children:
-          rhel_vms:
-            hosts:
-              {{ cmdb_vm_name }}:
-          aap_vms:
-            hosts:
-              {{ cmdb_vm_name }}:
-                vm_hypervisor: {{ inventory_hostname }}
   tasks:
     - name: Read cmdb_state.yml and its blob SHA
       ansible.builtin.uri:
@@ -115,6 +103,24 @@
         fail_msg: Check the prior retirement and the version counter before assigning a new AAP.
       when: autodeploy_rebuild | default(false) | bool
 
+    - name: Plan the recorded AAP hostname and reservation
+      ansible.builtin.import_tasks: tasks/cmdb-aap-reservation.yml
+
+    - name: Read the AAP VM's inventory file
+      ansible.builtin.uri:
+        url: "{{ vm_file_api_url }}?ref={{ cac_repository_ref }}"
+        status_code: [200, 404]
+      register: vm_file
+      check_mode: false
+      no_log: true
+
+    - name: Require existing inventory to match the selected AAP and owner
+      ansible.builtin.assert:
+        that: (vm_file.json.content | b64decode | from_yaml) == (vm_file_content | from_yaml)
+        fail_msg: Check the existing VM inventory and reservation before deploying.
+        quiet: true
+      when: vm_file.status == 200
+
     - name: Write the next number and the new AAP VM
       ansible.builtin.uri:
         url: "{{ cmdb_api_url }}"
@@ -125,22 +131,9 @@
           branch: "{{ cac_repository_ref }}"
           sha: "{{ cmdb_file.json.sha }}"
           content: >-
-            {{ (cmdb_file_comment ~ (cmdb_data
-            | combine({'autodeploy_deployment_counter_next': cmdb_number | int + 1,
-                       'hypervisors': {inventory_hostname: {'vms':
-                         cmdb_vms | combine({cmdb_vm_name: {'kind': 'aap', 'roles': ['guest'], 'usecases': []}})}}},
-                      recursive=true)
-            | to_nice_yaml(indent=2))) | b64encode }}
+            {{ (cmdb_file_comment ~ (cmdb_after_reservation | to_nice_yaml(indent=2))) | b64encode }}
       changed_when: true
       when: cmdb_rerun_number == ''
-      no_log: true
-
-    - name: Read the AAP VM's inventory file
-      ansible.builtin.uri:
-        url: "{{ vm_file_api_url }}?ref={{ cac_repository_ref }}"
-        status_code: [200, 404]
-      register: vm_file
-      check_mode: false
       no_log: true
 
     - name: Create the AAP VM's inventory file

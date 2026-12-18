@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Store the full VM hostname in CaC and the CMDB — recorded 2026-12-18 06:53 CET
+
+The user chose two uses for the same fully qualified domain name (FQDN).
+The inventory configures the VM. The CMDB describes the server for other
+jobs. A reservation can precede a successful deployment. It does not prove
+that a guest is running or that DNS resolves.
+
+Stage 30 selects the VM name and evaluates the existing inventory rule.
+Save the result as vm_fqdn on the AAP host and fqdn in the CMDB.
+RHEL guest definitions save vm.fqdn. Preserve existing implicit RHEL
+defaults and avoid inventing a domain for Windows. The temporary AAP stays
+outside both records. Its use case launcher and the managed deployment
+checks read the selected AAP address from the CMDB. Reconstructing the
+address from the current zone could redirect a job after a rule change.
+
+Offline tests covered new and repeated reservations, conflicts, guest
+definitions, the TRA-dev profile, primary selection, use case assignments
+and retirement. The private comparison preserved previous settings. Rollout
+and live tests remain pending. The protected profile did not change.
+
 ## Keep the TRA-dev loader in the unified CMDB branch — 2026-12-18 05:58 CET
 
 The isolated 1.19.0 branch now includes the 1.18.3 profile fix from

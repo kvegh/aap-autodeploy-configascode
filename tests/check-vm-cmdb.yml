@@ -8,6 +8,7 @@
     vm_cmdb_owner: owner-one
     vm_cmdb_kind: rhel
     vm_cmdb_action: deploy
+    default_rhel: {kind: rhel, fqdn: guest-one.internal.example}
     baseline:
       autodeploy_deployment_counter_next: 49
       usecase_catalog: {sample: {project_label: sample}}
@@ -15,7 +16,7 @@
         owner-one:
           setting: preserved
           vms:
-            aap27-v48: {kind: aap, roles: [primary], usecases: [sample]}
+            aap27-v48: {kind: aap, fqdn: aap27.v48.example.invalid, roles: [primary], usecases: [sample]}
             other: {kind: windows}
         owner-two:
           vms: {remote: {kind: rhel}}
@@ -24,6 +25,8 @@
       ansible.builtin.add_host:
         name: "{{ item }}"
         groups: hypervisors
+        net_internal:
+          domain: "{{ 'internal.example' if item == 'owner-one' else 'remote.example' }}"
       loop: [owner-one, owner-two]
 
     - name: Add synthetic guest inventory hosts
@@ -31,12 +34,18 @@
         name: "{{ item.name }}"
         groups: "{{ ['vms', item.os ~ '_vms'] + (['aap_vms'] if item.name == 'aap27-v48' else []) }}"
         vm_os: "{{ item.os }}"
+        vm: "{{ item.vm | default({}) }}"
         vm_hypervisor: owner-one
       loop:
         - {name: guest-one, os: rhel}
+        - {name: guest-two, os: rhel, vm: {fqdn: custom.apps.example}}
+        - {name: win-two, os: windows, vm: {fqdn: desktop.ad.example}}
+        - {name: invalid-name, os: rhel, vm: {fqdn: invalid..example}}
+        - {name: short-name, os: windows, vm: {fqdn: short}}
+        - {name: ip-name, os: rhel, vm: {fqdn: 192.0.2.1}}
         - {name: win-one, os: windows}
         - {name: appliance, os: linux}
-        - {name: aap27-v48, os: rhel}
+        - {name: aap27-v48, os: rhel, vm: {fqdn: aap27.v48.example.invalid}}
 
     - name: Use a synthetic unified CMDB
       ansible.builtin.set_fact:
@@ -45,10 +54,10 @@
     - name: Plan RHEL registration
       ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
 
-    - name: Check minimal registration and preservation
+    - name: Check the RHEL role default and preserve other records
       ansible.builtin.assert:
         that:
-          - vm_cmdb_desired.hypervisors['owner-one'].vms['guest-one'] == {'kind':'rhel'}
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['guest-one'] == default_rhel
           - vm_cmdb_desired.hypervisors['owner-one'].vms['aap27-v48'] == baseline.hypervisors['owner-one'].vms['aap27-v48']
           - vm_cmdb_desired.hypervisors['owner-two'] == baseline.hypervisors['owner-two']
           - vm_cmdb_desired.usecase_catalog == baseline.usecase_catalog
@@ -68,6 +77,39 @@
         that: vm_cmdb_desired == vm_cmdb_data
         quiet: true
 
+    - name: Backfill a matching RHEL record created before FQDN registration
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_data: "{{ baseline | combine({'hypervisors': {'owner-one': {'vms': {'guest-one': {'kind': 'rhel'}}}}}, recursive=true) }}"
+
+    - name: Require only the missing guest FQDN to change
+      ansible.builtin.assert:
+        that: vm_cmdb_desired == vm_cmdb_data
+        quiet: true
+
+    - name: Use the selected RHEL guest's explicit hostname instead of the owner domain
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_name: guest-two
+
+    - name: Require the exact RHEL override without leaking it to another guest
+      ansible.builtin.assert:
+        that:
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['guest-two'] == {'kind':'rhel', 'fqdn':'custom.apps.example'}
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['guest-one'] == default_rhel
+        quiet: true
+
+    - name: Use the selected Windows guest's explicit hostname
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_name: win-two
+        vm_cmdb_kind: windows
+
+    - name: Require the exact Windows FQDN
+      ansible.builtin.assert:
+        that: vm_cmdb_desired.hypervisors['owner-one'].vms['win-two'] == {'kind':'windows', 'fqdn':'desktop.ad.example'}
+        quiet: true
+
     - name: Plan Windows registration
       ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
       vars:
@@ -78,7 +120,7 @@
       ansible.builtin.assert:
         that:
           - vm_cmdb_desired.hypervisors['owner-one'].vms['win-one'] == {'kind':'windows'}
-          - vm_cmdb_desired.hypervisors['owner-one'].vms['guest-one'] == {'kind':'rhel'}
+          - vm_cmdb_desired.hypervisors['owner-one'].vms['guest-one'] == default_rhel
         quiet: true
 
     - name: Preserve the Windows record during the later RHEL retirement
@@ -148,12 +190,30 @@
         that: vm_cmdb_desired == vm_cmdb_data
         quiet: true
 
-    - name: Check ownership and kind rejection cases
+    - name: Keep the saved Windows FQDN when the role supplies no hostname
+      ansible.builtin.include_tasks: ../playbooks/tasks/vm-cmdb-plan.yml
+      vars:
+        vm_cmdb_name: win-one
+        vm_cmdb_kind: windows
+        vm_cmdb_data: "{{ baseline | combine({'hypervisors': {'owner-one': {'vms': {'win-one': saved_windows}}}}, recursive=true) }}"
+        saved_windows: {kind: windows, fqdn: previous.ad.example}
+
+    - name: Require the saved Windows FQDN without inferring one from the hypervisor
+      ansible.builtin.assert:
+        that: vm_cmdb_desired.hypervisors['owner-one'].vms['win-one'].fqdn == 'previous.ad.example'
+        quiet: true
+
+    - name: Check ownership, identity and kind rejection cases
       ansible.builtin.include_tasks: check-vm-cmdb-reject.yml
       loop:
         - {name: duplicate, patch: {hypervisors: {owner-one: {vms: {guest-one: {kind: rhel}}}, owner-two: {vms: {guest-one: {kind: rhel}}}}}}
         - {name: wrong-owner, patch: {hypervisors: {owner-two: {vms: {guest-one: {kind: rhel}}}, owner-one: {vms: {}}}}}
         - {name: wrong-kind, patch: {hypervisors: {owner-one: {vms: {guest-one: {kind: windows}}}}}}
+        - {name: changed-aap, guest: aap27-v48, patch: {hypervisors: {owner-one: {vms: {aap27-v48: {kind: aap, fqdn: wrong.example}}}}}}
+        - {name: changed-name, patch: {hypervisors: {owner-one: {vms: {guest-one: {kind: rhel, fqdn: wrong.example}}}}}}
+        - {name: empty-label, patch: {}, guest: invalid-name}
+        - {name: no-domain, patch: {}, guest: short-name, kind: windows}
+        - {name: ip-address, patch: {}, guest: ip-name}
         - {name: legacy, patch: {hypervisors: {owner-one: {aap_vms: {}}}}}
         - {name: malformed, patch: {hypervisors: {owner-one: {vms: []}}}}
         - {name: unexpected-metadata, patch: {hypervisors: {owner-one: {vms: {guest-one: {kind: rhel, roles: [primary]}}}}}}

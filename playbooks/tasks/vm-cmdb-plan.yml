@@ -42,7 +42,9 @@
       - >-
         (vm_cmdb_is_aap and vm_cmdb_existing.get('kind') == 'aap') or
         (vm_cmdb_is_aap and vm_cmdb_action == 'retire' and vm_cmdb_aap_retirement | default(false) | bool and vm_cmdb_existing == {}) or
-        (not vm_cmdb_is_aap and vm_cmdb_existing in [{}, {'kind': vm_cmdb_kind}])
+        (not vm_cmdb_is_aap and (vm_cmdb_existing == {} or
+         (vm_cmdb_existing.get('kind') == vm_cmdb_kind and vm_cmdb_existing.keys() | difference(['kind', 'fqdn']) | length == 0)))
+      - vm_cmdb_action != 'deploy' or not vm_cmdb_is_aap or vm_cmdb_existing.fqdn == hostvars[vm_cmdb_name].vm.fqdn
       - vm_cmdb_action != 'retire' or not vm_cmdb_is_aap or vm_cmdb_aap_retirement | default(false) | bool
       - vm_cmdb_is_aap or vm_cmdb_name is not match('^aap[0-9]+-v[0-9]+$')
     quiet: true
@@ -52,14 +54,42 @@
     vm_cmdb_existing: "{{ vm_cmdb_data.hypervisors[vm_cmdb_owner].vms.get(vm_cmdb_name, {}) }}"
 
 - name: Plan only this generic VM record and preserve every other CMDB value
-  ansible.builtin.set_fact:
-    vm_cmdb_desired: >-
-      {{ vm_cmdb_data | combine({'hypervisors': vm_cmdb_data.hypervisors | combine({vm_cmdb_owner:
-         vm_cmdb_data.hypervisors[vm_cmdb_owner] | combine({'vms': vm_cmdb_vms_after})})}) }}
   vars:
     vm_cmdb_vms: "{{ vm_cmdb_data.hypervisors[vm_cmdb_owner].vms }}"
     vm_cmdb_is_aap: "{{ vm_cmdb_name in groups.get('aap_vms', []) }}"
-    vm_cmdb_vms_after: >-
-      {{ vm_cmdb_vms if vm_cmdb_is_aap else
-         (vm_cmdb_vms | combine({vm_cmdb_name: {'kind': vm_cmdb_kind}}) if vm_cmdb_action == 'deploy' else
-          vm_cmdb_vms | dict2items | rejectattr('key', 'equalto', vm_cmdb_name) | items2dict) }}
+    vm_cmdb_existing: "{{ vm_cmdb_vms.get(vm_cmdb_name, {}) }}"
+    vm_cmdb_config: "{{ hostvars[vm_cmdb_name].vm }}"
+    vm_cmdb_domain: "{{ hostvars[vm_cmdb_owner].net_internal.domain }}"
+    # Match rhel_vm's --hostname rule. Windows has no implicit guest domain.
+    vm_cmdb_dns: >-
+      {{ {'fqdn': vm_cmdb_config.fqdn} if vm_cmdb_config.fqdn is defined else
+         {'fqdn': vm_cmdb_name ~ '.' ~ vm_cmdb_domain} if vm_cmdb_kind == 'rhel' else {} }}
+    vm_cmdb_record: "{{ vm_cmdb_existing | combine({'kind': vm_cmdb_kind}, vm_cmdb_dns) }}"
+  block:
+    - name: Require a valid guest FQDN and refuse a silent rename
+      ansible.builtin.assert:
+        that:
+          - vm_cmdb_config is mapping
+          - vm_cmdb_kind != 'rhel' or vm_cmdb_config.fqdn is defined or vm_cmdb_domain is string
+          - vm_cmdb_existing.fqdn is undefined or vm_cmdb_existing.fqdn == vm_cmdb_record.fqdn
+          - >-
+            vm_cmdb_record.fqdn is undefined or
+            (vm_cmdb_record.fqdn is string and vm_cmdb_record.fqdn | length <= 253 and
+             '.' in vm_cmdb_record.fqdn and vm_cmdb_record.fqdn is not match('^[0-9.]+$') and
+             vm_cmdb_record.fqdn.split('.') | reject('match', dns_label) | list | length == 0)
+        quiet: true
+        fail_msg: Check the selected VM's configured hostname and its existing CMDB entry before registration.
+      vars:
+        dns_label: '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z'
+      when: vm_cmdb_action == 'deploy' and not vm_cmdb_is_aap
+
+    - name: Add or remove the selected guest without modifying AAP reservations
+      ansible.builtin.set_fact:
+        vm_cmdb_desired: >-
+          {{ vm_cmdb_data | combine({'hypervisors': vm_cmdb_data.hypervisors | combine({vm_cmdb_owner:
+             vm_cmdb_data.hypervisors[vm_cmdb_owner] | combine({'vms': vm_cmdb_vms_after})})}) }}
+      vars:
+        vm_cmdb_vms_after: >-
+          {{ vm_cmdb_vms if vm_cmdb_is_aap else
+             (vm_cmdb_vms | combine({vm_cmdb_name: vm_cmdb_record}) if vm_cmdb_action == 'deploy' else
+              vm_cmdb_vms | dict2items | rejectattr('key', 'equalto', vm_cmdb_name) | items2dict) }}

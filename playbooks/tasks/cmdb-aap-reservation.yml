@@ -1,0 +1,54 @@
+---
+# Stage 30 runs on the hypervisor before the VM inventory file exists.
+# Render the same vm_fqdn as the VM by supplying the selected version.
+- name: Prepare the AAP reservation from the inventory naming rule
+  ansible.builtin.set_fact:
+    cmdb_reservation:
+      kind: aap
+      fqdn: "{{ vm_fqdn }}"
+      roles: [guest]
+      usecases: []
+  vars:
+    aap_vm_version: "v{{ '%02d' | format(cmdb_number | int) }}"
+  no_log: true
+
+- name: Check the hostname before writing the reservation
+  ansible.builtin.import_tasks: cmdb-aap-target.yml
+  vars:
+    cmdb_target_name: "{{ cmdb_vm_name }}"
+    cmdb_target_record: "{{ cmdb_reservation }}"
+
+- name: Preserve the original hostname on a deployment retry
+  ansible.builtin.assert:
+    that: cmdb_vms[cmdb_vm_name].fqdn | default('') == cmdb_reservation.fqdn
+    fail_msg: The AAP reservation and inventory disagree. Verify the recorded hostname before retrying.
+    quiet: true
+  when: cmdb_rerun_number != ''
+
+- name: Add only the new reservation and advance its counter
+  ansible.builtin.set_fact:
+    cmdb_after_reservation: "{{ cmdb_data | combine(reservation_update, recursive=true) }}"
+  vars:
+    reservation_update:
+      autodeploy_deployment_counter_next: "{{ cmdb_number | int + 1 }}"
+      hypervisors: "{{ {inventory_hostname: {'vms': {cmdb_vm_name: cmdb_reservation}}} }}"
+  when: cmdb_rerun_number == ''
+  no_log: true
+
+- name: Keep the configured name with the AAP inventory host
+  ansible.builtin.set_fact:
+    vm_file_content: |
+      ---
+      # Stage 30 records the AAP VM owner and FQDN here.
+      # AAP instance retirement removes this file.
+      all:
+        children:
+          rhel_vms:
+            hosts:
+              {{ cmdb_vm_name }}:
+          aap_vms:
+            hosts:
+              {{ cmdb_vm_name }}:
+                vm_hypervisor: {{ inventory_hostname }}
+                vm_fqdn: {{ cmdb_reservation.fqdn }}
+  no_log: true

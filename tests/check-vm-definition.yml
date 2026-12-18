@@ -23,7 +23,9 @@
         - {id: aap-mac-conflict, mac: "{{ '52:54:00' | community.general.random_mac(seed='firstaap27-v43') }}", reject: Check existing}
         - {id: rhel99, disk: '30', ip: 192.0.2.80}
         - {id: rhel94, os: rhel-9.4, ip: 192.0.2.99, cpu: 256, ram: 1048576}
-        - {id: bios, os: windows-2022, cpu: 1, ram: 512}
+        - {id: invalid-domain, domain: invalid..example, reject: Require the selected}
+        - {id: blank-domain, domain: '', reject: Require the selected}
+        - {id: bios, os: windows-2022, cpu: 1, ram: 512, domain: ''}
         - {id: uefi, os: windows-2025, disk: ''}
         - {id: bad-owner, owner: other, reject: Require an inventory}
         - {id: arbitrary-image, os: /tmp/other.qcow2, reject: Require an inventory}
@@ -88,6 +90,7 @@
               - {dest: /opt/images/windows-server-2022.qcow2}
               - {dest: /opt/images/windows-server-2025.qcow2}
             net_internal:
+              domain: "{{ vm_case.domain | default('example.invalid') }}"
               address: 192.0.2.1
               netmask: 255.255.255.0
               mac: '52:54:00:00:00:01'
@@ -166,10 +169,11 @@
           uefi: {image: /opt/images/windows-server-2025.qcow2, osinfo: win2k25, uefi: true}
         nic: {mac: "{{ mac }}", ip: "{{ define_vm_address }}"}
         network: "{{ {'nics': [nic | combine({'network': 'internal'})]} if windows else nic }}"
+        dns: "{{ {} if windows else {'fqdn': 'demo.example.invalid'} }}"
         capacity: {vcpus: "{{ define_vm_vcpus | int }}", memory_mib: "{{ define_vm_memory_mib | int }}"}
         entry:
           vm_hypervisor: first
-          vm: "{{ images[vm_case.id] | combine(network, capacity) }}"
+          vm: "{{ images[vm_case.id] | combine(network, dns, capacity) }}"
         expected:
           all:
             children: "{{ {guest_group: {'hosts': {'demo': entry}}} }}"

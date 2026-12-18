@@ -10,7 +10,7 @@
   no_log: true
   vars:
     acceptance_login:
-      aap_hostname: "https://{{ acceptance_primary | replace('-', '.') }}.{{ acceptance_dns.dns_zone }}"
+      aap_hostname: "{{ cmdb_target_url }}"
       aap_token: "{{ acceptance_credentials['vaulted_' ~ (acceptance_primary | replace('-', '_')) ~ '_mcp_token'] }}"
       aap_validate_certs: true
   module_defaults:
@@ -58,12 +58,7 @@
         - name: Read the current CMDB
           ansible.builtin.include_vars:
             file: "{{ cac_scratch.path }}/cmdb_state.yml"
-            name: acceptance_cmdb
-
-        - name: Read the existing DNS settings
-          ansible.builtin.include_vars:
-            file: "{{ cac_scratch.path }}/inventory/group_vars/all/dns.yml"
-            name: acceptance_dns
+            name: acceptance_initial_cmdb
 
         - name: Check whether the secondary inventory file already exists
           ansible.builtin.stat:
@@ -73,6 +68,7 @@
         - name: Validate the initial allocation and exact owner
           ansible.builtin.import_tasks: tasks/primary-secondary-guard.yml
           vars:
+            acceptance_cmdb: "{{ acceptance_initial_cmdb }}"
             acceptance_secondary_exists: "{{ acceptance_secondary_file.stat.exists }}"
 
         - name: Read the primary inventory definition
@@ -80,12 +76,17 @@
             file: "{{ cac_scratch.path }}/inventory/vms/{{ acceptance_primary }}.yml"
             name: acceptance_primary_inventory
 
-        - name: Verify the primary inventory owner and DNS suffix before target access
+        - name: Verify the primary inventory owner before target access
           ansible.builtin.assert:
             that:
               - acceptance_primary_inventory.all.children.aap_vms.hosts[acceptance_primary].vm_hypervisor == acceptance_owner
-              - acceptance_dns.dns_zone is match('^[a-zA-Z0-9][a-zA-Z0-9.-]*$')
             quiet: true
+
+        - name: Resolve the primary Gateway from the verified CMDB owner
+          ansible.builtin.import_tasks: tasks/cmdb-aap-target.yml
+          vars:
+            cmdb_target_name: "{{ acceptance_primary }}"
+            cmdb_target_record: "{{ acceptance_initial_cmdb.hypervisors[acceptance_owner].vms[acceptance_primary] }}"
 
         - name: Read only the primary Gateway credential using the attached Vault identity
           ansible.builtin.include_vars:
@@ -163,6 +164,7 @@
               - acceptance_secondary in allocated.hypervisors[acceptance_owner].vms
               - allocated.hypervisors[acceptance_owner].aap_vms is undefined
               - allocated.hypervisors[acceptance_owner].vms[acceptance_primary].kind == 'aap'
+              - cmdb_target_url == 'https://' ~ allocated.hypervisors[acceptance_owner].vms[acceptance_primary].fqdn
               - allocated.hypervisors[acceptance_owner].vms[acceptance_secondary].kind == 'aap'
               - allocated.autodeploy_deployment_counter_next | int == acceptance_secondary[-2:] | int + 1
             quiet: true

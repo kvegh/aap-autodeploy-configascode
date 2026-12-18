@@ -13,6 +13,11 @@
       loop:
         - {id: new}
         - {id: repeat, saved: true}
+        - {id: explicit-profile, profile_dns: {fqdn: example-dev.example.invalid}}
+        - {id: explicit-inventory, saved: true, saved_dns: {fqdn: example-dev.example.invalid}}
+        - {id: legacy-inventory, saved: true, profile_dns: {fqdn: example-dev.example.invalid}}
+        - {id: drift-inventory, saved: true, saved_dns: {fqdn: other.example.invalid}, reject: Allow reuse}
+        - {id: drift-profile, profile_dns: {fqdn: other.example.invalid}, reject: Refuse implicit}
         - {id: direct, saved: true, direct: true}
         - {id: profile-owner-transport, owner_extra: {ansible_connection: local}, reject: Restrict the profile}
         - {id: profile-guest-transport, guest_extra: {ansible_connection: winrm}, reject: Restrict the profile}
@@ -49,7 +54,9 @@
   connection: local
   vars:
     agentic_target: "{{ tra_case.target | default('example-dev') }}"
-    agentic_vm: "{{ tra_base_vm | combine({'name': 'example-dev'}, {'register': false} if tra_case.id == 'registration' else {}) }}"
+    agentic_vm: >-
+      {{ tra_base_vm | combine({'name': 'example-dev'}, tra_case.profile_dns | default({}),
+         {'register': false} if tra_case.id == 'registration' else {}) }}
     agentic_hypervisor_connection: "{{ tra_owner_connection | combine(tra_case.owner_extra | default({})) }}"
     tra_owner_connection:
       ansible_host: "{{ tra_case.address | default('192.0.2.10') }}"
@@ -101,7 +108,7 @@
         vm_hypervisor: "{{ tra_case.owner | default('first') }}"
         vm_os: rhel
         ansible_host: "{{ '198.51.100.71' if tra_case.id == 'changed-destination' else '{{ vm.ip }}' }}"
-        vm: "{{ tra_base_vm | combine({'memory_mib': tra_case.ram | default(4096)}) }}"
+        vm: "{{ tra_base_vm | combine({'memory_mib': tra_case.ram | default(4096)}, tra_case.saved_dns | default({})) }}"
     tra_inventory:
       first: "{{ tra_first }}"
       second:
@@ -145,8 +152,10 @@
           - tra_definition == tra_expected_request
           - tra_defined is boolean and tra_defined == tra_present
           - tra_expected_host.vm_hypervisor == 'first'
-          - tra_expected_host.vm == tra_base_vm
+          - tra_expected_host.vm == (tra_saved['example-dev'].vm if tra_present else new_vm)
+          - vm_definition.all.children.rhel_vms.hosts['example-dev'].vm == new_vm
       vars:
+        new_vm: "{{ tra_base_vm | combine({'fqdn': 'example-dev.example.invalid'}) }}"
         tra_expected_request:
           define_vm_name: example-dev
           define_vm_hypervisor: first

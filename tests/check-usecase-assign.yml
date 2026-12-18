@@ -14,8 +14,8 @@
       hypervisors:
         first:
           vms:
-            aap27-v43: {kind: aap, roles: [guest], usecases: [one]}
-            aap27-v44: {kind: aap, roles: [guest], usecases: [two]}
+            aap27-v43: {kind: aap, fqdn: aap27.v43.lab.example.invalid, roles: [guest], usecases: [one]}
+            aap27-v44: {kind: aap, fqdn: aap27.v44.example.invalid, roles: [guest], usecases: [two]}
             linux-demo: {kind: rhel}
             windows-demo: {kind: windows}
             aap27-v45: {kind: rhel, usecases: []}
@@ -27,11 +27,19 @@
       vars:
         usecase_name: three
 
+    - name: Select a recorded address without the naming inputs
+      ansible.builtin.import_tasks: ../playbooks/tasks/cmdb-aap-target.yml
+      vars:
+        cmdb_target_name: "{{ usecase_target_aap }}"
+        cmdb_target_record: "{{ cmdb_data.hypervisors[usecase_hypervisors | first].vms[usecase_target_aap] }}"
+
     - name: Verify the order and scope of the change
       ansible.builtin.assert:
         that:
           - usecase_desired_cmdb.hypervisors.first.vms['aap27-v43'].usecases == ['one', 'three']
           - usecase_desired_cmdb.hypervisors.first.vms['aap27-v43'].roles == ['guest']
+          - cmdb_target_url == 'https://aap27.v43.lab.example.invalid'
+          - usecase_desired_cmdb.hypervisors.first.vms['aap27-v43'].fqdn == 'aap27.v43.lab.example.invalid'
           - usecase_desired_cmdb.hypervisors.first.vms['aap27-v44'] == cmdb_data.hypervisors.first.vms['aap27-v44']
           - usecase_desired_cmdb.hypervisors.second == cmdb_data.hypervisors.second
           - usecase_desired_cmdb.autodeploy_deployment_counter_next == 45

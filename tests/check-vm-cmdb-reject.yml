@@ -18,5 +18,6 @@
       ansible.builtin.assert:
         that: >-
           ansible_failed_task.name in ['Require an unambiguous unified CMDB and exact inventory selection',
-          'Reject legacy or malformed hypervisor VM maps', 'Refuse duplicate ownership or a different existing VM kind']
+          'Reject legacy or malformed hypervisor VM maps', 'Refuse duplicate ownership or a different existing VM kind',
+          'Require a valid guest FQDN and refuse a silent rename']
         quiet: true

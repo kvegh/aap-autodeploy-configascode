@@ -1,0 +1,72 @@
+---
+- name: Check hostnames at allocation, retry and discovery without a controller
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cmdb_number: 8
+    cmdb_vm_name: aap27-v08
+    cmdb_rerun_number: ''
+    cmdb_data:
+      autodeploy_deployment_counter_next: 8
+      hypervisors:
+        localhost:
+          vms:
+            existing: {kind: rhel, fqdn: existing.example.invalid}
+        other:
+          vms: {}
+    cmdb_vms: "{{ cmdb_data.hypervisors.localhost.vms }}"
+    aap_version_short: '27'
+    aap_vm_version: "{{ autodeploy_deployment_version }}"
+    dns_zone: lab.example.invalid
+    vm_fqdn: "aap{{ aap_version_short }}.{{ aap_vm_version }}.{{ dns_zone }}"
+  tasks:
+    - name: Allocate from the naming rule
+      ansible.builtin.import_tasks: ../playbooks/tasks/cmdb-aap-reservation.yml
+
+    - name: Verify the record and unrelated data
+      ansible.builtin.assert:
+        that:
+          - cmdb_after_reservation.autodeploy_deployment_counter_next == 9
+          - configured.vm_fqdn == expected.fqdn
+          - configured.vm_hypervisor == inventory_hostname
+          - cmdb_after_reservation.hypervisors.localhost.vms['aap27-v08'] == expected
+          - cmdb_after_reservation.hypervisors.localhost.vms.existing == cmdb_vms.existing
+          - cmdb_after_reservation.hypervisors.other == cmdb_data.hypervisors.other
+      vars:
+        configured: "{{ (vm_file_content | from_yaml).all.children.aap_vms.hosts[cmdb_vm_name] }}"
+        expected: {kind: aap, fqdn: aap27.v08.lab.example.invalid, roles: [guest], usecases: []}
+
+    - name: Retry the same version
+      ansible.builtin.import_tasks: ../playbooks/tasks/cmdb-aap-reservation.yml
+      vars:
+        cmdb_rerun_number: '08'
+        cmdb_vms: "{{ cmdb_after_reservation.hypervisors.localhost.vms }}"
+
+    - name: Refuse changing the name of a reserved VM
+      block:
+        - name: Retry after a naming rule change
+          ansible.builtin.import_tasks: ../playbooks/tasks/cmdb-aap-reservation.yml
+          vars:
+            cmdb_rerun_number: '08'
+            cmdb_vms: "{{ cmdb_after_reservation.hypervisors.localhost.vms }}"
+            dns_zone: changed.invalid
+        - name: Fail if retry ignored the changed name
+          ansible.builtin.fail:
+            msg: Unexpected success on a changed name.
+      rescue:
+        - name: Verify the hostname comparison stopped the retry
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Preserve the original hostname on a deployment retry'
+
+    - name: Reject invalid records before using credentials
+      ansible.builtin.include_tasks: tasks/reject-cmdb-hostname.yml
+      loop:
+        - {kind: aap}
+        - {kind: rhel, fqdn: aap27.v08.example.invalid}
+        - {kind: aap, fqdn: aap27.v09.example.invalid}
+        - {kind: aap, fqdn: 'aap27.v08.example.invalid@other.invalid'}
+        - {kind: aap, fqdn: 'aap27.v08.example.invalid/path'}
+        - {kind: aap, fqdn: 'aap27.v08..invalid'}
+      loop_control:
+        loop_var: invalid_record

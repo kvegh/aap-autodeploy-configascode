@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.19.0** is in development. We are porting AutoDeploy stage by
+Version **1.22.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -380,7 +380,7 @@ success. The rewrite keeps no other use case state.
 key (`usecase_name`) and a CMDB VM name (`usecase_target_aap`). Lists and
 the old `usecase_names` input are rejected. Launch the Base job without
 a host limit. Base supplies the private repository,
-branch, DNS zone, CMDB settings, Git write credential and Vault credential.
+branch, CMDB settings, Git write credential and Vault credential.
 Stage 60 supplies the selected AAP's Gateway write token in its credentials
 file. Only approved projects should have access to this deployment process.
 
@@ -456,7 +456,7 @@ contain the version, for example `aap27.v43.<zone>`.
   because all AAP DNS names are in one zone.
 - **New deployment:** stage 30 runs on the hypervisor selected by the AAP
   launch limit. It takes the next number, adds the AAP VM to that
-  hypervisor's `vms` with kind `aap`, role `guest` and no use cases, increments
+  hypervisor's `vms` with kind `aap`, its FQDN, role `guest` and no use cases, increments
   the counter and writes the file back through the GitHub contents API. The
   file is changed as YAML data (`from_yaml`, `combine`, `to_nice_yaml`) and
   written with a fixed comment block.
@@ -504,8 +504,10 @@ hypervisors:
   ahv:
     vms:
       demo-guest:
+        fqdn: demo-guest.internal.example
         kind: rhel
       aap27-v41:
+        fqdn: aap27.v41.example.invalid
         kind: aap
         roles:
           - primary
@@ -513,6 +515,7 @@ hypervisors:
           - aap_autodeploy
           - aiops
       aap27-v42:
+        fqdn: aap27.v42.example.invalid
         kind: aap
         roles:
           - guest
@@ -746,6 +749,7 @@ connection). Each VM's host_vars:
 ```yaml
 vm_hypervisor: ahv            # inventory host of its hypervisor
 vm:                           # role entry of rhel_vm or windows_vm, without name
+  fqdn: demo-guest.internal.example
   mac: '52:54:00:00:00:80'
   ip: 192.168.42.80
   vcpus: 2
@@ -767,6 +771,31 @@ existing inventory host. Removing the definition from the CaC belongs to the
 test VM order workflow (not implemented yet).
 
 ### VM registration and retirement
+
+#### VM hostnames
+
+CaC configures the host. The CMDB records its assigned hostname for lookup.
+Stage 30 selects the deployment version, evaluates the inventory naming
+rule and saves the same full name in the AAP inventory host (`vm_fqdn`)
+and its CMDB record (`fqdn`). New RHEL definitions store `vm.fqdn`. Older
+RHEL guests can use the existing internal domain default. Windows records
+keep a configured name when present. No domain is inferred for Windows.
+The temporary first AAP has no record in either location.
+
+Use case deployment and primary checks read the selected AAP hostname
+from the CMDB after checking ownership. A missing, malformed or mismatched
+name stops the job before token use. The primary address must remain stable
+through secondary allocation. Keep the DNS zone for creation and cleanup.
+A recorded hostname alone cannot confirm DNS or server availability.
+
+Before rollout, compare both records with the verified configuration and
+resolve differences. Preserve previous credentials and assignments. Run
+`ansible-playbook -i localhost, --check tests/check-cmdb-aap-hostname.yml tests/check-usecase-assign.yml`
+for offline allocation and lookup checks. On an authorized disposable target,
+verify matching records, repeat without a second write and check that
+retirement removes the CMDB record. Live verification remains pending.
+
+#### Migration and retirement
 
 The CMDB uses `hypervisors.<owner>.vms` in the private `cmdb_state.yml`.
 Keep the inventory groups unchanged. Start with the latest CMDB after

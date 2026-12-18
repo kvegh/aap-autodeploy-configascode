@@ -82,6 +82,7 @@
               - cmdb_data.hypervisors | dict2items | selectattr('value.aap_vms', 'defined') | length == 0
               - hostvars[inventory_hostname].vm_hypervisor in cmdb_data.hypervisors
               - inventory_hostname not in cmdb_vms or cmdb_vms[inventory_hostname].kind == 'aap'
+              - inventory_hostname not in cmdb_vms or cmdb_vms[inventory_hostname].fqdn == hostvars[inventory_hostname].vm_fqdn
               - cmdb_record_owners in [[], [hostvars[inventory_hostname].vm_hypervisor]]
             quiet: true
             fail_msg: AAP retirement requires migrated VM maps and no conflicting or non-AAP record.

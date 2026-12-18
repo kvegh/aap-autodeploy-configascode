@@ -55,6 +55,7 @@
     cmdb_vms: "{{ {} if retry | default(false) | bool else {'aap27-v43': guest} }}"
     guest:
       kind: "{{ record_kind | default('aap') }}"
+      fqdn: "{{ recorded_fqdn | default('aap27.v43.example.invalid') }}"
       roles: [guest]
       usecases: "{{ assignments | default([]) }}"
     cmdb_data:
@@ -69,6 +70,7 @@
             hosts:
               aap27-v43:
                 vm_hypervisor: "{{ file_owner | default('sample') }}"
+                vm_fqdn: aap27.v43.example.invalid
           rhel_vms:
             hosts:
               aap27-v43:

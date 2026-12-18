@@ -26,7 +26,11 @@
     tra_owner: "{{ tra_hosts[tra_owner_name] }}"
     tra_owner_port: "{{ tra_owner.host_ssh_port if tra_owner.ansible_port == tra_port_reference else tra_owner.ansible_port }}"
     tra_guest: "{{ tra_hosts[agentic_target] }}"
-    tra_vm: "{{ agentic_vm | dict2items | rejectattr('key', 'equalto', 'name') | items2dict }}"
+    # Older profiles and inventory entries relied on the same RHEL role default.
+    tra_vm_defaults:
+      fqdn: "{{ agentic_target }}.{{ rhel_vm_domain }}"
+    tra_vm: >-
+      {{ tra_vm_defaults | combine(agentic_vm | dict2items | rejectattr('key', 'equalto', 'name') | items2dict) }}
   block:
     # Setup passes these mappings to Ansible. Extra connection variables
     # could redirect a job even if the declared address and user match.
@@ -83,7 +87,7 @@
           - agentic_target not in vm_catalog.get('linux_vms', {}).get('hosts', [])
           - agentic_target not in vm_catalog.hypervisors.hosts
           - tra_guest.vm_os == 'rhel' and tra_guest.vm_hypervisor == tra_owner_name
-          - tra_guest.vm == tra_vm
+          - tra_guest.vm is mapping and tra_vm_defaults | combine(tra_guest.vm) == tra_vm
           - tra_guest.ansible_connection | default('ssh') in ['ssh', 'ansible.builtin.ssh']
           - tra_guest.ansible_host in [agentic_vm.ip, tra_guest_reference]
           - tra_guest.ansible_user | default(rhel_vm_user) == rhel_vm_user
@@ -137,5 +141,8 @@
     - name: Expose the validated definition and whether Git already has that guest
       ansible.builtin.set_fact:
         tra_definition: "{{ tra_request }}"
-        tra_expected_host: "{{ vm_definition.all.children.rhel_vms.hosts[agentic_target] }}"
+        # Inventory sync compares exact fields. Preserve an existing implicit hostname.
+        tra_expected_host:
+          vm_hypervisor: "{{ tra_owner_name }}"
+          vm: "{{ tra_guest.vm if agentic_target in tra_hosts else vm_definition.all.children.rhel_vms.hosts[agentic_target].vm }}"
         tra_defined: "{{ agentic_target in tra_hosts }}"

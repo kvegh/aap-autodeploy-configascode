@@ -1,0 +1,15 @@
+---
+- name: Refuse missing or incorrect AAP hostnames
+  block:
+    - name: Check the invalid record
+      ansible.builtin.import_tasks: ../../playbooks/tasks/cmdb-aap-target.yml
+      vars:
+        cmdb_target_name: "{{ cmdb_vm_name }}"
+        cmdb_target_record: "{{ invalid_record }}"
+    - name: Fail when an invalid hostname was accepted
+      ansible.builtin.fail:
+        msg: Expected a refusal.
+  rescue:
+    - name: Verify the hostname check failed
+      ansible.builtin.assert:
+        that: ansible_failed_task.name == 'Require the recorded hostname of the selected AAP'

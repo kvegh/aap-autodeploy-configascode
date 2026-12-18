@@ -48,6 +48,12 @@
     - name: Validate the target and plan the assignment
       ansible.builtin.import_tasks: tasks/usecase-assign.yml
 
+    - name: Read the Gateway from the selected AAP record
+      ansible.builtin.import_tasks: tasks/cmdb-aap-target.yml
+      vars:
+        cmdb_target_name: "{{ usecase_target_aap }}"
+        cmdb_target_record: "{{ cmdb_data.hypervisors[usecase_hypervisors | first].vms[usecase_target_aap] }}"
+
     - name: Load repository access and the selected AAP's credentials
       ansible.builtin.include_vars:
         file: "{{ cac_scratch.path }}/credentials/{{ item.file }}"
@@ -60,7 +66,7 @@
     # Facts take precedence over login variables in project files.
     - name: Bind the target and its stage 60 Gateway write token
       ansible.builtin.set_fact:
-        aap_hostname: "https://{{ usecase_target_aap | replace('-', '.') }}.{{ dns_zone }}"
+        aap_hostname: "{{ cmdb_target_url }}"
         aap_token: "{{ usecase_write_token }}"
         hub_token: "{{ usecase_write_token }}"
         aap_validate_certs: true

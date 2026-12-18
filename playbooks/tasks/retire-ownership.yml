@@ -7,6 +7,8 @@
       - retire_guest_file.aap_vms.hosts.keys() | list == [inventory_hostname]
       - retire_guest_file.rhel_vms.hosts.keys() | list == [inventory_hostname]
       - retire_guest_file.aap_vms.hosts[inventory_hostname].vm_hypervisor == retire_hypervisor
+      - retire_guest_file.aap_vms.hosts[inventory_hostname].vm_fqdn == hostvars[inventory_hostname].vm_fqdn
+      - cmdb_vms == {} or cmdb_vms[inventory_hostname].fqdn == hostvars[inventory_hostname].vm_fqdn
       - cmdb_data.autodeploy_deployment_counter_next == (inventory_hostname[-2:] | int + 1)
       - cmdb_data.hypervisors[retire_hypervisor].vms is mapping
       - cmdb_data.hypervisors | dict2items | selectattr('value.aap_vms', 'defined') | length == 0

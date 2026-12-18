@@ -13,13 +13,49 @@
       hypervisors:
         sample:
           vms:
-            aap27-v40: {kind: aap, roles: [guest], usecases: []}
+            aap27-v40: {kind: aap, fqdn: aap27.v40.lab.example.invalid, roles: [guest], usecases: []}
       usecase_catalog:
         aap_autodeploy: {}
         tra-dev: {}
   tasks:
     - name: Accept the explicit next allocation on the existing primary owner
       ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-guard.yml
+
+    - name: Resolve the primary before the secondary has any CMDB record
+      ansible.builtin.import_tasks: ../playbooks/tasks/cmdb-aap-target.yml
+      vars:
+        cmdb_target_name: "{{ acceptance_primary }}"
+        cmdb_target_record: "{{ acceptance_cmdb.hypervisors[acceptance_owner].vms[acceptance_primary] }}"
+
+    - name: Require the recorded primary address without DNS settings
+      ansible.builtin.assert:
+        that: cmdb_target_url == 'https://aap27.v40.lab.example.invalid'
+        quiet: true
+
+    - name: Accept an unchanged primary on the preallocation read
+      ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-guard.yml
+
+    - name: Reject a changed primary endpoint before allocating a secondary
+      block:
+        - name: Recheck the allocation with a different primary address
+          ansible.builtin.import_tasks: ../playbooks/tasks/primary-secondary-guard.yml
+          vars:
+            acceptance_cmdb:
+              autodeploy_deployment_counter_next: 41
+              hypervisors:
+                sample:
+                  vms:
+                    aap27-v40: {kind: aap, fqdn: aap27.v40.other.example.invalid}
+              usecase_catalog: {aap_autodeploy: {}, tra-dev: {}}
+
+        - name: Fail if the primary endpoint changed without rejection
+          ansible.builtin.fail:
+            msg: The allocation guard accepted an unexpected change of primary address.
+      rescue:
+        - name: Verify the changed address fails at the allocation guard
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the registered primary and an unused secondary allocation'
+            quiet: true
 
     - name: Reject a previously defined secondary
       block:
@@ -46,7 +82,7 @@
               hypervisors:
                 sample:
                   vms:
-                    aap27-v40: {kind: aap, roles: [guest], usecases: []}
+                    aap27-v40: {kind: aap, fqdn: aap27.v40.lab.example.invalid, roles: [guest], usecases: []}
               usecase_catalog: {aap_autodeploy: {}, tra-dev: {}}
         - name: Reject an unexpectedly accepted conflicting counter
           ansible.builtin.fail:

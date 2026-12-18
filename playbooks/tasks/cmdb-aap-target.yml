@@ -1,0 +1,19 @@
+---
+# Verify the selected identity before loading a credential. The VM key
+# identifies the AAP and version. Only its CMDB record supplies the domain.
+- name: Require the recorded hostname of the selected AAP
+  ansible.builtin.assert:
+    that:
+      - cmdb_target_record.kind == 'aap'
+      - cmdb_target_name is match('^aap[0-9]+-v(0[1-9]|[1-9][0-9])$')
+      - cmdb_target_record.fqdn is defined and cmdb_target_record.fqdn is string
+      - cmdb_target_record.fqdn | length <= 253
+      - cmdb_target_record.fqdn.startswith(cmdb_target_name.replace('-v', '.v') ~ '.')
+      - cmdb_target_record.fqdn is match('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\Z')
+    fail_msg: Check the selected AAP and its full hostname in the CMDB.
+    quiet: true
+
+- name: Use the recorded AAP Gateway address
+  ansible.builtin.set_fact:
+    cmdb_target_url: "https://{{ cmdb_target_record.fqdn }}"
+  no_log: true

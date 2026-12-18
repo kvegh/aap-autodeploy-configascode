@@ -7,6 +7,7 @@
     vm_define_hosts: "{{ vm_catalog._meta.hostvars }}"
     vm_define_owner: "{{ vm_define_hosts[define_vm_hypervisor] }}"
     vm_define_network: "{{ vm_define_owner.net_internal }}"
+    vm_define_fqdn: "{{ define_vm_name }}.{{ vm_define_network.domain }}"
     vm_define_range: "{{ vm_define_network.address_ranges[define_vm_range] }}"
     vm_define_windows: "{{ define_vm_os.startswith('windows-') }}"
     vm_define_disk: "{{ define_vm_disk_gib | default('') }}"
@@ -51,6 +52,19 @@
           - not vm_define_windows or (define_vm_name | length <= 15 and not define_vm_name.isdigit())
         quiet: true
         fail_msg: Select an unused lowercase DNS label suitable for the operating system.
+
+    # Persist the hostname rhel_vm would otherwise derive during disk preparation.
+    - name: Require the selected owner's RHEL guest domain before writing the definition
+      ansible.builtin.assert:
+        that:
+          - vm_define_network.domain is string
+          - vm_define_fqdn | length <= 253 and vm_define_fqdn is not match('^[0-9.]+$')
+          - vm_define_network.domain.split('.') | reject('match', dns_label) | list | length == 0
+        quiet: true
+        fail_msg: Supply a valid internal DNS domain on the selected hypervisor.
+      vars:
+        dns_label: '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z'
+      when: not vm_define_windows
 
     - name: Require whole resource sizes and permit optional disk growth only for RHEL
       ansible.builtin.assert:
@@ -147,9 +161,10 @@
           ip: "{{ define_vm_address }}"
           mac: "{{ vm_define_mac }}"
         vm_define_adapter: "{{ {'nics': [vm_define_interface | combine({'network': 'internal'})]} if vm_define_windows else vm_define_interface }}"
+        vm_define_dns: "{{ {} if vm_define_windows else {'fqdn': vm_define_fqdn} }}"
         vm_define_storage: "{{ {'disk_size': vm_define_disk ~ 'G'} if vm_define_disk != '' else {} }}"
         vm_define_guest:
           vm_hypervisor: "{{ define_vm_hypervisor }}"
           vm: >-
-            {{ vm_define_images[define_vm_os] | combine(vm_define_adapter, vm_define_storage,
+            {{ vm_define_images[define_vm_os] | combine(vm_define_adapter, vm_define_dns, vm_define_storage,
                {'vcpus': define_vm_vcpus | int, 'memory_mib': define_vm_memory_mib | int}) }}

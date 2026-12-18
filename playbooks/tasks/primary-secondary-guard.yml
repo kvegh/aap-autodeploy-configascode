@@ -19,6 +19,8 @@
       - acceptance_cmdb.hypervisors[acceptance_owner].vms is mapping
       - acceptance_primary in acceptance_cmdb.hypervisors[acceptance_owner].vms
       - acceptance_cmdb.hypervisors[acceptance_owner].vms[acceptance_primary].kind == 'aap'
+      # The fresh preallocation read must still refer to the same primary.
+      - cmdb_target_url is undefined or cmdb_target_url == 'https://' ~ acceptance_cmdb.hypervisors[acceptance_owner].vms[acceptance_primary].fqdn
       - acceptance_cmdb.autodeploy_deployment_counter_next | int == acceptance_secondary[-2:] | int
       - not acceptance_secondary_exists
       - acceptance_primary_owners == [acceptance_owner]
