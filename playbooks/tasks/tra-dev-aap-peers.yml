@@ -1,0 +1,60 @@
+---
+- name: Read the CMDB location from the private inventory
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/inventory/group_vars/all/cmdb.yml"
+    name: tra_cmdb_config
+
+- name: Require a regular CMDB inside this checkout
+  ansible.builtin.assert:
+    that:
+      - cmdb_file is file and cmdb_file | realpath == cmdb_file
+    quiet: true
+  vars:
+    cmdb_file: "{{ cac_scratch.path }}/{{ tra_cmdb_config.cmdb_state_path }}"
+
+- name: Read the assignment data without importing project variables
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/{{ tra_cmdb_config.cmdb_state_path }}"
+    name: tra_cmdb
+
+- name: Start with the deploying AAP only
+  ansible.builtin.set_fact:
+    tra_aap_owners: {}
+    tra_aap_peers: {}
+
+- name: Check each owner's AAP records before loading peer credentials
+  ansible.builtin.include_tasks:
+    file: tra-dev-aap-owner.yml
+    apply:
+      no_log: true
+  loop: "{{ tra_cmdb.hypervisors | dict2items }}"
+  loop_control:
+    loop_var: tra_owner_entry
+  vars:
+    tra_owner_aaps: >-
+      {{ tra_owner_entry.value.vms | dict2items | selectattr('value.kind', 'equalto', 'aap') | map(attribute='key') | list }}
+
+- name: Require the deploying AAP on the validated guest owner
+  ansible.builtin.assert:
+    that:
+      - tra_aap_owners.get(tra_deploying_aap) == tra_definition.define_vm_hypervisor
+    quiet: true
+
+- name: Check the deployment and route of each additional AAP
+  ansible.builtin.include_tasks:
+    file: tra-dev-aap-peer.yml
+    apply:
+      no_log: true
+  loop: "{{ tra_aap_owners.keys() | reject('equalto', tra_deploying_aap) | sort }}"
+  loop_control:
+    loop_var: tra_peer_name
+  vars:
+    tra_peer_file: "{{ cac_scratch.path }}/credentials/{{ tra_peer_name }}-creds.yml"
+
+- name: Report only the count of AAP reservations without a Stage 60 file
+  ansible.builtin.debug:
+    msg: "Skipped {{ pending_count }} AAP reservation(s) without Stage 60 credentials."
+  vars:
+    pending_count: "{{ (tra_aap_owners | length) - (tra_aap_peers | length) - 1 }}"
+  when: pending_count > 0
+  no_log: false

@@ -1,0 +1,158 @@
+---
+# Use a temporary Vault password file containing only fixture-password.
+- name: Check the deployment and optional TRA-dev handoffs without a live AAP
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    agentic_target: sample-dev
+    tra_login: {host: 'https://aap27.v05.example.invalid'}
+    tra_definition: {define_vm_hypervisor: test-owner}
+    cac_scratch: "{{ fixture_root }}"
+    tra_credentials: "{{ fixture_root.path }}/credentials"
+    tra_setup: "{{ fixture_root.path }}/setup"
+    tra_scratch: "{{ fixture_root }}"
+    tra_vault_file: "{{ fixture_root.path }}/dummy"
+    test_vm:
+      vm_hypervisor: test-owner
+      vm:
+        ip: !unsafe '{{ vm_address }}'
+        fqdn: !unsafe '{{ vm_fqdn }}'
+    vm_catalog:
+      aap_vms: {hosts: [aap27-v05, aap27-v12, aap27-v13, aap27-v15]}
+      rhel_vms: {hosts: [aap27-v05, aap27-v12, aap27-v13, aap27-v15]}
+      _meta:
+        hostvars:
+          test-owner:
+            net_internal:
+              address: 10.23.9.1
+              aap_address_range: {start: 10.23.9.100, end: 10.23.9.199}
+          aap27-v05: "{{ test_vm }}"
+          aap27-v12: "{{ test_vm }}"
+          aap27-v13: "{{ test_vm }}"
+          aap27-v15: "{{ test_vm }}"
+    expected:
+      aap-mcp-v12:
+        type: http
+        url: https://10.23.9.112:8448/mcp
+        headers: {Authorization: Bearer synthetic-value}
+    second_peer:
+      aap-mcp-v13:
+        type: http
+        url: https://10.23.9.113:8448/mcp
+        headers: {Authorization: Bearer synthetic-other}
+  tasks:
+    - name: Create a private synthetic checkout
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .tra-peers
+      register: fixture_root
+
+    - name: Test selection and clean up the checkout
+      block:
+        - name: Use only local synthetic inventory rules
+          ansible.builtin.copy:
+            src: fixtures/tra-dev-mcp/
+            dest: "{{ fixture_root.path }}/"
+            mode: "0600"
+
+        - name: Prepare the controlled paths
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            mode: "0700"
+          loop: ["{{ tra_credentials }}", "{{ tra_setup }}/playbooks"]
+
+        - name: Resolve the default and an undeployed reservation
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-mcp.yml
+
+        - name: Prepare the default command without a peer file
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-command.yml
+
+        - name: Require only the inherited deploying identity
+          ansible.builtin.assert:
+            that:
+              - tra_aap_peers == {}
+              - "'agentic_tra_aap_peers_file' not in (tra_command[-2] | from_json)"
+              - (tra_scratch.path ~ '/aap-peers.json') is not exists
+
+        - name: Add synthetic Stage 60 files for two deployed peers
+          ansible.builtin.copy:
+            dest: "{{ tra_credentials }}/aap27-{{ item.version }}-creds.yml"
+            mode: "0600"
+            content: |
+              vaulted_aap27_{{ item.version }}_mcp_token: !vault |
+                {{ item.value | ansible.builtin.vault('fixture-password') | indent(2) }}
+          loop:
+            - {version: v12, value: synthetic-value}
+            - {version: v13, value: synthetic-other}
+          no_log: true
+
+        - name: Prepare a non-Vault value to verify rejection
+          ansible.builtin.copy:
+            dest: "{{ tra_credentials }}/aap27-v15-creds.yml"
+            mode: "0600"
+            content: 'vaulted_aap27_v15_mcp_token: synthetic-invalid'
+
+        - name: Model the Setup caller's supported input without executing it
+          ansible.builtin.copy:
+            dest: "{{ tra_setup }}/playbooks/deploy-development.yml"
+            mode: "0600"
+            content: 'agentic_tra_aap_peers_file: example'
+
+        - name: Verify a single peer from the unified CMDB
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-mcp.yml
+
+        - name: Exclude credentials with no corresponding CMDB record
+          ansible.builtin.assert:
+            that: tra_aap_peers == expected
+          no_log: true
+
+        - name: Verify the unified map and reject invalid schemas, routes or credentials
+          ansible.builtin.include_tasks: tasks/check-tra-dev-peer-case.yml
+          loop:
+            - owners:
+                test-owner:
+                  vms:
+                    aap27-v05: {kind: aap}
+                    aap27-v12: {kind: aap}
+                    aap27-v13: {kind: aap}
+                    aap27-v17: {kind: aap}
+                    sample-dev: {kind: rhel}
+            - owners:
+                test-owner: {vms: {aap27-v05: {kind: aap}, aap27-v12: {kind: aap}}}
+                other: {vms: {aap27-v12: {kind: aap}}}
+              reject: Reject malformed AAP names
+            - owners:
+                test-owner: {vms: {aap27-v05: {kind: aap}}}
+                other: {vms: {aap27-v12: {kind: aap}}}
+              reject: Require an unambiguous route
+            - owners:
+                test-owner: {vms: {aap27-v05: {kind: aap}, aap27-v15: {kind: aap}}}
+              reject: Require the matching encrypted
+            - owners:
+                test-owner: {vms: {aap27-v12: {kind: aap}}}
+              reject: Require the deploying AAP
+            - owners:
+                test-owner: {aap_vms: {aap27-v05: {}}}
+              reject: Require only the unified
+            - owners:
+                test-owner: {aap_vms: {aap27-v05: {}}, vms: {}}
+              reject: Require only the unified
+            - owners:
+                test-owner: {vms: {aap27-v05: {kind: aap}}}
+                other: {aap_vms: {}}
+              reject: Require only the unified
+            - owners:
+                test-owner: {vms: {aap27-v05: {kind: aap}, aap27-v12: {kind: rhel}}}
+              reject: Validate records
+            - owners:
+                test-owner: {vms: {aap27-v05: {kind: aap}, aap27-v12: {}}}
+              reject: Validate records
+          loop_control:
+            loop_var: peer_case
+      always:
+        - name: Remove only this test directory
+          ansible.builtin.file:
+            path: "{{ fixture_root.path }}"
+            state: absent

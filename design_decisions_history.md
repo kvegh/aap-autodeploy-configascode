@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Require the unified VM map for TRA-dev — recorded 2026-12-18 10:45 CET
+
+The user required `vms` as the permanent CMDB map for every owner.
+This supersedes the dual-format reader in `cb4c9f0`. The exact decision
+time is unknown. The 1.26.0 integration rejects a legacy map
+even when another map is available. This keeps peer selection consistent
+with deployment and retirement. Every VM needs a kind. Only `kind: aap`
+selects an AAP. The separate `aap_vms` inventory group still verifies
+the identity of each selected guest. No CMDB data changes here.
+The implementation commit is pending.
+
 ## Switch to one VM map before the operator repeat — recorded 2026-12-18 10:30 CET
 
 The user approved switching both controllers first and waiting for checks
@@ -24,6 +35,23 @@ and writer rules. Publication alone does not migrate running controllers.
 Coordinate all writers before activating this schema.
 
 Implementation `95e7258ec73aa87a37fc5e5b34ffd5ee7226c3d7` was verified on `unified-vm-cmdb-f0mc`.
+
+## Select TRA-dev AAP connections from the CMDB — recorded 2026-12-18 10:29 CET
+
+The user selected every deployed AAP in the CMDB. The exact decision time
+is unknown. Version 1.26.0 keeps the deploying AAP as the default. It uses
+the other AAPs' existing Stage 60 Vault tokens and skips reservations with
+no credential file. This avoids VM polling and a second list of AAPs.
+It does not establish current reachability. The job stops if it cannot
+verify an owner's private route. It accepts both CMDB layouts without
+changing the data.
+
+The Setup caller receives a private file path to keep tokens out of
+arguments. Client edits and incomplete previous peer sets stop the update.
+Require Setup 0.11.0 on its main branch before promoting this change.
+Synthetic selection, credential isolation, endpoint and syntax checks
+and strict offline lint passed. Live client verification remains pending.
+Implementation `cb4c9f0059a8a6922b5c3e5a05c0fe4d1afc1b00` was verified on `cmdb-mcp-bjj2`.
 
 ## Restrict the TRA-dev Codex login to CCNG — recorded 2026-12-18 09:13 CET
 

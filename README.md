@@ -1,17 +1,19 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.22.1** uses one `vms` map per hypervisor. The previous
-`aap_vms` map remains in Git history. The inventory group keeps its name.
+Version **1.26.0** retains the single `vms` map per hypervisor from 1.22.1.
+The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
+The previous `aap_vms` map remains in Git history. The inventory group
+keeps its name.
 Use the paired runtime and configuration revisions together. Keep deployment
 and retirement paused until the projects, inventory and affected Base jobs
 have been refreshed and checked on both controllers.
 
-The combined offline checks passed on 2026-12-18 CET. Thirteen runtime
+The 1.22.1 offline checks passed on 2026-12-18 CET. Thirteen runtime
 suites and eight private suites covered the shared jobs, recorded names,
 assignments and TRA-dev credential binding. They used synthetic inputs.
 Run the checks described below before any coordinated migration.
 
-Version **1.22.1** is in development. We are porting AutoDeploy stage by
+Version **1.26.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -298,8 +300,8 @@ The prerequisite workflow runs two job templates in order.
 
 1. **Deploy TRA-dev VM** uses **Define new VM** when registration is needed.
    It verifies the inventory, runs **Deploy defined VMs** for that VM and
-   runs **Configure RHEL OS**. Setup 0.8.0 prepares the guest and tests the
-   deploying AAP through MCP. The caller sets `agentic_external_https: true`
+   runs **Configure RHEL OS**. Setup 0.11.0 prepares the guest and checks
+   the [AAP MCP connections](#tra-dev-aap-connections). The caller sets `agentic_external_https: true`
    and `agentic_install_command_center: false`. It checks the dedicated CCNG
    inventory and runs any selected optional MCP jobs. For HTTPS publication,
    it prepares the guest's proxy login and waits for **Publish DNS A record**
@@ -313,7 +315,7 @@ The prerequisite workflow runs two job templates in order.
    for that single guest. Only success of the first job enables
    this node. No temporary file or secret is passed as a workflow artifact.
 
-Use private AutoDeploy CaC 1.20.0 with this release. Selecting TRA-dev
+Use the paired private AutoDeploy CaC 1.22.1 with the unified VM map. Selecting TRA-dev
 loads `credentials/tra-dev-codex.yml` from that same revision. The file
 must contain only `vaulted_tra_dev_codex_auth_json`, an inline Vault-encrypted
 string containing a nonempty JSON object. Use the existing CaC Vault
@@ -351,7 +353,14 @@ other guest variables. This keeps the VM address, account and home directory
 available to the CaC while rejecting controller overrides. The encrypted
 fixture in `tests/check-tra-dev-inputs.yml` covers both cases.
 
-The AAP that runs **Deploy TRA-dev VM** supplies the mandatory MCP endpoint. The
+#### TRA-dev AAP connections
+
+Before promoting AutoDeploy 1.26.0, verify that Setup 0.11.0 is available
+on the Setup repository's `main` branch. The caller downloads that branch
+at job time. If peers are present, an older caller without the peer file
+input stops the job before provisioning.
+
+The AAP that runs **Deploy TRA-dev VM** supplies the default MCP endpoint. The
 authenticated Gateway must match the configured AAP name and DNS zone.
 The AAP and development guest must use the same hypervisor. Before VM
 changes, the job resolves the inventory address rule and checks the
@@ -364,7 +373,34 @@ command arguments, artifacts and generated environment overrides.
 The deploying AAP's installation suffix determines `ccng.vNN.<zone>`.
 The protected profile, CCNG origin, DNS name and port must agree. A primary
 AAP can deploy the use case to a secondary AAP. In that case the guest uses
-the secondary AAP. This job does not discover other AAPs.
+the secondary AAP as its default.
+
+For guest preparation and the optional MCP jobs, AutoDeploy reads the
+CMDB path from `inventory/group_vars/all/cmdb.yml` in the same private
+checkout. Every owner must have a `vms` map. Any legacy `aap_vms` map
+stops the job, even if the owner also has a `vms` map. Keep the
+`aap_vms` inventory group for the separate guest identity check.
+Only entries with `kind: aap` qualify. The deploying AAP must
+belong to the guest owner. For each additional AAP, the Stage 60 file
+`credentials/<vm_name>-creds.yml` identifies a deployed peer. A missing
+file counts as a reservation. The job reports the count and skips those
+reservations. This selection runs at job time and does not check VM power.
+
+The job rejects duplicate ownership, an invalid token or an inventory
+mismatch. It stops on a deployed peer on another hypervisor because the
+current inventory rules verify a private route only on the guest owner.
+Each peer needs a unique private endpoint and alias `aap-mcp-vNN`.
+AutoDeploy reads the peer's existing Vault-encrypted MCP token. It writes
+the peer map under `agentic_tra_aap_peers` in a temporary JSON file with
+mode `0600`. Setup receives only the path in `agentic_tra_aap_peers_file`.
+The job removes the file with its private scratch directory.
+
+Setup stops if a client has local edits or an incomplete set of previously
+managed peers. Inspect both clients before retrying. Preserve local changes
+and resolve the discrepancy with the operator. Do not copy tokens into
+launch variables, client logs or workflow artifacts.
+
+#### HTTPS and optional MCP services
 
 For HTTPS, **Deploy TRA-dev VM** reads one central Vault-encrypted password
 list using its existing private repository access. The protected guest
@@ -419,10 +455,19 @@ file after the test. Expect no unhandled failures. The test verifies shared
 references, exact multiline JSON preservation, rejection of a plaintext
 login and rejection of an unrelated controller override.
 
+Run `ansible-playbook -i localhost, --vault-password-file <fixture-file> tests/check-tra-dev-peers.yml`
+with the same temporary fixture password. The test passed with nine expected
+rejections and no unhandled failures. It checks legacy and mixed map rejection,
+reservations, two independent peer tokens, file permissions and command
+arguments. The nine
+endpoint cases, parent syntax and strict offline production lint also passed.
+These checks do not verify client configuration on a deployed guest.
+
 For an authorized live test, deploy the use case and verify the prerequisite
 workflow starts automatically. Verify the selected VM, both workflow jobs
-and every required child. Check the deploying AAP tool result, the HTTPS
-endpoint and CCNG's functional tests. Confirm that only the CCNG job has
+and every required child. From each client, perform a read-only MCP tool
+call on the default and each deployed peer. Verify that each result comes
+from the expected AAP. Check HTTPS and CCNG's functional tests. Confirm that only the CCNG job has
 the Codex credential. Check Codex login status as the service account
 without printing the credential. Repeat the deployment and verify login
 still works. Check other native logins separately.
@@ -1119,10 +1164,8 @@ They do not block deployment and require no current method choice.
 
 ## Approved follow-on requirements and unified CMDB design
 
-The shared Base publication jobs and the mandatory deploying AAP connection
-are described above. The requested access to all running AAPs remains
-future work.
-Continuous discovery and new credential sources remain undecided.
+The [TRA-dev AAP selection](#tra-dev-aap-connections) uses the CMDB and
+existing credentials. It does not require continuous discovery.
 
 The user selected a single [VM map](#vm-registration-and-retirement).
 The new code requires migrated data and the matching Base job bindings.
