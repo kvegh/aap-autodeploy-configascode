@@ -7,7 +7,7 @@ guest profile. An offline run reproduced the same failure. Use the existing
 standalone reader change from fe1b04c. It selects declared resource names
 before resolving their values. This avoids evaluating unrelated settings
 and keeps the normal stage checks and protected logging in place.
-Version 1.19.1. Publication and live verification pending.
+Version 1.19.1. Implementation d457eb893585e23079337dbc31decd5cb443118a is verified on main. Live verification is pending.
 
 ## Share DNS and HTTPS in Base and keep TRA-dev connections explicit — recorded 2026-12-18 07:40 CET
 
