@@ -7,7 +7,7 @@ because the delegated connection could not resolve the controller's
 profile address. Version 1.19.2 binds the validated connection to a
 job-local host before delegation. It retains strict key checks and does
 not add inventory records or grant the proxy job Vault access.
-Publication and live verification pending.
+Implementation 09d5e06427730cc238bf9e8342bdeca034c0006b is verified on main. Live verification is pending.
 
 ## Keep guest settings deferred during stage discovery — 2026-12-18 07:46 CET
 
