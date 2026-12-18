@@ -12,10 +12,20 @@
       - usecase_entry.repository == cac_repository and usecase_entry.ref == cac_repository_ref
       - usecase_stages == ['usecase-infra']
       - tra_manifest.collections == [{'name':'containers.podman', 'version':'1.21.2'}]
-      - usecase_resources | sort == ['controller_credentials', 'controller_hosts', 'controller_inventories',
+      - usecase_resources | sort == ['controller_credential_types', 'controller_credentials', 'controller_hosts', 'controller_inventories',
                                     'controller_labels', 'controller_projects', 'controller_templates', 'controller_workflows']
-      - controller_templates | map(attribute='playbook') | sort == ['ansible/deploy_command_center.yml', 'playbooks/tra-dev-deploy.yml']
+      - >-
+        controller_templates | map(attribute='playbook') | sort ==
+        ['ansible/deploy_command_center.yml', 'playbooks/tra-dev-deploy.yml',
+         'playbooks/tra-dev-deploy.yml', 'playbooks/tra-dev-deploy.yml']
+      - >-
+        controller_templates | map(attribute='name') | sort ==
+        ['Deploy Command Center NG for TRA-dev', 'Deploy TRA-dev VM',
+         'TRA-dev - Configure Linux MCP', 'TRA-dev - Configure Zabbix MCP']
     quiet: true
+
+- name: Verify the dedicated Codex login before any Hub or controller changes
+  ansible.builtin.import_tasks: tra-dev-codex-binding.yml
 
 - name: Supply Podman on the selected AAP before installing the template
   when: not ansible_check_mode

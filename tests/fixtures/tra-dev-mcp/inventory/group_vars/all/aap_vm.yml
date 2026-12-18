@@ -1,0 +1,7 @@
+---
+aap_version_short: '27'
+vm_name: "aap{{ aap_version_short }}-{{ aap_vm_version }}"
+vm_fqdn: "aap{{ aap_version_short }}.{{ aap_vm_version }}.{{ dns_zone }}"
+vm_address: >-
+  {{ net_internal.aap_address_range.start | regex_replace('[0-9]+$', '') }}{{
+     net_internal.aap_address_range.start.split('.')[-1] | int + aap_vm_version | regex_replace('^v', '') | int }}

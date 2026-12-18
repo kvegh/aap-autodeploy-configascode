@@ -4,6 +4,34 @@
   connection: local
   gather_facts: false
   vars:
+    tra_profile: {agentic_target: sample-dev}
+    vaulted_tra_dev_codex_auth_json: '{"example":"synthetic"}'
+    controller_credential_types:
+      - name: TRA-dev Codex login
+        kind: cloud
+        inputs:
+          required: [auth_json]
+          fields: [{id: auth_json, type: string, secret: true, multiline: true}]
+        injectors:
+          extra_vars:
+            command_center_codex_auth_json: !unsafe '{{ auth_json }}'
+    controller_credentials:
+      - name: TRA-dev Guest SSH
+        credential_type: Machine
+      - name: TRA-dev Codex login
+        credential_type: TRA-dev Codex login
+        inputs: {auth_json: "{{ vaulted_tra_dev_codex_auth_json }}"}
+        update_secrets: false
+    sample_ccng:
+      name: Deploy Command Center NG for TRA-dev
+      project: Command Center NG for TRA-dev
+      inventory: TRA-dev
+      playbook: ansible/deploy_command_center.yml
+      limit: sample-dev
+      credentials: [TRA-dev Guest SSH, TRA-dev Codex login]
+    sample_vm:
+      name: Deploy TRA-dev VM
+      credentials: [sample-vm]
     tra_pin: {name: containers.podman, version: 1.21.2}
     base_requirements:
       collections:
@@ -21,6 +49,28 @@
       pulp_href: /api/galaxy/pulp/api/v3/repositories/ansible/ansible/00000000-0000-0000-0000-000000000002/
       last_sync_task: {state: completed}
   tasks:
+    - name: Accept the dedicated credential only on the CCNG job
+      ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-codex-binding.yml
+      vars:
+        controller_templates: ["{{ sample_ccng }}", "{{ sample_vm }}"]
+
+    - name: Reject reuse of the Codex login by the VM job
+      block:
+        - name: Try to attach the credential to a second template
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-codex-binding.yml
+          vars:
+            controller_templates:
+              - "{{ sample_ccng }}"
+              - "{{ sample_vm | combine({'credentials': ['sample-vm', 'TRA-dev Codex login']}) }}"
+
+        - name: Stop if a second job could read the login
+          ansible.builtin.fail:
+            msg: The VM job received the Codex login.
+      rescue:
+        - name: Confirm that the template check stopped the request
+          ansible.builtin.assert:
+            that: ansible_failed_task.name is match('Require the exact CCNG playbook')
+
     - name: Plan the first sync
       ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-hub-plan.yml
       vars:

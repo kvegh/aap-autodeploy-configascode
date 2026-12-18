@@ -1,5 +1,82 @@
 # Design decisions history
 
+## Reconcile VM records with current Base — recorded 2026-12-18 10:04 CET
+
+The user selected a single VM map and a configured full hostname in
+inventory with the corresponding server identity in the CMDB. Integrate
+current Base into the isolated branch so the older CMDB snapshot cannot
+remove later template and login protections. This keeps standalone
+installation changes separate. Version 1.22.1 preserves the assignment
+and writer rules. Publication alone does not migrate running controllers.
+Coordinate all writers before activating this schema.
+
+## Restrict the TRA-dev Codex login to CCNG — recorded 2026-12-18 09:13 CET
+
+The user approved private Vault storage and a dedicated AAP credential for
+the CCNG deployment. A shared guest profile would also load the login during
+VM preparation. Version 1.20.0 loads the encrypted field only for the selected
+TRA-dev import. The existing configuration roles create the type, credential
+and template binding. AutoDeploy checks the secret injector and refuses a
+second recipient. A repeat keeps the saved login, so credential rotation
+requires a separate action. Synthetic loader, binding and strict lint checks
+passed. Implementation `6ee6fdf3cf2fa00ef5c72371625b3898ecafdc3a` was
+verified on main. The selected controller has the dedicated binding.
+A fresh installation and model response remain unverified.
+
+## Resolve the edge SSH connection on the controller — 2026-12-18 07:57 CET
+
+Guest setup and protected login selection passed. The file check failed
+because the delegated connection could not resolve the controller's
+profile address. Version 1.19.2 binds the validated connection to a
+job-local host before delegation. It retains strict key checks and does
+not add inventory records or grant the proxy job Vault access.
+Implementation 09d5e06427730cc238bf9e8342bdeca034c0006b is verified on main. Live verification is pending.
+
+## Keep guest settings deferred during stage discovery — 2026-12-18 07:46 CET
+
+The source controller failed during resource discovery with the protected
+guest profile. An offline run reproduced the same failure. Use the existing
+standalone reader change from fe1b04c. It selects declared resource names
+before resolving their values. This avoids evaluating unrelated settings
+and keeps the normal stage checks and protected logging in place.
+Version 1.19.1. Implementation d457eb893585e23079337dbc31decd5cb443118a is verified on main. Live verification is pending.
+
+## Share DNS and HTTPS in Base and keep TRA-dev connections explicit — recorded 2026-12-18 07:40 CET
+
+The user requested shared Base jobs for DNS, nginx and Certbot. The
+approved split keeps the generic jobs independent of TRA-dev credentials.
+Use the inventory owner for both jobs. Reuse stage 11 for one A record
+and wait for public DNS before certificate issuance. Reuse the existing
+Certbot account and nginx configuration. Keep login selection in the
+TRA-dev parent with its existing credentials. This avoids granting the
+generic proxy job access to the central encrypted password list.
+
+The deploying AAP supplies the required MCP endpoint and service version.
+Make Linux and Zabbix separate choices so that neither connection is
+required for the default deployment. Preserve recognized connections on
+repeat runs. Other AAP endpoints remain separate work.
+
+The exact decision time is unknown. Version 1.19.0 is a source change.
+Implementation c3e68bfba03a6b903e5a3d44a65fa417bbb2ff16 is verified on main. Live verification is pending.
+
+## Select the local AAP for TRA-dev MCP access — 2026-12-18 07:04 CET
+Implementation 6b4d7c4dac6e07478ecd33393c5725e25f9addd3 verified on main. Live acceptance is separate.
+
+The user requires MCP access from TRA-dev to the AAPs in use. Start with
+the AAP running the VM job. The public route to its MCP port failed.
+The private address worked with the AutoDeploy CA. Reuse the authenticated
+Gateway identity, inventory rule and guest owner to select that address
+before registration. This avoids a fixed installation name or a new
+controller query. Stop on an inventory mismatch. Leave certificate checks
+enabled. Only the nested Setup command receives the URL and multiline CA.
+The protected profile reads the existing job token from its inherited
+environment. This avoids copying the token into command arguments.
+
+The 1.18.4 caller passed syntax checks. Two synthetic selections passed
+and seven mismatches stopped at the expected checks. The tests verify
+the endpoint path and CA line breaks. Live Setup and MCP acceptance remain
+pending. Discovery of additional controllers is outside this change.
+
 ## Store the full VM hostname in CaC and the CMDB — recorded 2026-12-18 06:53 CET
 Implementation 2bcb672016ee5530d557e6e67b3949c7ba595b2a on the unified-vm-cmdb-f0mc branch.
 

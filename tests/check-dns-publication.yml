@@ -36,6 +36,68 @@
           ansible.builtin.set_fact:
             dns_change_rejected: true
 
+    - name: Permit two empty answers including an empty page without totals
+      ansible.builtin.import_tasks: ../playbooks/tasks/dns-publication-conflicts.yml
+      vars:
+        dns_conflicts:
+          results:
+            - item: AAAA
+              json: {items: [], links: []}
+            - item: CNAME
+              json: {items: [], totalItems: 0, totalPages: 0}
+
+    - name: Reject an IPv6 record with the selected name
+      block:
+        - name: Check an existing IPv6 record
+          ansible.builtin.import_tasks: ../playbooks/tasks/dns-publication-conflicts.yml
+          vars:
+            dns_conflicts:
+              results:
+                - item: AAAA
+                  json: {items: [{type: AAAA, data: '2001:db8::1'}]}
+                - item: CNAME
+                  json: {items: []}
+      rescue:
+        - name: Record IPv6 rejection
+          ansible.builtin.set_fact:
+            dns_ipv6_rejected: true
+
+    - name: Reject an alias with the selected name
+      block:
+        - name: Check an existing alias
+          ansible.builtin.import_tasks: ../playbooks/tasks/dns-publication-conflicts.yml
+          vars:
+            dns_conflicts:
+              results:
+                - item: AAAA
+                  json: {items: []}
+                - item: CNAME
+                  json: {items: [{type: CNAME, data: other.example.invalid}]}
+      rescue:
+        - name: Record alias rejection
+          ansible.builtin.set_fact:
+            dns_alias_rejected: true
+
+    - name: Reject an incomplete answer even when its first page is empty
+      block:
+        - name: Check a hidden second page
+          ansible.builtin.import_tasks: ../playbooks/tasks/dns-publication-conflicts.yml
+          vars:
+            dns_conflicts:
+              results:
+                - item: AAAA
+                  json: {items: []}
+                - item: CNAME
+                  json: {items: [], links: [{rel: next}]}
+      rescue:
+        - name: Record pagination rejection
+          ansible.builtin.set_fact:
+            dns_pagination_rejected: true
+
     - name: Require conflict detection
       ansible.builtin.assert:
-        that: dns_change_rejected | default(false)
+        that:
+          - dns_change_rejected | default(false)
+          - dns_ipv6_rejected | default(false)
+          - dns_alias_rejected | default(false)
+          - dns_pagination_rejected | default(false)

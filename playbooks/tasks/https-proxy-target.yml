@@ -1,0 +1,30 @@
+---
+- name: Require an exact hypervisor limit and one guest from its inventory
+  ansible.builtin.assert:
+    that:
+      - ansible_play_hosts_all == [inventory_hostname]
+      - ansible_limit | default('') == inventory_hostname
+      - proxy_guest is string and proxy_guest is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}\Z')
+      - proxy_guest in groups.get('vms', []) and proxy_guest not in groups
+      - hostvars[proxy_guest].vm_hypervisor == inventory_hostname
+      - proxy_port is integer and 1 <= proxy_port <= 65535
+    quiet: true
+    fail_msg: Limit this job to the inventory owner of one named VM and select its HTTP port.
+
+- name: Require a relative DNS name and the guest's own internal address
+  ansible.builtin.assert:
+    that:
+      - dns_record_name is string and dns_zone is string
+      - dns_record_name != dns_zone and not dns_record_name.endswith('.' ~ dns_zone)
+      - proxy_fqdn | length <= 253
+      - proxy_fqdn.split('.') | reject('match', dns_label) | list | length == 0
+      - proxy_ip is string and proxy_ip is match('^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}\Z')
+      - proxy_ip.split('.') | map('int') | max <= 255
+      - net_internal.netmask == '255.255.255.0'
+      - proxy_ip.split('.')[:3] == net_internal.address.split('.')[:3]
+      - proxy_ip != net_internal.address and 0 < proxy_ip.split('.')[-1] | int < 255
+      - host_web_edge_http_port == 80 and host_web_edge_https_port == 443
+    quiet: true
+    fail_msg: Check the relative DNS name, edge ports and internal guest address.
+  vars:
+    dns_label: '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z'

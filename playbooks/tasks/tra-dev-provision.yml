@@ -1,0 +1,40 @@
+---
+- name: Verify the actual inventory source on first launch and on retries
+  ansible.builtin.import_tasks: vm-inventory-source.yml
+  vars:
+    vm_login: "{{ tra_login }}"
+
+- name: Register a new guest only after validating all three launch forms
+  ansible.controller.job_launch:
+    name: "{{ tra_job_ids.define }}"
+    extra_vars: "{{ tra_definition }}"
+  register: tra_registration
+  failed_when: tra_registration is failed or tra_registration.status | default('') != 'successful'
+  when: not tra_defined
+
+# Define new VM already refreshed new entries. On a retry the prior
+# run may have committed the definition but failed before import.
+- name: Recover an incomplete import and check the exact guest
+  ansible.builtin.import_tasks: vm-inventory-sync.yml
+  vars:
+    vm_login: "{{ tra_login }}"
+    vm_refresh_required: "{{ tra_defined }}"
+    define_vm_name: "{{ agentic_target }}"
+    vm_expected_host: "{{ tra_expected_host }}"
+    vm_group: rhel_vms
+
+- name: Create only the development VM
+  ansible.controller.job_launch:
+    name: "{{ tra_job_ids.create }}"
+    extra_vars:
+      deploy_vm_name: "{{ agentic_target }}"
+  register: tra_creation
+  failed_when: tra_creation is failed or tra_creation.status | default('') != 'successful'
+
+- name: Complete RHEL preparation on the same VM
+  ansible.controller.job_launch:
+    name: "{{ tra_job_ids.setup }}"
+    extra_vars:
+      vm_names: "{{ agentic_target }}"
+  register: tra_rhel
+  failed_when: tra_rhel is failed or tra_rhel.status | default('') != 'successful'

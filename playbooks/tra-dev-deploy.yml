@@ -38,8 +38,17 @@
           - cac_repository_ref is match('^[a-zA-Z0-9_.-]+\Z')
         quiet: true
 
+    - name: Require explicit choices before any deployment or manual configuration
+      ansible.builtin.assert:
+        that:
+          - tra_optional_mcp | default('') in ['', 'linux', 'zabbix']
+          - tra_linux_mcp | default(false) is boolean and tra_zabbix_mcp | default(false) is boolean
+          - tra_optional_mcp is not defined or not (tra_linux_mcp | default(false) or tra_zabbix_mcp | default(false))
+        quiet: true
+
     - name: Check the shared jobs before any guest registration
-      ansible.builtin.import_tasks: tasks/tra-dev-jobs.yml
+      ansible.builtin.include_tasks: tasks/tra-dev-jobs.yml
+      when: tra_optional_mcp is not defined
 
     - name: Prepare the development deployment and release its private files
       block:
@@ -53,6 +62,23 @@
           ansible.builtin.import_tasks: tasks/tra-dev-profile.yml
           vars:
             vm_catalog: "{{ tra_inventory.stdout | from_json }}"
+
+        - name: Resolve the local AAP endpoint before changing the VM catalog
+          ansible.builtin.import_tasks: tasks/tra-dev-mcp.yml
+          vars:
+            vm_catalog: "{{ tra_inventory.stdout | from_json }}"
+
+        - name: Verify the selected AAP version and the CCNG origin
+          ansible.builtin.assert:
+            that:
+              - deployment_version | default(agentic_deployment_version) == agentic_deployment_version
+              - agentic_public_dns_record == 'ccng.' ~ agentic_deployment_version
+              - agentic_public_dns_zone == tra_mcp_rules.dns_zone
+              - agentic_public_fqdn == agentic_public_dns_record ~ '.' ~ agentic_public_dns_zone
+              - command_center_public_origin == 'https://' ~ agentic_public_fqdn
+              - agentic_mcp_functional_expectations.keys() | list == ['aap']
+              - agentic_mcp_servers.keys() | list == [agentic_mcp_functional_expectations.aap.alias]
+            quiet: true
 
         - name: Require protected Setup access and the selected development identity
           ansible.builtin.assert:
@@ -78,70 +104,22 @@
         - name: Check out the Setup playbooks before changing the VM catalog
           ansible.builtin.import_tasks: tasks/tra-dev-setup.yml
 
-        - name: Verify the actual inventory source on first launch and on retries
-          ansible.builtin.import_tasks: tasks/vm-inventory-source.yml
-          vars:
-            vm_login: "{{ tra_login }}"
-
-        - name: Register a new guest only after validating all three launch forms
-          ansible.controller.job_launch:
-            name: "{{ tra_job_ids.define }}"
-            extra_vars: "{{ tra_definition }}"
-          register: tra_registration
-          failed_when: tra_registration is failed or tra_registration.status | default('') != 'successful'
-          when: not tra_defined
-
-        # Define new VM already refreshed new entries. On a retry the prior
-        # run may have committed the definition but failed before import.
-        - name: Recover an incomplete import and check the exact guest
-          ansible.builtin.import_tasks: tasks/vm-inventory-sync.yml
-          vars:
-            vm_login: "{{ tra_login }}"
-            vm_refresh_required: "{{ tra_defined }}"
-            define_vm_name: "{{ agentic_target }}"
-            vm_expected_host: "{{ tra_expected_host }}"
-            vm_group: rhel_vms
-
-        - name: Create only the development VM
-          ansible.controller.job_launch:
-            name: "{{ tra_job_ids.create }}"
-            extra_vars:
-              deploy_vm_name: "{{ agentic_target }}"
-          register: tra_creation
-          failed_when: tra_creation is failed or tra_creation.status | default('') != 'successful'
-
-        - name: Complete RHEL preparation on the same VM
-          ansible.controller.job_launch:
-            name: "{{ tra_job_ids.setup }}"
-            extra_vars:
-              vm_names: "{{ agentic_target }}"
-          register: tra_rhel
-          failed_when: tra_rhel is failed or tra_rhel.status | default('') != 'successful'
+        - name: Provision only for the full deployment
+          ansible.builtin.include_tasks: tasks/tra-dev-provision.yml
+          when: tra_optional_mcp is not defined
 
         # The Setup caller runs complete playbooks in separate inventories.
         # CCNG uses hosts: all. Never give it the hypervisor inventory.
         - name: Configure the prepared guest before the separate CCNG job
           ansible.builtin.command:
             argv: "{{ tra_command }}"
-          environment: "{{ tra_setup_environment }}"
+          environment: "{{ tra_setup_environment | combine(tra_mcp_environment) }}"
+          no_log: true
           changed_when: true
-        # CCNG uses hosts: all. Refuse an extra inventory host before the
-        # workflow can start its separate software deployment node.
-        - name: Read the dedicated CCNG inventory after guest preparation
-          ansible.builtin.set_fact:
-            tra_ccng_inventory: >-
-              {{ query('ansible.controller.controller_api', 'inventories',
-                       query_params={'organization__name': 'Default', 'name': 'TRA-dev'},
-                       expect_one=true, **tra_login) | first }}
 
-        - name: Read every host of the dedicated CCNG inventory
-          ansible.builtin.set_fact:
-            tra_ccng_hosts: >-
-              {{ query('ansible.controller.controller_api', 'inventories/' ~ (tra_ccng_inventory.id | int) ~ '/hosts',
-                       return_all=true, **tra_login) }}
-
-        - name: Bound the next CCNG job to the same prepared guest
-          ansible.builtin.import_tasks: tasks/tra-dev-guest-check.yml
+        - name: Finish only a full deployment before the CCNG workflow node
+          ansible.builtin.include_tasks: tasks/tra-dev-publish.yml
+          when: tra_optional_mcp is not defined
       always:
         - name: Delete only temporary directories created by this job
           ansible.builtin.file:

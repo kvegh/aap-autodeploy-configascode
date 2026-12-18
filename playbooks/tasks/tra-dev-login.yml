@@ -1,0 +1,106 @@
+---
+# The parent already holds the repository, Vault and approved SSH inputs.
+# Keep the password list off the edge and out of the shared job's survey.
+- name: Match the protected login to the validated development guest
+  ansible.builtin.assert:
+    that:
+      - agentic_target == 'tra-dev'
+      - agentic_proxy_login is string and agentic_proxy_login is match('^[^:\s]+\Z')
+      - agentic_proxy_login_repository == cac_repository.split('/')[0] ~ '/aiops-selfhealing-demo-secrets'
+      - agentic_proxy_login_ref == 'main'
+      - agentic_hypervisor_connection.ansible_host == agentic_public_ipv4
+      - agentic_hypervisor_connection.ansible_host_key_checking is true
+      - agentic_ssh_known_hosts | trim | length > 0
+      - command_center_port is integer and 1 <= command_center_port <= 65535
+    quiet: true
+
+# Read one encrypted file from the existing repository. See README.md#publish-https-reverse-proxy.
+- name: Download the central encrypted login source into the private job directory
+  ansible.builtin.get_url:
+    url: "https://api.github.com/repos/{{ agentic_proxy_login_repository }}/contents/env_variables.yml?ref={{ agentic_proxy_login_ref }}"
+    dest: "{{ tra_scratch.path }}/central.yml"
+    url_username: "{{ counter_git_username }}"
+    url_password: "{{ vaulted_github_token_aiops_selfhealing_demo_secrets }}"
+    force_basic_auth: true
+    unredirected_headers: [Authorization]
+    use_netrc: false
+    headers:
+      Accept: application/vnd.github.raw+json
+      X-GitHub-Api-Version: "2022-11-28"
+    mode: "0600"
+    timeout: 60
+  no_log: true
+  diff: false
+
+- name: Isolate central credentials from the guest profile
+  ansible.builtin.include_vars:
+    file: "{{ tra_scratch.path }}/central.yml"
+    name: proxy_central
+  no_log: true
+
+- name: Select exactly one authorized login
+  ansible.builtin.import_tasks: https-proxy-login-select.yml
+  vars:
+    proxy_profile: "{{ tra_profile }}"
+
+- name: Prepare the validated edge connection in the private job directory
+  ansible.builtin.copy:
+    content: "{{ item.data }}"
+    dest: "{{ tra_scratch.path }}/{{ item.path }}"
+    mode: "0600"
+  loop:
+    - {path: edge.key, data: "{{ agentic_ssh_private_key }}"}
+    - {path: known_hosts, data: "{{ agentic_ssh_known_hosts }}"}
+  no_log: true
+  diff: false
+
+- name: Resolve the selected edge in the parent context
+  ansible.builtin.import_tasks: tra-dev-edge.yml
+
+- name: Prepare only this guest's proxy file on the selected owner
+  delegate_to: tra_dev_edge
+  become: true
+  no_log: true
+  vars:
+    login_path: "/etc/nginx/{{ agentic_target }}.htpasswd"
+  block:
+    - name: Inspect the login path without following links
+      ansible.builtin.stat:
+        path: "{{ login_path }}"
+        get_checksum: false
+        get_mime: false
+        follow: false
+      register: tra_login_file
+
+    - name: Refuse unsafe destinations
+      ansible.builtin.assert:
+        that: not current.exists or (current.isreg and current.nlink == 1 and current.uid == 0 and current.size < 4096)
+        quiet: true
+      vars:
+        current: "{{ tra_login_file.stat }}"
+
+    - name: Check any existing login before replacement
+      ansible.builtin.slurp:
+        src: "{{ login_path }}"
+      register: tra_existing_login
+      when: tra_login_file.stat.exists
+
+    - name: Preserve unrelated authentication files
+      ansible.builtin.assert:
+        that:
+          - lines | length == 1
+          - lines[0].split(':') | first == agentic_proxy_login
+        quiet: true
+      vars:
+        lines: "{{ (tra_existing_login.content | b64decode).splitlines() }}"
+      when: tra_login_file.stat.exists
+
+    - name: Install only the selected entry for nginx
+      ansible.builtin.copy:
+        content: "{{ proxy_auth_entry }}\n"
+        dest: "{{ login_path }}"
+        owner: root
+        group: nginx
+        mode: "0640"
+        follow: false
+      diff: false

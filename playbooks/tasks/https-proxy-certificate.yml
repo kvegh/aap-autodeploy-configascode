@@ -1,0 +1,125 @@
+---
+- name: Inspect the selected Certbot lineage without reading private keys
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  loop:
+    - "/etc/letsencrypt/live/{{ proxy_fqdn }}"
+    - "/etc/letsencrypt/archive/{{ proxy_fqdn }}"
+    - "/etc/letsencrypt/renewal/{{ proxy_fqdn }}.conf"
+  register: proxy_lineage
+
+- name: Preserve incomplete lineages and refuse unrelated files
+  ansible.builtin.assert:
+    that:
+      - >-
+        proxy_lineage.results | selectattr('stat.exists') | list | length == 0 or
+        (proxy_lineage.results[0].stat.isdir | default(false) and
+         proxy_lineage.results[1].stat.isdir | default(false) and
+         proxy_lineage.results[2].stat.isreg | default(false))
+    quiet: true
+    fail_msg: Resolve the selected incomplete Certbot lineage before publication.
+
+- name: Use only an existing production account for a missing certificate
+  when: not proxy_lineage.results[0].stat.exists
+  vars:
+    proxy_account: "{{ proxy_accounts.files[0].path | dirname | basename }}"
+  block:
+    - name: Locate production Certbot registration metadata
+      ansible.builtin.find:
+        paths: /etc/letsencrypt/accounts/acme-v02.api.letsencrypt.org/directory
+        patterns: regr.json
+        file_type: file
+        recurse: true
+      register: proxy_accounts
+
+    - name: Require exactly one existing ACME account
+      ansible.builtin.assert:
+        that:
+          - proxy_accounts.matched == 1
+          - proxy_account is match('^[a-f0-9]{32}\Z')
+        quiet: true
+
+    - name: Read the public registration without the private key
+      ansible.builtin.slurp:
+        src: "{{ proxy_accounts.files[0].path }}"
+      register: proxy_registration
+
+    - name: Check that the account has an existing key
+      ansible.builtin.stat:
+        path: "{{ proxy_accounts.files[0].path | dirname }}/private_key.json"
+        get_checksum: false
+        get_mime: false
+        follow: false
+      register: proxy_key
+
+    - name: Locate existing renewals for the selected account
+      ansible.builtin.find:
+        paths: /etc/letsencrypt/renewal
+        patterns: '*.conf'
+        contains: "^account[ \t]*=[ \t]*{{ proxy_account }}[ \t]*$"
+      register: proxy_renewals
+
+    - name: Refuse new registrations and accounts without existing renewals
+      ansible.builtin.assert:
+        that:
+          - (proxy_registration.content | b64decode | from_json).uri is match('^https://acme-v02\.api\.letsencrypt\.org/acme/acct/[0-9]+\Z')
+          - proxy_key.stat.isreg | default(false) and proxy_key.stat.size > 0
+          - proxy_renewals.matched > 0
+        quiet: true
+
+    # Certbot owns the existing webroot, account and renewal timer. The
+    # certificate system role uses certmonger. See [HTTPS](../../README.md#publish-https-reverse-proxy).
+    - name: Issue the missing certificate through the existing port 80 challenge route
+      ansible.builtin.command:
+        argv:
+          - certbot
+          - certonly
+          - --webroot
+          - --webroot-path
+          - /var/lib/letsencrypt
+          - --server
+          - https://acme-v02.api.letsencrypt.org/directory
+          - --account
+          - "{{ proxy_account }}"
+          - --cert-name
+          - "{{ proxy_fqdn }}"
+          - --domain
+          - "{{ proxy_fqdn }}"
+          - --non-interactive
+        creates: "{{ proxy_live }}/fullchain.pem"
+
+- name: Validate the selected existing or newly issued certificate
+  when: not ansible_check_mode or proxy_lineage.results[0].stat.exists
+  block:
+    - name: Inspect both files in the exact lineage
+      ansible.builtin.stat:
+        path: "{{ proxy_live }}/{{ item }}"
+        follow: true
+        get_checksum: false
+        get_mime: false
+      loop: [fullchain.pem, privkey.pem]
+      register: proxy_pair
+
+    - name: Require a complete certificate pair
+      ansible.builtin.assert:
+        that: item.stat.isreg | default(false) and item.stat.size > 0
+        quiet: true
+      loop: "{{ proxy_pair.results }}"
+
+    # Check hostname, validity and trust with the edge OpenSSL trust store.
+    # See [HTTPS](../../README.md#publish-https-reverse-proxy).
+    - name: Verify the served name and chain before changing nginx
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - verify
+          - -verify_hostname
+          - "{{ proxy_fqdn }}"
+          - -untrusted
+          - "{{ proxy_live }}/fullchain.pem"
+          - "{{ proxy_live }}/fullchain.pem"
+      changed_when: false
+      check_mode: false

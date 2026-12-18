@@ -1,0 +1,61 @@
+---
+# Use the Gateway already authenticated by tra-dev-jobs.yml. Only render
+# the trusted CaC rules. Keep ansible-inventory output as data.
+- name: Select the private MCP endpoint of the AAP running this job
+  no_log: true
+  vars:
+    aap_vm_version: "{{ tra_login.host.split('.')[1] }}"
+    aap_version_short: "{{ tra_mcp_rules.aap_version_short }}"
+    dns_zone: "{{ tra_mcp_rules.dns_zone }}"
+    net_internal: "{{ vm_catalog._meta.hostvars[tra_definition.define_vm_hypervisor].net_internal }}"
+    tra_aap_name: "{{ tra_mcp_rules.vm_name }}"
+    tra_aap_guest: "{{ vm_catalog._meta.hostvars[tra_aap_name] }}"
+    tra_aap_ip: "{{ tra_mcp_rules.vm_address }}"
+    tra_aap_range: "{{ net_internal.aap_address_range }}"
+    tra_aap_ca: "{{ tra_mcp_rules.autodeploy_ca_cert }}"
+  block:
+    - name: Load the AAP address rule, zone and CA from the checked inventory revision
+      ansible.builtin.include_vars:
+        dir: "{{ cac_scratch.path }}/inventory/group_vars/all"
+        depth: 1
+        files_matching: '^(aap_vm|aap_install|dns)\.yml\Z'
+        name: tra_mcp_rules
+
+    - name: Match the authenticated Gateway to an AAP on the development hypervisor
+      ansible.builtin.assert:
+        that:
+          - tra_login.host is match('^https://aap[0-9]+\.v(0[1-9]|[1-9][0-9])\.[a-z0-9.-]+(:443)?/?\Z')
+          - tra_login.host | regex_replace('(:443)?/?$', '') == 'https://' ~ tra_mcp_rules.vm_fqdn
+          - tra_mcp_rules.vm_fqdn == tra_aap_name.replace('-', '.') ~ '.' ~ dns_zone
+          - tra_aap_name == 'aap' ~ aap_version_short ~ '-' ~ aap_vm_version
+          - tra_aap_name in vm_catalog.get('aap_vms', {}).get('hosts', [])
+          - tra_aap_name in vm_catalog.get('rhel_vms', {}).get('hosts', [])
+          - tra_aap_guest.vm_hypervisor == tra_definition.define_vm_hypervisor
+          - tra_aap_guest.vm.fqdn in [tra_mcp_rules.vm_fqdn, tra_fqdn_reference]
+          - tra_aap_guest.vm.ip in [tra_aap_ip, tra_address_reference]
+        quiet: true
+      vars:
+        tra_fqdn_reference: "{{ '{{ vm_fqdn }}' }}"
+        tra_address_reference: "{{ '{{ vm_address }}' }}"
+
+    # vm-definition.yml already checked the owner's /24 and both range boundaries.
+    - name: Require a private address in the selected AAP range and a multiline CA
+      ansible.builtin.assert:
+        that:
+          - tra_aap_ip is match('^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)')
+          - tra_aap_ip.split('.')[:3] == net_internal.address.split('.')[:3]
+          - tra_aap_ip.split('.') | length == 4 and tra_aap_ip.split('.')[3] is match('^[1-9][0-9]{0,2}\Z')
+          - tra_aap_ip != net_internal.address and tra_aap_ip.split('.')[3] | int < 255
+          - tra_aap_range.start.split('.')[3] | int <= tra_aap_ip.split('.')[3] | int <= tra_aap_range.end.split('.')[3] | int
+          - tra_aap_ca is string and tra_aap_ca.splitlines() | length >= 3
+          - tra_aap_ca.splitlines() | first == '-----BEGIN CERTIFICATE-----'
+          - tra_aap_ca.splitlines() | last == '-----END CERTIFICATE-----'
+          - "'PRIVATE KEY' not in tra_aap_ca"
+        quiet: true
+
+    - name: Supply only the endpoint and public CA alongside the inherited AAP credential
+      ansible.builtin.set_fact:
+        agentic_deployment_version: "{{ aap_vm_version }}"
+        tra_mcp_environment:
+          TRA_AAP_MCP_URL: "https://{{ tra_aap_ip }}:8448/mcp"
+          TRA_AAP_MCP_CA: "{{ tra_aap_ca }}"
