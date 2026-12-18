@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Switch to one VM map before the operator repeat — recorded 2026-12-18 10:30 CET
+
+The user approved switching both controllers first and waiting for checks
+before redeployment. This supersedes the earlier instruction to wait for
+the repeat. We compared both maps and retained the previous one in Git
+history. Two writable lists could lose a concurrent assignment. Preserve
+the current counter, catalog, owners, roles and use cases. Keep the
+inventory group and use the new map for CMDB updates. Promote the paired
+1.22.1 revisions together. Verify the three project revisions, inventory
+and shared templates on both callers. Source publication alone does not
+confirm these checks or authorize a new deployment.
+The reviewed implementation is `95e7258`.
+
 ## Reconcile VM records with current Base — recorded 2026-12-18 10:04 CET
 
 The user selected a single VM map and a configured full hostname in

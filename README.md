@@ -1,10 +1,10 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-This isolated revision pairs the unified VM map with the current Base
-templates and TRA-dev credential checks. Use both 1.22.1 branches together.
-Before switching, check for active writers and reconcile current guest
-records. Update the Base bindings on all callers together. The live
-controllers still require separate migration and verification.
+Version **1.22.1** uses one `vms` map per hypervisor. The previous
+`aap_vms` map remains in Git history. The inventory group keeps its name.
+Use the paired runtime and configuration revisions together. Keep deployment
+and retirement paused until the projects, inventory and affected Base jobs
+have been refreshed and checked on both controllers.
 
 The combined offline checks passed on 2026-12-18 CET. Thirteen runtime
 suites and eight private suites covered the shared jobs, recorded names,
@@ -15,6 +15,7 @@ Version **1.22.1** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
+Open overengineering review findings: [Important_REVIEW.md](Important_REVIEW.md).
 
 ## Base and TRA-dev ownership labels
 
