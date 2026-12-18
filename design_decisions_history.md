@@ -1,6 +1,7 @@
 # Design decisions history
 
 ## Store the full VM hostname in CaC and the CMDB — recorded 2026-12-18 06:53 CET
+Implementation 2bcb672016ee5530d557e6e67b3949c7ba595b2a on the unified-vm-cmdb-f0mc branch.
 
 The user chose two uses for the same fully qualified domain name (FQDN).
 The inventory configures the VM. The CMDB describes the server for other
