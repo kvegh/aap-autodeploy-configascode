@@ -9,7 +9,7 @@ even when another map is available. This keeps peer selection consistent
 with deployment and retirement. Every VM needs a kind. Only `kind: aap`
 selects an AAP. The separate `aap_vms` inventory group still verifies
 the identity of each selected guest. No CMDB data changes here.
-The implementation commit is pending.
+Implementation `ef6d24ea2a7557d801c3bc85d24f61f72721f028` was verified on `main`.
 
 ## Switch to one VM map before the operator repeat — recorded 2026-12-18 10:30 CET
 
