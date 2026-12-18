@@ -9,7 +9,9 @@ TRA-dev import. The existing configuration roles create the type, credential
 and template binding. AutoDeploy checks the secret injector and refuses a
 second recipient. A repeat keeps the saved login, so credential rotation
 requires a separate action. Synthetic loader, binding and strict lint checks
-passed. Publication and live login verification remain pending.
+passed. Implementation `6ee6fdf3cf2fa00ef5c72371625b3898ecafdc3a` was
+verified on main. The selected controller has the dedicated binding.
+A fresh installation and model response remain unverified.
 
 ## Resolve the edge SSH connection on the controller — 2026-12-18 07:57 CET
 
