@@ -54,20 +54,14 @@
   no_log: true
   diff: false
 
+- name: Resolve the selected edge in the parent context
+  ansible.builtin.import_tasks: tra-dev-edge.yml
+
 - name: Prepare only this guest's proxy file on the selected owner
-  delegate_to: "{{ agentic_public_ipv4 }}"
+  delegate_to: tra_dev_edge
   become: true
   no_log: true
   vars:
-    ansible_connection: ssh
-    ansible_host: "{{ agentic_public_ipv4 }}"
-    ansible_user: "{{ agentic_hypervisor_connection.ansible_user }}"
-    ansible_port: "{{ agentic_hypervisor_connection.ansible_port }}"
-    ansible_ssh_private_key_file: "{{ tra_scratch.path }}/edge.key"
-    ansible_host_key_checking: true
-    ansible_ssh_common_args: >-
-      {{ agentic_hypervisor_connection.ansible_ssh_common_args | default('') }}
-      -o UserKnownHostsFile={{ tra_scratch.path }}/known_hosts
     login_path: "/etc/nginx/{{ agentic_target }}.htpasswd"
   block:
     - name: Inspect the login path without following links

@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.19.1** is in development. We are porting AutoDeploy stage by
+Version **1.19.2** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -222,6 +222,11 @@ and uses the provider record ID for updates. A public resolver verifies
 the result independently of the provider.
 
 ### Publish HTTPS reverse proxy
+
+The TRA-dev parent resolves its protected SSH settings on the controller
+before delegating the login file to the edge. Run
+`ansible-playbook -i localhost, tests/check-tra-dev-edge.yml` to check the
+connection settings without contacting a hypervisor.
 
 After DNS succeeds, use the same limit and relative name. Supply
 `proxy_guest` as the exact VM inventory name and `proxy_port` as its

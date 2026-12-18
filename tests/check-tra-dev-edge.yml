@@ -1,0 +1,36 @@
+---
+- name: Verify the edge delegation with controller-only settings
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Set synthetic facts only on the controller
+      ansible.builtin.set_fact:
+        agentic_public_ipv4: 192.0.2.1
+        agentic_hypervisor_connection:
+          ansible_user: automation
+          ansible_port: 2202
+          ansible_ssh_common_args: -o StrictHostKeyChecking=yes
+        tra_scratch:
+          path: /example
+        agentic_target: tra-dev
+
+    - name: Use the deployment connection task
+      ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-edge.yml
+
+    - name: Check resolved connection values without contacting the edge
+      ansible.builtin.assert:
+        that:
+          - edge.ansible_connection == 'ssh'
+          - edge.ansible_host == '192.0.2.1'
+          - edge.ansible_port == 2202 and edge.ansible_user == 'automation'
+          - edge.ansible_host_key_checking is true
+          - edge.ansible_ssh_common_args == '-o StrictHostKeyChecking=yes -o UserKnownHostsFile=/example/known_hosts'
+          - edge.ansible_ssh_private_key_file == '/example/edge.key'
+          - edge.agentic_public_ipv4 is undefined
+          - login_path == '/etc/nginx/tra-dev.htpasswd'
+        quiet: true
+      delegate_to: tra_dev_edge
+      vars:
+        edge: "{{ hostvars['tra_dev_edge'] }}"
+        login_path: "/etc/nginx/{{ agentic_target }}.htpasswd"

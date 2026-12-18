@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Resolve the edge SSH connection on the controller — 2026-12-18 07:57 CET
+
+Guest setup and protected login selection passed. The file check failed
+because the delegated connection could not resolve the controller's
+profile address. Version 1.19.2 binds the validated connection to a
+job-local host before delegation. It retains strict key checks and does
+not add inventory records or grant the proxy job Vault access.
+Publication and live verification pending.
+
 ## Keep guest settings deferred during stage discovery — 2026-12-18 07:46 CET
 
 The source controller failed during resource discovery with the protected
