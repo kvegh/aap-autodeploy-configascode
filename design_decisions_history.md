@@ -1,6 +1,7 @@
 # Design decisions history
 
 ## Select the local AAP for TRA-dev MCP access — 2026-12-18 07:04 CET
+Implementation 6b4d7c4dac6e07478ecd33393c5725e25f9addd3 verified on main. Live acceptance is separate.
 
 The user requires MCP access from TRA-dev to the AAPs in use. Start with
 the AAP running the VM job. The public route to its MCP port failed.
