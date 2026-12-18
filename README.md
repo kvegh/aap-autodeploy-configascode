@@ -4,6 +4,7 @@ Version **1.20.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
+Open overengineering review findings: [Important_REVIEW.md](Important_REVIEW.md).
 
 ## Base and TRA-dev ownership labels
 
