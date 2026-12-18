@@ -10,6 +10,8 @@ installation changes separate. Version 1.22.1 preserves the assignment
 and writer rules. Publication alone does not migrate running controllers.
 Coordinate all writers before activating this schema.
 
+Implementation `95e7258ec73aa87a37fc5e5b34ffd5ee7226c3d7` was verified on `unified-vm-cmdb-f0mc`.
+
 ## Restrict the TRA-dev Codex login to CCNG — recorded 2026-12-18 09:13 CET
 
 The user approved private Vault storage and a dedicated AAP credential for
