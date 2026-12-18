@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Select TRA-dev AAP connections from the CMDB — recorded 2026-12-18 10:29 CET
+
+The user selected every deployed AAP in the CMDB. The exact decision time
+is unknown. Version 1.26.0 keeps the deploying AAP as the default. It uses
+the other AAPs' existing Stage 60 Vault tokens and skips reservations with
+no credential file. This avoids VM polling and a second list of AAPs.
+It does not establish current reachability. The job stops if it cannot
+verify an owner's private route. It accepts both CMDB layouts without
+changing the data.
+
+The Setup caller receives a private file path to keep tokens out of
+arguments. Client edits and incomplete previous peer sets stop the update.
+Require Setup 0.11.0 on its main branch before promoting this change.
+Synthetic selection, credential isolation, endpoint and syntax checks
+and strict offline lint passed. Live client verification remains pending.
+The implementation commit is pending.
+
 ## Restrict the TRA-dev Codex login to CCNG — recorded 2026-12-18 09:13 CET
 
 The user approved private Vault storage and a dedicated AAP credential for

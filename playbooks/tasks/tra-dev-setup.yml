@@ -109,30 +109,8 @@
   diff: false
   no_log: true
 
-- name: Bind Setup to the exact guest and the same private checkout
-  ansible.builtin.set_fact:
-    tra_command:
-      - ansible-playbook
-      - --inventory
-      - localhost,
-      - --vault-id
-      - "cac@{{ tra_vault_file }}"
-      - --extra-vars
-      - >-
-        {{ tra_inputs | combine({'agentic_optional_mcp': tra_optional_mcp}
-           if tra_optional_mcp is defined else {}) | to_json }}
-      - "{{ tra_setup }}/playbooks/deploy-development.yml"
-  vars:
-    tra_inputs:
-      agentic_prepared_guest: "{{ agentic_target }}"
-      agentic_install_command_center: false
-      agentic_external_https: true
-      agentic_deployment_version: "{{ agentic_deployment_version }}"
-      autodeploy_secrets_dir: "{{ cac_scratch.path }}"
-      autodeploy_source_dir: "{{ playbook_dir | dirname }}"
-      usecase_secrets_dir: "{{ tra_credentials }}"
-      usecase_input_file: tra-dev.yml
-      usecase_vault_password_file: "{{ tra_vault_file }}"
+- name: Prepare the private Setup handoff
+  ansible.builtin.import_tasks: tra-dev-command.yml
 
 - name: Check that the Setup caller parses before starting any VM job
   ansible.builtin.command:

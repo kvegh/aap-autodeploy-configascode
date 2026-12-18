@@ -1,0 +1,6 @@
+---
+hypervisors:
+  test-owner:
+    aap_vms:
+      aap27-v05: {}
+      aap27-v12: {}

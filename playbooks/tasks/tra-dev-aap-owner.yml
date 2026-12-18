@@ -1,0 +1,33 @@
+---
+- name: Require exactly one VM map per CMDB owner
+  ansible.builtin.assert:
+    that:
+      - tra_owner_entry.key is string and tra_owner_entry.key | length > 0
+      - tra_owner_entry.value is mapping
+      - ('aap_vms' in tra_owner_entry.value) != ('vms' in tra_owner_entry.value)
+    quiet: true
+
+- name: Validate records before selecting AAPs
+  ansible.builtin.assert:
+    that:
+      - item.value is mapping and item.key is string
+      - >-
+        (item.value.kind | default('aap') == 'aap') if legacy else
+        ('kind' in item.value and item.value.kind is string and item.value.kind | trim | length > 0 and
+         (item.value.kind == 'aap' or item.key not in vm_catalog.get('aap_vms', {}).get('hosts', [])))
+    quiet: true
+  loop: "{{ tra_owner_entry.value.get('aap_vms', tra_owner_entry.value.get('vms')) | dict2items }}"
+  vars:
+    legacy: "{{ 'aap_vms' in tra_owner_entry.value }}"
+
+- name: Reject malformed AAP names and duplicate ownership
+  ansible.builtin.assert:
+    that:
+      - tra_owner_aaps | reject('match', '^aap[0-9]+-v(0[1-9]|[1-9][0-9])\Z') | list == []
+      - tra_owner_aaps | intersect(tra_aap_owners.keys()) | length == 0
+    quiet: true
+
+- name: Remember this owner's AAPs for the deployment
+  ansible.builtin.set_fact:
+    tra_aap_owners: "{{ tra_aap_owners | combine({item: tra_owner_entry.key}) }}"
+  loop: "{{ tra_owner_aaps }}"
