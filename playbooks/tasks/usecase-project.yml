@@ -119,3 +119,10 @@
           - tra_profile.command_center_proxy_address is string
           - tra_profile.command_center_shared_instructions_file is string
         quiet: true
+
+    # This input belongs to the CCNG credential. The shared VM profile loader
+    # also runs inside other jobs, which must never receive the Codex login.
+    - name: Load only the selected deployment's Codex credential
+      ansible.builtin.import_tasks: tra-dev-codex-input.yml
+      vars:
+        tra_codex_file: "{{ cac_scratch.path | realpath }}/credentials/tra-dev-codex.yml"

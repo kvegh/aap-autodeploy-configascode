@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Restrict the TRA-dev Codex login to CCNG — recorded 2026-12-18 09:13 CET
+
+The user approved private Vault storage and a dedicated AAP credential for
+the CCNG deployment. A shared guest profile would also load the login during
+VM preparation. Version 1.20.0 loads the encrypted field only for the selected
+TRA-dev import. The existing configuration roles create the type, credential
+and template binding. AutoDeploy checks the secret injector and refuses a
+second recipient. A repeat keeps the saved login, so credential rotation
+requires a separate action. Synthetic loader, binding and strict lint checks
+passed. Publication and live login verification remain pending.
+
 ## Resolve the edge SSH connection on the controller — 2026-12-18 07:57 CET
 
 Guest setup and protected login selection passed. The file check failed

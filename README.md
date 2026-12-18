@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.19.2** is in development. We are porting AutoDeploy stage by
+Version **1.20.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -297,8 +297,25 @@ The prerequisite workflow runs two job templates in order.
 2. **Deploy Command Center NG for TRA-dev** uses CCNG's existing public
    `ansible/deploy_command_center.yml` on its `main` branch. It receives the
    dedicated **TRA-dev** inventory and Machine credential backed by the
-   same protected guest profile. Only success of the first job enables
+   same protected guest profile. It also receives **TRA-dev Codex login**
+   for that single guest. Only success of the first job enables
    this node. No temporary file or secret is passed as a workflow artifact.
+
+Use private AutoDeploy CaC 1.20.0 with this release. Selecting TRA-dev
+loads `credentials/tra-dev-codex.yml` from that same revision. The file
+must contain only `vaulted_tra_dev_codex_auth_json`, an inline Vault-encrypted
+string containing a nonempty JSON object. Use the existing CaC Vault
+credential. Keep this value separate from the VM profile, shared settings
+and launch variables. Missing, plaintext or malformed input stops the import.
+
+The existing configuration roles install the [AAP custom credential type](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/secure-assembly_controller_custom_credentials)
+before its credential. Both use the name **TRA-dev Codex login**.
+The required secret multiline field `auth_json` supplies the extra variable
+`command_center_codex_auth_json` only to **Deploy Command Center NG for
+TRA-dev**. AutoDeploy verifies the injector, the CCNG project, playbook,
+inventory, single-host limit and credential attachments before dispatch.
+On repeat deployment, `update_secrets: false` keeps the stored AAP login.
+Changing the Vault input alone does not rotate an existing credential.
 
 All TRA-dev-owned label-capable objects carry `tra-dev`; shared Base jobs
 retain `aap_base`. The CCNG job also retains `ccng`. CCNG uses `hosts: all`,
@@ -378,20 +395,25 @@ Run `ansible-playbook -i localhost,` with the project collections on
 `tests/check-tra-dev-mcp.yml` and `tests/check-tra-dev-hub.yml`. Expect
 no unhandled failures. These synthetic checks cover shared-job drift,
 foreign inventory hosts, owner mismatch, profile replay, MCP endpoint
-selection, CA line breaks and preservation of existing collection pins. The private
+selection, CA line breaks, preservation of existing collection pins and
+refusal of the Codex credential on another job. The private
 binding check also renders the actual CaC, validates the prerequisite
 workflow and executes the public Hub contract in check mode without API writes.
 
 The real profile-loader regression is `tests/check-tra-dev-inputs.yml`.
 It uses only synthetic encrypted data. Supply a temporary Vault password
 file containing `fixture-password` with `--vault-password-file`; remove that
-file after the test. Expect 19 OK and no failures. This verifies that shared
-Vault variable references resolve before the protected profile is rendered.
+file after the test. Expect no unhandled failures. The test verifies shared
+references, exact multiline JSON preservation, rejection of a plaintext
+login and rejection of an unrelated controller override.
 
 For an authorized live test, deploy the use case and verify the prerequisite
 workflow starts automatically. Verify the selected VM, both workflow jobs
 and every required child. Check the deploying AAP tool result, the HTTPS
-endpoint and CCNG's functional tests. Check native logins separately.
+endpoint and CCNG's functional tests. Confirm that only the CCNG job has
+the Codex credential. Check Codex login status as the service account
+without printing the credential. Repeat the deployment and verify login
+still works. Check other native logins separately.
 A repeat must preserve the guest identity and CMDB mapping. Verify any
 selected optional tool on its approved target. Live acceptance is pending.
 

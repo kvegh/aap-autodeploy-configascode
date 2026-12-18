@@ -12,6 +12,10 @@
     usecase_entry: {repository: example/config, ref: main, project_label: tra-dev}
     usecase_secrets:
       vaulted_tra_fixture_key: synthetic-key-material
+    fixture_login: |
+      {
+        "example": "synthetic"
+      }
     fixture_profile:
       agentic_target: example-dev
       agentic_vm: {address: 192.0.2.88}
@@ -54,6 +58,43 @@
           check_mode: false
           no_log: true
 
+        - name: Write a plaintext fixture to test the encryption guard
+          ansible.builtin.copy:
+            dest: "{{ fixture_root.path }}/credentials/tra-dev-codex.yml"
+            mode: "0600"
+            content: |
+              vaulted_tra_dev_codex_auth_json: |
+                {{ fixture_login | indent(2) }}
+          check_mode: false
+
+        - name: Reject a plaintext login even when the JSON is valid
+          block:
+            - name: Try to read the plaintext fixture
+              ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-codex-input.yml
+              vars:
+                tra_codex_file: "{{ fixture_root.path }}/credentials/tra-dev-codex.yml"
+
+            - name: Stop if the loader accepted a plaintext login
+              ansible.builtin.fail:
+                msg: The loader accepted a plaintext login.
+          rescue:
+            - name: Check that the encryption requirement stopped the import
+              ansible.builtin.assert:
+                that:
+                  - ansible_failed_task.name == 'Require one Vault-encrypted JSON object for Codex'
+                  - vaulted_tra_dev_codex_auth_json is undefined
+
+        - name: Encrypt the sample JSON as an inline Vault value
+          ansible.builtin.copy:
+            dest: "{{ fixture_root.path }}/credentials/tra-dev-codex.yml"
+            mode: "0600"
+            decrypt: false
+            content: |
+              vaulted_tra_dev_codex_auth_json: !vault |
+                {{ fixture_login | ansible.builtin.vault('fixture-password') | indent(2) }}
+          check_mode: false
+          no_log: true
+
         - name: Run the real project and protected profile loader
           ansible.builtin.import_tasks: ../playbooks/tasks/usecase-project.yml
           vars:
@@ -67,6 +108,8 @@
               - tra_profile.command_center_user == 'development'
               - tra_profile.command_center_shared_instructions_file == '/home/development/ccng-wd/AGENTS.md'
               - usecase_stages == ['usecase-infra']
+              - vaulted_tra_dev_codex_auth_json is string and vaulted_tra_dev_codex_auth_json == fixture_login
+              - command_center_codex_auth_json is undefined
 
         - name: Write a synthetic profile with a forbidden controller override
           ansible.builtin.copy:
