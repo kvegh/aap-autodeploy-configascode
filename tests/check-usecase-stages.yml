@@ -10,6 +10,8 @@
     cac_repository_ref: main
     usecase_name: first
     usecase_secrets: {}
+    # Deployment-only references must remain lazy while the reader selects resources.
+    agentic_deferred_guest_setting: "{{ undefined_guest_only_variable | mandatory }}"
     project_label: "{{ usecase_name }}"
     usecase_entry:
       repository: example/config

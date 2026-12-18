@@ -22,7 +22,7 @@
     "{{ item }}": "{{ {} if item == 'gateway_settings' else [] }}"
   loop: >-
     {{ usecase_resources | default([]) +
-       (vars.keys() | select('match', '^(__populate_|__sanitized_hub_namespaces$)') | list) }}
+       query('ansible.builtin.varnames', '^(__populate_|__sanitized_hub_namespaces$)') }}
   no_log: true
 
 - name: Read only this stage's CaC
@@ -32,14 +32,16 @@
     apply:
       no_log: true
 
+# Inspect only declared resource types. Guest values may need a later job environment.
 # Dispatch tests for defined variables. Restrict it to populated types.
 - name: Identify the resources supplied by this stage
   ansible.builtin.set_fact:
     usecase_resources: >-
-      {{ vars | dict2items | selectattr('key', 'in', usecase_types)
-         | selectattr('value') | map(attribute='key') | list }}
+      {{ usecase_defined | zip(query('ansible.builtin.vars', *usecase_defined))
+         | selectattr('1') | map(attribute='0') | list }}
   vars:
     usecase_types: "{{ controller_configuration_filetree_read_tasks | map(attribute='var') | list }}"
+    usecase_defined: "{{ usecase_types | intersect(query('ansible.builtin.varnames', '.')) }}"
   no_log: true
 
 - name: Require a nonempty definition recognized by the CoP reader

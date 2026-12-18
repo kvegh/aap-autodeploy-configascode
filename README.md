@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.19.0** is in development. We are porting AutoDeploy stage by
+Version **1.19.1** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -485,7 +485,9 @@ branch, DNS zone, CMDB settings, Git write credential and Vault credential.
 Stage 60 supplies the selected AAP's Gateway write token in its credentials
 file. Only approved projects should have access to this deployment process.
 
-The launcher reads one checkout per selection. External projects can supply
+The launcher reads one checkout per selection. Stage discovery reads only
+declared resource lists. Guest settings can reference values supplied later
+by the guest setup job. External projects can supply
 `vaulted_` variables in `env_variables.yml`. AutoDeploy uses its shared
 credentials file. The launcher checks the selection, appends new assignments
 and keeps prior ones. As in stage 30, the GitHub contents API checks the

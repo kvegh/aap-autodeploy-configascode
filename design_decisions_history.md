@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Keep guest settings deferred during stage discovery — 2026-12-18 07:46 CET
+
+The source controller failed during resource discovery with the protected
+guest profile. An offline run reproduced the same failure. Use the existing
+standalone reader change from fe1b04c. It selects declared resource names
+before resolving their values. This avoids evaluating unrelated settings
+and keeps the normal stage checks and protected logging in place.
+Version 1.19.1. Publication and live verification pending.
+
 ## Share DNS and HTTPS in Base and keep TRA-dev connections explicit — recorded 2026-12-18 07:40 CET
 
 The user requested shared Base jobs for DNS, nginx and Certbot. The
