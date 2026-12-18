@@ -28,6 +28,7 @@
   ansible.builtin.assert:
     that:
       - "'agentic_prepared_guest' in lookup('ansible.builtin.file', tra_setup ~ '/playbooks/deploy-development.yml')"
+      - "'agentic_external_https' in lookup('ansible.builtin.file', tra_setup ~ '/playbooks/deploy-development.yml')"
       - "'agentic_install_command_center' in lookup('ansible.builtin.file', tra_setup ~ '/playbooks/deploy-development.yml')"
     quiet: true
 
@@ -117,12 +118,16 @@
       - --vault-id
       - "cac@{{ tra_vault_file }}"
       - --extra-vars
-      - "{{ tra_inputs | to_json }}"
+      - >-
+        {{ tra_inputs | combine({'agentic_optional_mcp': tra_optional_mcp}
+           if tra_optional_mcp is defined else {}) | to_json }}
       - "{{ tra_setup }}/playbooks/deploy-development.yml"
   vars:
     tra_inputs:
       agentic_prepared_guest: "{{ agentic_target }}"
       agentic_install_command_center: false
+      agentic_external_https: true
+      agentic_deployment_version: "{{ agentic_deployment_version }}"
       autodeploy_secrets_dir: "{{ cac_scratch.path }}"
       autodeploy_source_dir: "{{ playbook_dir | dirname }}"
       usecase_secrets_dir: "{{ tra_credentials }}"

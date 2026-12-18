@@ -82,6 +82,9 @@
         status_code: 200
         timeout: 30
       register: dns_public
+      # A check cannot publish a missing record for the resolver to see.
+      when: dns_record_name is undefined or not ansible_check_mode
+      no_log: true
       until: >-
         dns_public.json.Answer | default([]) | selectattr('type', 'equalto', 1)
         | map(attribute='data') | list == [dns_host_ipv4]

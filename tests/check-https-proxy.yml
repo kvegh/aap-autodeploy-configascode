@@ -1,0 +1,106 @@
+---
+# ansible-playbook -i localhost, -l localhost tests/check-https-proxy.yml
+- name: Set up a local demonstration inventory
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Simulate the local and foreign inventory entries
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: vms
+        vm_hypervisor: "{{ item.owner }}"
+        vm:
+          ip: 192.168.10.9
+      loop:
+        - {name: demo, owner: localhost}
+        - {name: other, owner: other-edge}
+      changed_when: false
+
+- name: Check proxy inputs and render nginx without contacting a target
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    dns_record_name: service.v01
+    dns_zone: example.invalid
+    dns_host_ipv4: 192.0.2.10
+    proxy_guest: demo
+    proxy_port: 8080
+    host_web_edge_http_port: 80
+    host_web_edge_https_port: 443
+    net_internal: {address: 192.168.10.1, netmask: 255.255.255.0}
+    proxy_fqdn: "{{ dns_record_name }}.{{ dns_zone }}"
+    proxy_ip: "{{ hostvars[proxy_guest].vm.ip }}"
+    proxy_auth_file: "/etc/nginx/{{ proxy_guest }}.htpasswd"
+    proxy_marker: "# Managed by AutoDeploy HTTPS proxy for {{ proxy_fqdn }} on {{ proxy_guest }}"
+    proxy_dns:
+      results:
+        - json:
+            Status: 0
+            TC: false
+            Answer:
+              - {name: service.v01.example.invalid., type: 1, data: 192.0.2.10}
+        - json: {Status: 0, TC: false}
+
+  tasks:
+    - name: Accept a single matching guest on the limited edge
+      ansible.builtin.import_tasks: ../playbooks/tasks/https-proxy-target.yml
+
+    - name: Accept a matching A record and no IPv6 route
+      ansible.builtin.import_tasks: ../playbooks/tasks/https-proxy-dns.yml
+
+    - name: Require strict ownership, authentication, webroot, streaming and the inventory upstream
+      ansible.builtin.assert:
+        that:
+          - rendered.splitlines() | first == proxy_marker
+          - "'auth_basic_user_file /etc/nginx/demo.htpasswd;' in rendered"
+          - "'proxy_pass http://192.168.10.9:8080;' in rendered"
+          - "'proxy_set_header Authorization \"\";' in rendered"
+          - "'proxy_set_header X-Forwarded-Proto https;' in rendered"
+          - "'proxy_buffering off;' in rendered"
+          - "'/.well-known/acme-challenge/' in rendered"
+          - "'proxy_set_header Connection $proxy_upgrade_' in rendered"
+        quiet: true
+      vars:
+        rendered: "{{ lookup('ansible.builtin.template', '../playbooks/templates/https-proxy.conf.j2') }}"
+
+    - name: Exercise guest ownership checks
+      block:
+        - name: Select a VM on another hypervisor
+          ansible.builtin.import_tasks: ../playbooks/tasks/https-proxy-target.yml
+          vars:
+            proxy_guest: other
+      rescue:
+        - name: Record a rejected foreign guest
+          ansible.builtin.set_fact:
+            proxy_foreign_rejected: "{{ ansible_failed_result.assertion == 'hostvars[proxy_guest].vm_hypervisor == inventory_hostname' }}"
+
+    - name: Exercise DNS injection checks
+      block:
+        - name: Select a malformed record
+          ansible.builtin.import_tasks: ../playbooks/tasks/https-proxy-target.yml
+          vars:
+            dns_record_name: 'service/../other'
+      rescue:
+        - name: Record a rejected malformed name
+          ansible.builtin.set_fact:
+            proxy_name_rejected: "{{ 'dns_label' in ansible_failed_result.assertion }}"
+
+    - name: Exercise public edge selection
+      block:
+        - name: Present a different IPv4 address
+          ansible.builtin.import_tasks: ../playbooks/tasks/https-proxy-dns.yml
+          vars:
+            dns_host_ipv4: 192.0.2.11
+      rescue:
+        - name: Record a rejected DNS conflict
+          ansible.builtin.set_fact:
+            proxy_dns_rejected: "{{ 'dns_host_ipv4' in ansible_failed_result.assertion }}"
+
+    - name: Require all three rejections before accepting the proxy guards
+      ansible.builtin.assert:
+        that:
+          - proxy_foreign_rejected | default(false)
+          - proxy_name_rejected | default(false)
+          - proxy_dns_rejected | default(false)

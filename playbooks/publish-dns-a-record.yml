@@ -1,0 +1,55 @@
+---
+# Check the complete limit before using the shared hypervisor play. A limit
+# that includes a VM must not silently narrow to one hypervisor.
+- name: Validate the requested public DNS record
+  hosts: all
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  no_log: true
+  tasks:
+    - name: Require an exact hypervisor limit and a relative DNS name
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all == [inventory_hostname]
+          - ansible_limit | default('') == inventory_hostname
+          - inventory_hostname in groups['hypervisors']
+          - dns_record_name is string and dns_zone is string
+          - dns_record_name != dns_zone and not dns_record_name.endswith('.' ~ dns_zone)
+          - (dns_record_name ~ '.' ~ dns_zone) | length <= 253
+          - (dns_record_name ~ '.' ~ dns_zone).split('.') | reject('match', dns_label) | list == []
+          - dns_host_ipv4 is match('^[0-9]{1,3}([.][0-9]{1,3}){3}\Z')
+          - dns_host_ipv4.split('.') | map('int') | max <= 255
+          - 600 <= dns_ttl | int <= 86400
+          - dns_godaddy_token is string and dns_godaddy_token | trim | length > 0
+        quiet: true
+      vars:
+        dns_label: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z'
+
+    # The existing GoDaddy v3 engine validates the A record at write time.
+    # No collection in the project exposes the provider's other record types.
+    - name: Check for aliases and IPv6 records on the same name
+      ansible.builtin.uri:
+        url: >-
+          https://api.godaddy.com/v3/domains/zones/{{ dns_zone | urlencode }}/dns-records?type={{
+          item }}&name={{ dns_record_name | urlencode }}&page=1&pageSize=100&totalRequired=true
+        headers:
+          Authorization: "Bearer {{ dns_godaddy_token }}"
+        follow_redirects: none
+        unredirected_headers: [Authorization]
+        use_netrc: false
+        timeout: 30
+      loop: [AAAA, CNAME]
+      register: dns_conflicts
+      check_mode: false
+
+    - name: Reject conflicting or incomplete answers
+      ansible.builtin.import_tasks: tasks/dns-publication-conflicts.yml
+
+- name: Publish the A record and verify its public address
+  ansible.builtin.import_playbook: 11-dns-record-publish.yml
+  vars:
+    host_dns_record: "{{ dns_record_name }}"
+    host_fqdn: "{{ dns_record_name }}.{{ dns_zone }}"
+    dns_require_matching_address: true

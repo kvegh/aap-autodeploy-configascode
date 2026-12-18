@@ -1,0 +1,85 @@
+---
+# Supply the synthetic Vault ID cac with the public test string fixture-only.
+# This test never reads the real inventory or credentials.
+- name: Select one protected proxy login without contacting GitHub
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    proxy_profile:
+      agentic_proxy_login: sample.one
+    sample_line: sample.one:synthetic-hash
+    sample_data: "sampleXone:other-entry\n{{ sample_line }}\n"
+  tasks:
+    - name: Allocate a temporary file for synthetic Vault samples
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .yml
+      register: proxy_sample
+      check_mode: false
+
+    - name: Verify the selected login and rejection of duplicate entries
+      no_log: true
+      block:
+        - name: Generate the sample list and a duplicate in separate protected fields
+          ansible.builtin.copy:
+            dest: "{{ proxy_sample.path }}"
+            content: |
+              selected:
+                vaulted_aiops_frontend_htpasswd: !vault |
+                  {{ sample_data | ansible.builtin.vault('fixture-only') | indent(4) }}
+              duplicate:
+                vaulted_aiops_frontend_htpasswd: !vault |
+                  {{ (sample_data ~ sample_line) | ansible.builtin.vault('fixture-only') | indent(4) }}
+            mode: "0600"
+            decrypt: false
+          check_mode: false
+
+        - name: Load only the synthetic file under a namespace
+          ansible.builtin.include_vars:
+            file: "{{ proxy_sample.path }}"
+            name: sample_inputs
+
+        - name: Select the exact username without matching punctuation as a wildcard
+          ansible.builtin.import_tasks: ../playbooks/tasks/https-proxy-login-select.yml
+          vars:
+            proxy_central: "{{ sample_inputs.selected }}"
+
+        - name: Require only one line
+          ansible.builtin.assert:
+            that: proxy_auth_entry == sample_line
+
+        - name: Reject a duplicate username
+          block:
+            - name: Check the duplicate sample
+              ansible.builtin.import_tasks: ../playbooks/tasks/https-proxy-login-select.yml
+              vars:
+                proxy_central: "{{ sample_inputs.duplicate }}"
+          rescue:
+            - name: Save the duplicate rejection
+              ansible.builtin.set_fact:
+                proxy_duplicate: "{{ ansible_failed_result.assertion == 'matches | length == 1' }}"
+
+        - name: Reject an absent username
+          block:
+            - name: Select a name outside the sample list
+              ansible.builtin.import_tasks: ../playbooks/tasks/https-proxy-login-select.yml
+              vars:
+                proxy_profile: {agentic_proxy_login: missing}
+                proxy_central: "{{ sample_inputs.selected }}"
+          rescue:
+            - name: Save the missing name rejection
+              ansible.builtin.set_fact:
+                proxy_missing: "{{ ansible_failed_result.assertion == 'matches | length == 1' }}"
+
+        - name: Require both negative checks
+          ansible.builtin.assert:
+            that:
+              - proxy_missing | default(false)
+              - proxy_duplicate | default(false)
+      always:
+        - name: Remove the synthetic sample
+          ansible.builtin.file:
+            path: "{{ proxy_sample.path }}"
+            state: absent
+          check_mode: false

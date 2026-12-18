@@ -1,0 +1,50 @@
+{{ proxy_marker }}
+# Keep the edge's HTTP challenge route available for renewal.
+server {
+    listen 80;
+    server_name {{ proxy_fqdn }};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/letsencrypt;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+{% set connection_var = '$proxy_upgrade_' ~ (proxy_fqdn | hash('sha256'))[:16] %}
+map $http_upgrade {{ connection_var }} {
+    default upgrade;
+    '' close;
+}
+
+server {
+    listen 443 ssl;
+    server_name {{ proxy_fqdn }};
+    ssl_certificate /etc/letsencrypt/live/{{ proxy_fqdn }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ proxy_fqdn }}/privkey.pem;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+    add_header Strict-Transport-Security "max-age=300" always;
+
+    auth_basic "Restricted";
+    auth_basic_user_file {{ proxy_auth_file }};
+
+    location / {
+        proxy_pass http://{{ proxy_ip }}:{{ proxy_port }};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Authorization "";
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection {{ connection_var }};
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_cache off;
+    }
+}

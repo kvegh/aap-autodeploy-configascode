@@ -1,0 +1,61 @@
+---
+# CCNG uses hosts: all. Refuse an extra inventory host before the
+# workflow can start its separate software deployment node.
+- name: Read the dedicated CCNG inventory after guest preparation
+  ansible.builtin.set_fact:
+    tra_ccng_inventory: >-
+      {{ query('ansible.controller.controller_api', 'inventories',
+               query_params={'organization__name': 'Default', 'name': 'TRA-dev'},
+               expect_one=true, **tra_login) | first }}
+
+- name: Read every host of the dedicated CCNG inventory
+  ansible.builtin.set_fact:
+    tra_ccng_hosts: >-
+      {{ query('ansible.controller.controller_api', 'inventories/' ~ (tra_ccng_inventory.id | int) ~ '/hosts',
+               return_all=true, **tra_login) }}
+
+- name: Bound the next CCNG job to the same prepared guest
+  ansible.builtin.import_tasks: tra-dev-guest-check.yml
+
+- name: Match the CCNG inventory to this deployment before publishing
+  ansible.builtin.assert:
+    that:
+      - (tra_ccng_hosts[0].variables | from_yaml).command_center_public_origin == command_center_public_origin
+      - (tra_ccng_hosts[0].variables | from_yaml).command_center_port | int == command_center_port | int
+    quiet: true
+
+- name: Configure only the selected optional services on this guest
+  ansible.controller.job_launch:
+    name: "{{ item.name }}"
+  when: item.enabled
+  loop:
+    - {name: TRA-dev - Configure Linux MCP, enabled: "{{ tra_linux_mcp | default(false) }}"}
+    - {name: TRA-dev - Configure Zabbix MCP, enabled: "{{ tra_zabbix_mcp | default(false) }}"}
+  register: tra_service_job
+  failed_when: tra_service_job is failed or tra_service_job.status | default('') != 'successful'
+
+- name: Publish the versioned CCNG address before requesting its certificate
+  when: agentic_publish_https | default(false) | bool
+  block:
+    - name: Prepare the protected login before publishing DNS
+      ansible.builtin.import_tasks: tra-dev-login.yml
+
+    - name: Publish the record on the guest's own hypervisor
+      ansible.controller.job_launch:
+        name: Publish DNS A record
+        limit: "{{ tra_definition.define_vm_hypervisor }}"
+        extra_vars:
+          dns_record_name: "{{ agentic_public_dns_record }}"
+      register: tra_dns_job
+      failed_when: tra_dns_job is failed or tra_dns_job.status | default('') != 'successful'
+
+    - name: Configure the certificate and authenticated nginx reverse proxy
+      ansible.controller.job_launch:
+        name: Publish HTTPS reverse proxy
+        limit: "{{ tra_definition.define_vm_hypervisor }}"
+        extra_vars:
+          dns_record_name: "{{ agentic_public_dns_record }}"
+          proxy_guest: "{{ agentic_target }}"
+          proxy_port: "{{ command_center_port | int }}"
+      register: tra_https_job
+      failed_when: tra_https_job is failed or tra_https_job.status | default('') != 'successful'

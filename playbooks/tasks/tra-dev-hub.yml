@@ -14,7 +14,14 @@
       - tra_manifest.collections == [{'name':'containers.podman', 'version':'1.21.2'}]
       - usecase_resources | sort == ['controller_credentials', 'controller_hosts', 'controller_inventories',
                                     'controller_labels', 'controller_projects', 'controller_templates', 'controller_workflows']
-      - controller_templates | map(attribute='playbook') | sort == ['ansible/deploy_command_center.yml', 'playbooks/tra-dev-deploy.yml']
+      - >-
+        controller_templates | map(attribute='playbook') | sort ==
+        ['ansible/deploy_command_center.yml', 'playbooks/tra-dev-deploy.yml',
+         'playbooks/tra-dev-deploy.yml', 'playbooks/tra-dev-deploy.yml']
+      - >-
+        controller_templates | map(attribute='name') | sort ==
+        ['Deploy Command Center NG for TRA-dev', 'Deploy TRA-dev VM',
+         'TRA-dev - Configure Linux MCP', 'TRA-dev - Configure Zabbix MCP']
     quiet: true
 
 - name: Supply Podman on the selected AAP before installing the template

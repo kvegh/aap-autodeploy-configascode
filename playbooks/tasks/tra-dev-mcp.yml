@@ -55,6 +55,7 @@
 
     - name: Supply only the endpoint and public CA alongside the inherited AAP credential
       ansible.builtin.set_fact:
+        agentic_deployment_version: "{{ aap_vm_version }}"
         tra_mcp_environment:
           TRA_AAP_MCP_URL: "https://{{ tra_aap_ip }}:8448/mcp"
           TRA_AAP_MCP_CA: "{{ tra_aap_ca }}"

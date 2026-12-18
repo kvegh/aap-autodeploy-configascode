@@ -1,13 +1,13 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.18.4** is in development. We are porting AutoDeploy stage by
+Version **1.19.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
 
 ## Base and TRA-dev ownership labels
 
-Base installs all seven shared job templates and both inventories with `aap_base`. Stage 70 fixes this owner independently of the optional `aap_autodeploy` catalog entry, which retains `aap_autodeploy`. The same Base label applies to any declared Base workflows and schedules. The optional TRA-dev catalog entry and its own templates use the exact label `tra-dev`, as selected by the user. Shared Base jobs retain their `aap_base` owner when TRA-dev calls them. SCM projects, credentials and execution environments do not expose editable label associations in this Controller interface. Historical job records are not relabeled.
+Base defines nine shared job templates and both inventories with `aap_base`. Stage 70 fixes this owner independently of the optional `aap_autodeploy` catalog entry, which retains `aap_autodeploy`. The same Base label applies to any declared Base workflows and schedules. The optional TRA-dev catalog entry and its own templates use the exact label `tra-dev`, as selected by the user. Shared Base jobs retain their `aap_base` owner when TRA-dev calls them. SCM projects, credentials and execution environments do not expose editable label associations in this Controller interface. Historical job records are not relabeled.
 
 The deployed Base check verifies `aap_base` on each shared template and inventory. Label changes do not launch an optional use case or a guest. Existing installations require their own authorized label migration; the v44 cold restore and Base redeployment are tracked separately.
 
@@ -195,17 +195,79 @@ Base also provides **Update Deployable AAP UseCase Catalog**. The first
 no preselection. Enter one target AAP inventory name. Selecting
 [TRA-dev](#optional-tra-dev-deployment) deploys and starts its infrastructure workflow.
 
-The development HTTPS publisher passes `dns_require_matching_address: true`
-to the shared stage 11 DNS play. It must supply a single hypervisor and
-check aliases before calling it. The writer refuses conflicting or ambiguous
-A records on its own read. This does not lock provider records against
-concurrent edits. Run `ansible-playbook -i localhost, tests/check-dns-publication.yml`
-offline. Expect two allowed samples and one handled rejection with zero failures.
+Base includes [Publish DNS A record](#publish-dns-a-record) and
+[Publish HTTPS reverse proxy](#publish-https-reverse-proxy). Apply matching
+Base configuration before selecting a use case that needs these jobs.
+The new templates and their live behavior still require verification.
 
 **AAP AutoDeploy** is an optional use case. Deploy it on an AAP that
 needs to install another AAP. It adds the job templates for hypervisor
 setup, AAP installation and AAP configuration. It uses the shared Base
 job template to create the AAP VM.
+
+### Publish DNS A record
+
+In **AutoDeploy** inventory, set the launch limit to one exact hypervisor
+name. Supply a lowercase relative `dns_record_name` such as `service.v01`.
+The inventory supplies the zone, public IPv4 and TTL. The job uses only
+the DNS credential. It refuses aliases, IPv6 records, conflicting addresses
+and incomplete provider responses. It reuses stage 11 to create a missing
+record or reconcile the TTL of a matching address. It waits for the public
+A answer before returning success. Avoid concurrent edits to the same name.
+The provider read and write are separate operations.
+
+The project collections do not cover the GoDaddy v3 zone record queries
+and updates used here. `ansible.builtin.uri` checks the three record types
+and uses the provider record ID for updates. A public resolver verifies
+the result independently of the provider.
+
+### Publish HTTPS reverse proxy
+
+After DNS succeeds, use the same limit and relative name. Supply
+`proxy_guest` as the exact VM inventory name and `proxy_port` as its
+integer HTTP port. The job takes the internal address from that guest.
+It checks ownership, a direct public IPv4 answer, no IPv6 answer and the
+existing nginx service on ports 80 and 443. Use a prepared hypervisor with
+the challenge webroot and an existing production Certbot registration.
+
+The shared job uses only the hypervisor SSH credential. Before launch,
+supply a nonempty regular file at `/etc/nginx/<guest>.htpasswd` with
+owner `root`, group `nginx` and mode `0640`. The job rejects linked files.
+It has no Vault or password-list access. nginx removes the proxy authorization
+header before forwarding requests. The application controls its own sign-in.
+
+The playbook uses native Ansible modules for files and service reloads.
+These local checks preserve the hypervisor's existing configuration.
+
+- `systemctl is-active` and client version checks confirm the existing
+  service and tools without starting services or installing software.
+- `runuser` tests actual file access as the nginx worker. A root file
+  check alone cannot establish that access.
+- Certbot retains its existing account, challenge webroot and renewal
+  configuration. The certificate system role uses a different manager.
+  For a missing certificate, require one existing account with renewals.
+  Refuse incomplete certificate files. Do not register a new account.
+- `openssl verify` checks hostname, validity and trust with the edge's
+  certificate store before publishing the site.
+- `nginx -T` checks the complete active configuration for name conflicts.
+  `nginx -t` validates the changed configuration before reload. On failure,
+  the recovery block restores or removes only the changed virtual host.
+  Inspect DNS, the authentication file and the certificate separately.
+
+Run the following offline tests with the project collections. For the last
+test, supply a temporary file containing the synthetic string `fixture-only`
+as the `cac` Vault password. Remove the file after the test.
+
+```sh
+ansible-playbook -i localhost, tests/check-dns-publication.yml
+ansible-playbook -i localhost, -l localhost tests/check-https-proxy.yml
+ansible-playbook -i localhost, --vault-id cac@/path/to/fixture tests/check-https-proxy-login.yml
+```
+
+Expect zero failed tasks. These tests cover DNS conflicts, guest ownership,
+nginx rendering, login selection and duplicate entries. Live acceptance also
+requires public DNS, trusted TLS, a BasicAuth challenge, authenticated access
+to the intended service and a repeat run without unintended changes.
 
 ### Optional TRA-dev deployment
 
@@ -215,14 +277,18 @@ Selecting **tra-dev** in **Deploy defined UseCases to AAP** deploys its
 catalog entry uses the same private repository and branch as Base. Base
 only supplies the catalog choice; it never creates the development guest.
 
-The prerequisite workflow runs two real AAP jobs in order:
+The prerequisite workflow runs two job templates in order.
 
-1. **Deploy TRA-dev VM** calls the shared Base jobs **Define new VM**,
-   **Deploy defined VMs** and **Configure RHEL OS** for exactly the guest in
-   the protected profile. It waits for each child and stops on failure.
-   Setup 0.6.0 or later then bootstraps that prepared guest, runs selected
-   MCP checks and publishes HTTPS when enabled. The caller supplies
-   `agentic_install_command_center: false`; this job does not run CCNG.
+1. **Deploy TRA-dev VM** uses **Define new VM** when registration is needed.
+   It verifies the inventory, runs **Deploy defined VMs** for that VM and
+   runs **Configure RHEL OS**. Setup 0.8.0 prepares the guest and tests the
+   deploying AAP through MCP. The caller sets `agentic_external_https: true`
+   and `agentic_install_command_center: false`. It checks the dedicated CCNG
+   inventory and runs any selected optional MCP jobs. For HTTPS publication,
+   it prepares the guest's proxy login and waits for **Publish DNS A record**
+   and **Publish HTTPS reverse proxy** in that order. Each required child
+   must succeed before the next step.
+
 2. **Deploy Command Center NG for TRA-dev** uses CCNG's existing public
    `ansible/deploy_command_center.yml` on its `main` branch. It receives the
    dedicated **TRA-dev** inventory and Machine credential backed by the
@@ -251,7 +317,7 @@ other guest variables. This keeps the VM address, account and home directory
 available to the CaC while rejecting controller overrides. The encrypted
 fixture in `tests/check-tra-dev-inputs.yml` covers both cases.
 
-The VM job selects the MCP endpoint of the AAP that runs the job. The
+The AAP that runs **Deploy TRA-dev VM** supplies the mandatory MCP endpoint. The
 authenticated Gateway must match the configured AAP name and DNS zone.
 The AAP and development guest must use the same hypervisor. Before VM
 changes, the job resolves the inventory address rule and checks the
@@ -260,7 +326,30 @@ private AAP range. Only the nested Setup run receives `TRA_AAP_MCP_URL`
 AutoDeploy CA in PEM format). The protected profile reads the inherited
 `AAP_TOKEN` or `CONTROLLER_OAUTH_TOKEN` directly. Keep the token out of
 command arguments, artifacts and generated environment overrides.
-This selection covers the local AAP only.
+
+The deploying AAP's installation suffix determines `ccng.vNN.<zone>`.
+The protected profile, CCNG origin, DNS name and port must agree. A primary
+AAP can deploy the use case to a secondary AAP. In that case the guest uses
+the secondary AAP. This job does not discover other AAPs.
+
+For HTTPS, **Deploy TRA-dev VM** reads one central Vault-encrypted password
+list using its existing private repository access. The protected guest
+profile names the requested login. Only a single matching entry can be
+installed on the validated hypervisor. Missing or duplicate entries stop
+publication. The parent refuses an existing guest file with other logins.
+The controller reads the central file through the GitHub Contents API
+to avoid cloning a second repository. No password list, hash or login
+is a survey input or artifact.
+
+**TRA-dev - Configure Linux MCP** and **TRA-dev - Configure Zabbix MCP**
+are independent jobs for an existing guest. Both default to off during
+deployment. Enable either in protected CaC or launch its fixed template
+later. Supply only authorized settings in whole-file Vault encrypted
+`credentials/tra-dev-optional-mcp.yml` under `agentic_optional_connections`.
+An optional job tests the selected service and AAP. It skips provisioning,
+publication and CCNG installation. A normal repeat preserves recognized
+connections without enabling additional services. Run changes to the same
+guest sequentially.
 
 The VM job needs the Base repository writer, Vault and local AAP API
 credentials, the existing shared Setup reader and the protected development
@@ -295,11 +384,11 @@ file after the test. Expect 19 OK and no failures. This verifies that shared
 Vault variable references resolve before the protected profile is rendered.
 
 For an authorized live test, deploy the use case and verify the prerequisite
-workflow starts automatically. Check the three shared VM child results, both
-workflow jobs, the exact guest definition, native MCP results and CCNG's
-functional checks. A repeat must preserve the guest identity and CMDB mapping
-while reconciling actual content. Live guest and CCNG acceptance remain
-unverified until that test succeeds.
+workflow starts automatically. Verify the selected VM, both workflow jobs
+and every required child. Check the deploying AAP tool result, the HTTPS
+endpoint and CCNG's functional tests. Check native logins separately.
+A repeat must preserve the guest identity and CMDB mapping. Verify any
+selected optional tool on its approved target. Live acceptance is pending.
 
 ### Use case project structure
 
@@ -862,8 +951,8 @@ ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base
 
 Expect exit code zero and no failed tasks. The check verifies project
 sync results, the default execution environment for standard installs,
-both inventories and their labels, the Git source settings, all seven Base
-templates and the Define new VM and Deploy defined VMs surveys. It checks each job
+both inventories and their labels, the Git source settings, all nine Base
+templates and the VM definition, VM deployment, DNS and HTTPS surveys. It checks each job
 for the expected playbook, credentials and label. It does not launch a VM job,
 refresh the inventory or deploy an optional use case.
 
@@ -924,14 +1013,10 @@ They do not block deployment and require no current method choice.
 
 ## Approved follow-on requirements and unified CMDB design
 
-After the current primary/secondary AAP and TRA-dev milestone, provide a generic
-DNS A-record publisher job in Base with `aap_base`, using the existing DNS
-playbook. Configure a versioned CCNG endpoint such as `ccng.vNN.example.invalid`
-with matching DNS, HTTPS proxy, certificate and application origin. TRA-dev must
-also have authenticated MCP access to every AAP currently running. The
-local AAP selection above covers only the controller running the VM job.
-Access to other AAPs remains future work. Keep deployment data in private
-CaC. Continuous discovery and new credential sources remain undecided.
+The shared Base publication jobs and the mandatory deploying AAP connection
+are described above. The requested access to all running AAPs remains
+future work.
+Continuous discovery and new credential sources remain undecided.
 
 The user separately requires shared VM deployment and retirement jobs to update
 the actual CMDB, independently of CaC inventory. Current `cmdb_state.yml` has

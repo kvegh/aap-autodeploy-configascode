@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Share DNS and HTTPS in Base and keep TRA-dev connections explicit — recorded 2026-12-18 07:40 CET
+
+The user requested shared Base jobs for DNS, nginx and Certbot. The
+approved split keeps the generic jobs independent of TRA-dev credentials.
+Use the inventory owner for both jobs. Reuse stage 11 for one A record
+and wait for public DNS before certificate issuance. Reuse the existing
+Certbot account and nginx configuration. Keep login selection in the
+TRA-dev parent with its existing credentials. This avoids granting the
+generic proxy job access to the central encrypted password list.
+
+The deploying AAP supplies the required MCP endpoint and service version.
+Make Linux and Zabbix separate choices so that neither connection is
+required for the default deployment. Preserve recognized connections on
+repeat runs. Other AAP endpoints remain separate work.
+
+The exact decision time is unknown. Version 1.19.0 is a source change.
+The implementation commit and live verification are pending.
+
 ## Select the local AAP for TRA-dev MCP access — 2026-12-18 07:04 CET
 Implementation 6b4d7c4dac6e07478ecd33393c5725e25f9addd3 verified on main. Live acceptance is separate.
 

@@ -1,0 +1,190 @@
+---
+- name: Publish one authenticated HTTPS service on the selected hypervisor
+  hosts: hypervisors
+  gather_facts: false
+  become: true
+  no_log: true
+  any_errors_fatal: true
+  vars:
+    proxy_fqdn: "{{ dns_record_name }}.{{ dns_zone }}"
+    proxy_ip: "{{ hostvars[proxy_guest].vm.ip }}"
+    proxy_marker: "# Managed by AutoDeploy HTTPS proxy for {{ proxy_fqdn }} on {{ proxy_guest }}"
+    proxy_path: "/etc/nginx/conf.d/{{ proxy_fqdn }}.conf"
+    proxy_auth_file: "/etc/nginx/{{ proxy_guest }}.htpasswd"
+    proxy_live: "/etc/letsencrypt/live/{{ proxy_fqdn }}"
+  tasks:
+    - name: Validate the requested edge and guest
+      ansible.builtin.import_tasks: tasks/https-proxy-target.yml
+
+    - name: Inspect authentication, challenge webroot and edge paths
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+        get_checksum: false
+        get_mime: false
+      loop:
+        - "{{ proxy_auth_file }}"
+        - /var/lib/letsencrypt/.well-known/acme-challenge
+        - /etc/nginx/conf.d
+        - /etc/letsencrypt/ssl-dhparams.pem
+        - "{{ proxy_path }}"
+      register: proxy_paths
+
+    - name: Require protected guest authentication and refuse linked or nonregular vhosts
+      ansible.builtin.assert:
+        that:
+          - auth.isreg | default(false) and auth.nlink == 1 and auth.size > 0
+          - auth.uid == 0 and auth.gr_name == 'nginx' and auth.mode == '0640'
+          - proxy_paths.results[1].stat.isdir | default(false)
+          - proxy_paths.results[2].stat.isdir | default(false)
+          - proxy_paths.results[3].stat.isreg | default(false)
+          - not vhost.exists or (vhost.isreg | default(false) and vhost.nlink == 1)
+        quiet: true
+      vars:
+        auth: "{{ proxy_paths.results[0].stat }}"
+        vhost: "{{ proxy_paths.results[4].stat }}"
+
+    # Check actual nginx access and active service before any changes.
+    # See [HTTPS](../README.md#publish-https-reverse-proxy).
+    - name: Require an active edge with readable authentication and installed clients
+      ansible.builtin.command:
+        argv: "{{ item }}"
+      loop:
+        - [runuser, -u, nginx, --, test, -r, "{{ proxy_auth_file }}"]
+        - [systemctl, is-active, nginx]
+        - [certbot, --version]
+        - [openssl, version]
+      changed_when: false
+      check_mode: false
+
+    - name: Capture the current selected vhost for ownership and rollback
+      ansible.builtin.slurp:
+        src: "{{ proxy_path }}"
+      when: proxy_paths.results[4].stat.exists
+      register: proxy_previous
+
+    - name: Preserve other applications and refuse a different guest
+      ansible.builtin.assert:
+        that: (proxy_previous.content | b64decode).splitlines() | first == proxy_marker
+        quiet: true
+      when: proxy_paths.results[4].stat.exists
+
+    # nginx -T validates every included file and lists the active names.
+    # See [HTTPS](../README.md#publish-https-reverse-proxy).
+    - name: Inspect existing virtual hosts before requesting a certificate
+      ansible.builtin.command:
+        argv: [nginx, -T]
+      changed_when: false
+      check_mode: false
+      register: proxy_config
+
+    - name: Refuse the same service name in another enabled file
+      ansible.builtin.assert:
+        that:
+          - proxy_config.stdout | regex_findall(server_pattern) | length == previous | regex_findall(server_pattern) | length
+        quiet: true
+      vars:
+        previous: "{{ proxy_previous.content | default('') | b64decode }}"
+        server_pattern: '(?im)^\s*server_name\s+(?:[^;]*\s)?{{ proxy_fqdn | regex_escape }}(?=[\s;])'
+
+    - name: Read public DNS through the resolver used by the shared publisher
+      ansible.builtin.uri:
+        url: "https://dns.google/resolve?name={{ proxy_fqdn | urlencode }}&type={{ item }}"
+        return_content: true
+        follow_redirects: none
+        use_netrc: false
+        timeout: 30
+      loop: [A, AAAA]
+      delegate_to: localhost
+      become: false
+      register: proxy_dns
+      check_mode: false
+
+    - name: Check that the selected edge owns the public address
+      ansible.builtin.import_tasks: tasks/https-proxy-dns.yml
+
+    - name: Check or issue this service's certificate
+      ansible.builtin.import_tasks: tasks/https-proxy-certificate.yml
+
+    # Issuance can take time. Do not replace a file that has appeared
+    # or changed since the ownership check.
+    - name: Inspect the destination again after certificate checks
+      ansible.builtin.stat:
+        path: "{{ proxy_path }}"
+        follow: false
+        get_mime: false
+        checksum_algorithm: sha256
+      register: proxy_current
+
+    - name: Keep concurrent changes to the selected virtual host
+      ansible.builtin.assert:
+        that:
+          - current.exists == prior.exists
+          - not prior.exists or (current.isreg and current.nlink == 1 and current.inode == prior.inode)
+          - not prior.exists or (current.mode == prior.mode and current.uid == prior.uid and current.gid == prior.gid)
+          - not prior.exists or current.checksum == proxy_previous.content | b64decode | hash('sha256')
+        quiet: true
+      vars:
+        prior: "{{ proxy_paths.results[4].stat }}"
+        current: "{{ proxy_current.stat }}"
+
+    - name: Publish only the selected virtual host
+      vars:
+        previous_file: "{{ proxy_paths.results[4].stat }}"
+      block:
+        - name: Write the selected authenticated proxy
+          ansible.builtin.template:
+            src: templates/https-proxy.conf.j2
+            dest: "{{ proxy_path }}"
+            owner: root
+            group: root
+            mode: "0644"
+          register: proxy_written
+          diff: false
+
+        - name: Validate nginx and reject duplicate virtual hosts before reloading
+          ansible.builtin.command:
+            argv: [nginx, -t]
+          changed_when: false
+          register: proxy_valid
+          failed_when: proxy_valid.rc != 0 or 'conflicting server name' in proxy_valid.stderr
+
+        - name: Load only a changed and validated virtual host  # noqa: no-handler
+          ansible.builtin.systemd_service:
+            name: nginx
+            state: reloaded
+          when: proxy_written is changed
+
+      rescue:
+        - name: Restore the previous selected file and permissions
+          ansible.builtin.copy:
+            dest: "{{ proxy_path }}"
+            content: "{{ proxy_previous.content | b64decode }}"
+            owner: "{{ previous_file.uid }}"
+            group: "{{ previous_file.gid }}"
+            mode: "{{ previous_file.mode }}"
+          when: proxy_written is changed and previous_file.exists
+          diff: false
+
+        - name: Remove only a newly written virtual host
+          ansible.builtin.file:
+            path: "{{ proxy_path }}"
+            state: absent
+          when: proxy_written is changed and not previous_file.exists
+
+        # Recovery must verify the restored file immediately, before this block fails.
+        - name: Check the restored configuration before recovery  # noqa: no-handler
+          ansible.builtin.command:
+            argv: [nginx, -t]
+          changed_when: false
+          when: proxy_written is changed
+
+        - name: Reload the restored configuration if the original reload failed
+          ansible.builtin.systemd_service:
+            name: nginx
+            state: reloaded
+          when: proxy_written is changed and proxy_valid is succeeded
+
+        - name: Report the failed proxy publication
+          ansible.builtin.fail:
+            msg: The selected nginx configuration could not be published. Check the edge and certificate before retrying.

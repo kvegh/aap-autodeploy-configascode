@@ -15,6 +15,14 @@
         playbook: playbooks/usecase-survey-update.yml
         inventory: AAP Base
         credentials: [AutoDeploy - CaC repository, AutoDeploy - AAP API]
+      Publish DNS A record:
+        playbook: playbooks/publish-dns-a-record.yml
+        inventory: AutoDeploy
+        credentials: [AutoDeploy - GoDaddy DNS]
+      Publish HTTPS reverse proxy:
+        playbook: playbooks/publish-https-proxy.yml
+        inventory: AutoDeploy
+        credentials: [AutoDeploy - Hypervisor SSH]
       Define new VM:
         playbook: playbooks/vm-define.yml
         inventory: AAP Base
@@ -123,11 +131,11 @@
       vars:
         launcher: "{{ base_templates | selectattr('name', 'equalto', 'Deploy defined UseCases to AAP') | first }}"
 
-    - name: Verify that the VM forms offer only their intended inputs
+    - name: Verify that the shared forms offer only their intended inputs
       ansible.builtin.assert:
         that:
           - job.survey_enabled and not job.ask_variables_on_launch
-          - not job.ask_inventory_on_launch and not job.ask_limit_on_launch
+          - not job.ask_inventory_on_launch and job.ask_limit_on_launch == (item.limit | default(false))
           - not job.allow_simultaneous
           - form.spec | map(attribute='variable') | list == item.inputs
           - form.spec | rejectattr('required') | map(attribute='variable') | list == item.optional
@@ -137,6 +145,14 @@
         job: "{{ base_templates | selectattr('name', 'equalto', item.name) | first }}"
         form: "{{ query('ansible.controller.controller_api', 'job_templates/' ~ job.id ~ '/survey_spec', **base_login) | first }}"
       loop:
+        - name: Publish DNS A record
+          inputs: [dns_record_name]
+          optional: []
+          limit: true
+        - name: Publish HTTPS reverse proxy
+          inputs: [dns_record_name, proxy_guest, proxy_port]
+          optional: []
+          limit: true
         - name: Define new VM
           inputs:
             - define_vm_name

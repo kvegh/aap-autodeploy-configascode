@@ -1,0 +1,16 @@
+---
+# Aliases add a CNAME to Answer. Require one direct IPv4 answer only.
+- name: Require public DNS to point only to the selected edge
+  ansible.builtin.assert:
+    that:
+      - ipv4.Status == 0 and ipv6.Status == 0
+      - not ipv4.TC and not ipv6.TC
+      - ipv4.Answer | default([]) | length == 1
+      - ipv4.Answer[0].name == proxy_fqdn ~ '.' and ipv4.Answer[0].type == 1
+      - ipv4.Answer[0].data == dns_host_ipv4
+      - ipv6.Answer | default([]) | length == 0
+    quiet: true
+    fail_msg: Check public DNS for a conflicting address or alias before publication.
+  vars:
+    ipv4: "{{ proxy_dns.results[0].json }}"
+    ipv6: "{{ proxy_dns.results[1].json }}"

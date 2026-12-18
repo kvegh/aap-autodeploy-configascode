@@ -1,0 +1,22 @@
+---
+# Compare complete names, including any punctuation. Duplicate entries,
+# empty hashes and lines with additional fields are never copied.
+- name: Select one protected BasicAuth entry for this guest
+  no_log: true
+  vars:
+    matches: >-
+      {{ proxy_central.vaulted_aiops_frontend_htpasswd.splitlines()
+         | select('match', '^' ~ (proxy_profile.agentic_proxy_login | regex_escape) ~ ':') | list }}
+  block:
+    - name: Require the encrypted central field and exactly one complete entry
+      ansible.builtin.assert:
+        that:
+          - proxy_profile.agentic_proxy_login is string and proxy_profile.agentic_proxy_login is match('^[^:\s]+\Z')
+          - proxy_central.vaulted_aiops_frontend_htpasswd is ansible.builtin.vault_encrypted
+          - matches | length == 1
+          - matches[0] is match('^[^:\s]+:[^:\s]+\Z')
+        quiet: true
+
+    - name: Retain only this guest's selected entry for the edge copy
+      ansible.builtin.set_fact:
+        proxy_auth_entry: "{{ matches[0] }}"
