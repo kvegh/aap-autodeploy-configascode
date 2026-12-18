@@ -16,7 +16,7 @@ required for the default deployment. Preserve recognized connections on
 repeat runs. Other AAP endpoints remain separate work.
 
 The exact decision time is unknown. Version 1.19.0 is a source change.
-The implementation commit and live verification are pending.
+Implementation c3e68bfba03a6b903e5a3d44a65fa417bbb2ff16 is verified on main. Live verification is pending.
 
 ## Select the local AAP for TRA-dev MCP access — 2026-12-18 07:04 CET
 Implementation 6b4d7c4dac6e07478ecd33393c5725e25f9addd3 verified on main. Live acceptance is separate.
