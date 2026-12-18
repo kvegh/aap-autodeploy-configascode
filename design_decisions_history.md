@@ -15,7 +15,7 @@ arguments. Client edits and incomplete previous peer sets stop the update.
 Require Setup 0.11.0 on its main branch before promoting this change.
 Synthetic selection, credential isolation, endpoint and syntax checks
 and strict offline lint passed. Live client verification remains pending.
-The implementation commit is pending.
+Implementation `cb4c9f0059a8a6922b5c3e5a05c0fe4d1afc1b00` was verified on `cmdb-mcp-bjj2`.
 
 ## Restrict the TRA-dev Codex login to CCNG — recorded 2026-12-18 09:13 CET
 
