@@ -1,28 +1,11 @@
 ---
 # CCNG uses hosts: all. Refuse an extra inventory host before the
 # workflow can start its separate software deployment node.
-- name: Read the dedicated CCNG inventory after guest preparation
-  ansible.builtin.set_fact:
-    tra_ccng_inventory: >-
-      {{ query('ansible.controller.controller_api', 'inventories',
-               query_params={'organization__name': 'Default', 'name': 'TRA-dev'},
-               expect_one=true, **tra_login) | first }}
+- name: Read the dedicated CCNG inventory
+  ansible.builtin.import_tasks: tra-dev-ccng-inventory.yml
 
-- name: Read every host of the dedicated CCNG inventory
-  ansible.builtin.set_fact:
-    tra_ccng_hosts: >-
-      {{ query('ansible.controller.controller_api', 'inventories/' ~ (tra_ccng_inventory.id | int) ~ '/hosts',
-               return_all=true, **tra_login) }}
-
-- name: Bound the next CCNG job to the same prepared guest
-  ansible.builtin.import_tasks: tra-dev-guest-check.yml
-
-- name: Match the CCNG inventory to this deployment before publishing
-  ansible.builtin.assert:
-    that:
-      - (tra_ccng_hosts[0].variables | from_yaml).command_center_public_origin == command_center_public_origin
-      - (tra_ccng_hosts[0].variables | from_yaml).command_center_port | int == command_center_port | int
-    quiet: true
+- name: Check the managed CCNG host and public origin
+  ansible.builtin.import_tasks: tra-dev-ccng-check.yml
 
 - name: Configure only the selected optional services on this guest
   ansible.controller.job_launch:

@@ -1,0 +1,13 @@
+---
+- name: Retrieve only the selected A record with complete result counts
+  ansible.builtin.uri:
+    url: "{{ tra_retire_dns_url }}?type=A&name={{ agentic_public_dns_record | urlencode }}&page=1&pageSize=100&totalRequired=true"
+    method: GET
+    status_code: 200
+    return_content: true
+  register: tra_retire_dns_result
+  check_mode: false
+  no_log: true
+
+- name: Validate the exact provider response before continuing
+  ansible.builtin.import_tasks: tra-retire-dns-check.yml

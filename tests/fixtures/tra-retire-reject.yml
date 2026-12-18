@@ -1,0 +1,22 @@
+---
+- name: Check one rejected retirement request
+  block:
+    - name: Apply the profile guard before the domain check
+      ansible.builtin.include_tasks:
+        file: ../../playbooks/tasks/tra-retire-identity.yml
+        apply:
+          vars: "{{ conflict }}"
+    - name: Apply the actual target guard with one conflicting input
+      ansible.builtin.include_tasks:
+        file: ../../playbooks/tasks/tra-retire-target.yml
+        apply:
+          vars: "{{ conflict }}"
+    - name: Never accept an ambiguous retirement request
+      ansible.builtin.fail:
+        msg: Expected rejection of the conflicting retirement request.
+  rescue:
+    - name: Verify that an ownership check refused this request
+      ansible.builtin.assert:
+        that:
+          - ansible_failed_task.action == 'ansible.builtin.assert'
+          - ansible_failed_result.assertion is defined

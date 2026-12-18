@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Retire one versioned development guest — 2026-12-18 11:54 CET
+
+The operator approved adding verified publication and inventory cleanup
+to TRA-dev retirement. The generic VM job leaves those resources behind.
+The AAP retirement path can affect other DNS names. Keep the existing VM
+job for guest removal and place all TRA-specific work in a separate manual
+workflow. Preserve the reusable identity, other guests and shared credentials.
+
+The controller modules manage the child job and inventory. The existing
+DNS API can remove an exact record by ID. The GitHub Contents API can
+condition deletion on the saved file SHA. The available collection modules
+do not provide those operations. Use the existing guest and proxy tools
+to check libvirt XML, nginx references and certificate ownership before
+removal. Hold concurrent edits during retirement. A retry can finish after
+the shared job removes the VM without contacting the former guest address.
+
+AutoDeploy 1.28.0 adds manual TRA-dev retirement to the existing use case. The implementation commit is pending.
+
 ## Integrate the fresh TRA-dev installation — recorded 2026-12-18 11:12 CET
 
 The operator released the prior source-only restriction for new guests.

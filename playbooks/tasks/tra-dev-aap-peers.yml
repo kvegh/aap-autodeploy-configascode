@@ -40,21 +40,24 @@
       - tra_aap_owners.get(tra_deploying_aap) == tra_definition.define_vm_hypervisor
     quiet: true
 
-- name: Check the deployment and route of each additional AAP
-  ansible.builtin.include_tasks:
-    file: tra-dev-aap-peer.yml
-    apply:
-      no_log: true
-  loop: "{{ tra_aap_owners.keys() | reject('equalto', tra_deploying_aap) | sort }}"
-  loop_control:
-    loop_var: tra_peer_name
-  vars:
-    tra_peer_file: "{{ cac_scratch.path }}/credentials/{{ tra_peer_name }}-creds.yml"
+- name: Resolve peer credentials only for setup
+  when: tra_check_peers | default(true) | bool
+  block:
+    - name: Check the deployment and route of each additional AAP
+      ansible.builtin.include_tasks:
+        file: tra-dev-aap-peer.yml
+        apply:
+          no_log: true
+      loop: "{{ tra_aap_owners.keys() | reject('equalto', tra_deploying_aap) | sort }}"
+      loop_control:
+        loop_var: tra_peer_name
+      vars:
+        tra_peer_file: "{{ cac_scratch.path }}/credentials/{{ tra_peer_name }}-creds.yml"
 
-- name: Report only the count of AAP reservations without a Stage 60 file
-  ansible.builtin.debug:
-    msg: "Skipped {{ pending_count }} AAP reservation(s) without Stage 60 credentials."
-  vars:
-    pending_count: "{{ (tra_aap_owners | length) - (tra_aap_peers | length) - 1 }}"
-  when: pending_count > 0
-  no_log: false
+    - name: Report only the count of AAP reservations without a Stage 60 file
+      ansible.builtin.debug:
+        msg: "Skipped {{ pending_count }} AAP reservation(s) without Stage 60 credentials."
+      vars:
+        pending_count: "{{ (tra_aap_owners | length) - (tra_aap_peers | length) - 1 }}"
+      when: pending_count > 0
+      no_log: false

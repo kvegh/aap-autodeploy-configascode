@@ -1,0 +1,172 @@
+---
+# Exercise the real validation and identity pinning without contacting DNS.
+- name: Check TRA-dev DNS retirement against synthetic provider replies
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    agentic_public_dns_record: ccng.v01
+    agentic_public_fqdn: ccng.v01.example.invalid
+    agentic_public_ipv4: 192.0.2.1
+    tra_retire_apply: true
+    tra_test_record: {type: A, name: ccng.v01, data: 192.0.2.1, recordId: example-1}
+    tra_test_answer:
+      items: ["{{ tra_test_record }}"]
+      totalPages: 1
+      totalItems: 1
+    tra_test_absent:
+      json: {items: [], totalPages: 0, totalItems: 0}
+    tra_retire_dns_result:
+      json: "{{ tra_test_answer }}"
+  tasks:
+    - name: Pin the exact record on preflight
+      ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+      vars:
+        tra_retire_apply: false
+
+    - name: Check the pinned record before deletion
+      ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+
+    - name: Verify the selected ID
+      ansible.builtin.assert:
+        that: tra_retire_dns_before.id == 'example-1'
+
+    - name: Reject unsafe responses before deleting a record
+      block:
+        - name: Supply duplicate addresses
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+          vars:
+            tra_retire_dns_result:
+              json: {items: ["{{ tra_test_record }}", "{{ tra_test_record }}"], totalItems: 2, totalPages: 1}
+        - name: Fail if duplicate records were accepted
+          ansible.builtin.fail:
+            msg: Duplicate records were accepted.
+      rescue:
+        - name: Confirm duplicate rejection
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Reject ambiguous or incomplete TRA-dev DNS answers'
+
+    - name: Reject a partial first page
+      block:
+        - name: Supply an empty page with a next link
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+          vars:
+            tra_retire_dns_result:
+              json: {items: [], links: [{rel: next}]}
+        - name: Fail if the partial page was accepted
+          ansible.builtin.fail:
+            msg: Partial data was accepted.
+      rescue:
+        - name: Confirm pagination rejection
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Reject ambiguous or incomplete TRA-dev DNS answers'
+
+    - name: Refuse a missing page count
+      block:
+        - name: Supply a missing page count
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+          vars:
+            tra_retire_dns_result:
+              json: {items: [], links: [], totalItems: 0}
+        - name: Fail if the guard accepted a missing page count
+          ansible.builtin.fail:
+            msg: The guard accepted a missing page count.
+      rescue:
+        - name: Confirm rejection of a missing page count
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Reject ambiguous or incomplete TRA-dev DNS answers'
+
+    - name: Refuse a missing item count
+      block:
+        - name: Supply a missing item count
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+          vars:
+            tra_retire_dns_result:
+              json: {items: [], links: [], totalPages: 0}
+        - name: Fail if the guard accepted a missing item count
+          ansible.builtin.fail:
+            msg: The guard accepted a missing item count.
+      rescue:
+        - name: Confirm rejection of a missing item count
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Reject ambiguous or incomplete TRA-dev DNS answers'
+
+    - name: Refuse a record without totals
+      block:
+        - name: Supply a record without totals
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+          vars:
+            tra_retire_dns_result:
+              json: {items: ["{{ tra_test_record }}"], links: []}
+        - name: Fail if the guard accepted a record without totals
+          ansible.builtin.fail:
+            msg: The guard accepted a record without totals.
+      rescue:
+        - name: Confirm rejection of a record without totals
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Reject ambiguous or incomplete TRA-dev DNS answers'
+
+    - name: Preserve an address belonging to another owner
+      block:
+        - name: Supply a different owner address
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+          vars:
+            agentic_public_ipv4: 192.0.2.2
+        - name: Fail if the foreign address was accepted
+          ansible.builtin.fail:
+            msg: Another owner's record was accepted.
+      rescue:
+        - name: Confirm address rejection
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the exact service name and owner address'
+
+    - name: Refuse a same-name replacement
+      block:
+        - name: Supply a new record ID for the same address
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+          vars:
+            tra_test_record: {type: A, name: ccng.v01, data: 192.0.2.1, recordId: example-2}
+        - name: Fail if a replacement was accepted
+          ansible.builtin.fail:
+            msg: A replacement record was accepted.
+      rescue:
+        - name: Confirm replacement rejection
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Refuse a changed target or a replacement record'
+
+    - name: Refuse a deletion that left the record in place
+      block:
+        - name: Read back the original record after deletion
+          ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+          vars:
+            tra_retire_dns_verify: true
+        - name: Fail if deletion was falsely confirmed
+          ansible.builtin.fail:
+            msg: The record still exists.
+      rescue:
+        - name: Confirm the readback check detected a remaining record
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Refuse a changed target or a replacement record'
+
+    - name: Confirm absence after deletion
+      ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+      vars:
+        tra_retire_dns_verify: true
+        tra_retire_dns_result:
+          json: {items: [], links: []}
+
+    - name: Repeat preflight for an absent record
+      ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+      vars:
+        tra_retire_apply: false
+        tra_retire_dns_result:
+          json: {items: [], links: []}
+
+    - name: Accept the same absence on repeat
+      ansible.builtin.import_tasks: ../playbooks/tasks/tra-retire-dns-check.yml
+      vars:
+        tra_retire_dns_result: "{{ tra_test_absent }}"
+
+    - name: Verify no deletion target remains
+      ansible.builtin.assert:
+        that: tra_retire_dns_before.id == ''

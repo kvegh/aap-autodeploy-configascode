@@ -1,16 +1,6 @@
 ---
-- name: Refresh the local AutoDeploy inventory from Git
-  when: vm_refresh_required | default(true) | bool
-  ansible.controller.inventory_source_update:
-    aap_hostname: "{{ vm_login.host }}"
-    aap_token: "{{ vm_login.aap_token }}"
-    aap_validate_certs: true
-    organization: Default
-    inventory: AutoDeploy
-    name: AutoDeploy Inventory from Git
-    wait: true
-    interval: 5
-    timeout: 1800
+- name: Refresh the shared inventory
+  ansible.builtin.import_tasks: vm-inventory-refresh.yml
 
 - name: Verify the imported host and its OS group
   ansible.builtin.assert:

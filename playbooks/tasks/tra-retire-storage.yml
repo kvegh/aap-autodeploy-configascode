@@ -1,0 +1,29 @@
+---
+# Never rerun guest unregistration against a saved IP after VM removal.
+- name: Check for the retired guest's disk
+  ansible.builtin.stat:
+    path: "{{ rhel_vm_dir | default('/opt/vms') }}/{{ tra_retire_name }}.qcow2"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  delegate_to: tra_dev_edge
+  become: true
+  register: tra_retire_disk
+
+- name: Check live and persistent DHCP after retirement
+  ansible.builtin.command:
+    argv: "{{ ['virsh', '-c', 'qemu:///system', 'net-dumpxml', rhel_vm_network] + item }}"
+  loop: [[], ['--inactive']]
+  delegate_to: tra_dev_edge
+  become: true
+  register: tra_retire_dhcp
+  changed_when: false
+
+- name: Require removal of both the disk and the reservation
+  ansible.builtin.assert:
+    that:
+      - not tra_retire_disk.stat.exists
+      - agentic_vm.mac | lower not in item.stdout | lower
+      - ("ip='" ~ agentic_vm.ip ~ "'") not in item.stdout
+    quiet: true
+  loop: "{{ tra_retire_dhcp.results }}"

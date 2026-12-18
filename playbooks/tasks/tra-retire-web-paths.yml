@@ -1,0 +1,44 @@
+---
+- name: Reject foreign files, linked files and incomplete lineages before reading contents
+  ansible.builtin.assert:
+    that:
+      - >-
+        not tra_web_site.exists or
+        (tra_web_site.isreg and tra_web_site.nlink == 1 and tra_web_site.uid == 0 and
+         tra_web_site.gid == 0 and tra_web_site.mode == '0644' and
+         tra_web_site.checksum == tra_web_expected | hash('sha256'))
+      - >-
+        not tra_web_auth.exists or
+        (tra_web_auth.isreg and tra_web_auth.nlink == 1 and tra_web_auth.uid == 0 and
+         tra_web_auth.gr_name == 'nginx' and tra_web_auth.mode == '0640' and 0 < tra_web_auth.size < 4096)
+      - tra_web_live.exists == tra_web_archive.exists == tra_web_renewal.exists
+      - not tra_web_live.exists or tra_web_site.exists or tra_web_auth.exists
+      - not tra_web_site.exists or (tra_web_auth.exists and tra_web_live.exists)
+      - >-
+        not tra_web_live.exists or
+        (tra_web_live.isdir and tra_web_live.uid == 0 and tra_web_archive.isdir and tra_web_archive.uid == 0 and
+         tra_web_renewal.isreg and tra_web_renewal.uid == 0 and tra_web_renewal.nlink == 1 and tra_web_renewal.size < 16384)
+    quiet: true
+
+- name: Bind the login and lineage to the original inspection even after nginx reload
+  vars:
+    dependencies: "{{ tra_web_paths.results[1:] | map(attribute='stat') | list }}"
+    fingerprint:
+      path: "{{ proxy_path }}"
+      inode: "{{ dependencies | map(attribute='inode', default=0) | list }}"
+      mtime: "{{ dependencies | map(attribute='mtime', default=0) | list }}"
+      checksums: "{{ dependencies | map(attribute='checksum', default='') | list }}"
+  block:
+    - name: Remember the selected files for this run only
+      ansible.builtin.set_fact:
+        tra_web_before: "{{ fingerprint }}"
+        tra_web_site_inode: "{{ tra_web_site.inode | default(0) }}"
+      when: not tra_retire_apply
+
+    - name: Reject new or replaced resources between checks
+      ansible.builtin.assert:
+        that:
+          - tra_web_before == fingerprint
+          - not tra_web_site.exists or tra_web_site_inode == tra_web_site.inode
+        quiet: true
+      when: tra_retire_apply

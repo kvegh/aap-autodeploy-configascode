@@ -1,0 +1,23 @@
+---
+- name: Require the versioned development VM and its exact service on this controller
+  ansible.builtin.assert:
+    that:
+      - deployment_version == agentic_deployment_version
+      - agentic_target == 'tra-dev' and tra_definition.define_vm_name == tra_retire_name
+      - agentic_publish_https is true and agentic_public_dns_record == 'ccng.' ~ deployment_version
+      - agentic_public_dns_zone == tra_retire_zone
+      - agentic_public_fqdn == agentic_public_dns_record ~ '.' ~ tra_retire_zone
+      - command_center_public_origin == 'https://' ~ agentic_public_fqdn
+      - agentic_hypervisor_connection.ansible_host == agentic_public_ipv4
+      - agentic_hypervisor_connection.ansible_host_key_checking is true
+      - agentic_ssh_known_hosts | trim | length > 0 and agentic_ssh_private_key | length > 0
+      - tra_owners in [[], [tra_retire_owner]]
+      - >-
+        not tra_owners or (tra_defined and
+        tra_record == {'kind': 'rhel', 'fqdn': tra_expected_host.vm.fqdn})
+    quiet: true
+    fail_msg: Resolve conflicting TRA-dev ownership, profile or service information before retirement.
+  vars:
+    tra_owners: >-
+      {{ tra_cmdb.hypervisors | dict2items | selectattr('value.vms', 'contains', tra_retire_name) | map(attribute='key') | list }}
+    tra_record: "{{ tra_cmdb.hypervisors[tra_retire_owner].vms.get(tra_retire_name, {}) }}"

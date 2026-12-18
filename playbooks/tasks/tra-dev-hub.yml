@@ -17,10 +17,10 @@
       - >-
         controller_templates | map(attribute='playbook') | sort ==
         ['ansible/deploy_command_center.yml', 'playbooks/tra-dev-deploy.yml',
-         'playbooks/tra-dev-deploy.yml', 'playbooks/tra-dev-deploy.yml']
+         'playbooks/tra-dev-deploy.yml', 'playbooks/tra-dev-deploy.yml', 'playbooks/tra-dev-retire.yml']
       - >-
         controller_templates | map(attribute='name') | sort ==
-        ['Deploy Command Center NG for TRA-dev', 'Deploy TRA-dev VM',
+        ['Deploy Command Center NG for TRA-dev', 'Deploy TRA-dev VM', 'Retire TRA-dev VM',
          'TRA-dev - Configure Linux MCP', 'TRA-dev - Configure Zabbix MCP']
     quiet: true
 

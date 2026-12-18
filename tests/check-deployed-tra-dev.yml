@@ -1,0 +1,70 @@
+---
+# Supply the same protected connection inputs as check-deployed-base.yml.
+# Use GET requests only. Never test a destructive workflow by launching it.
+- name: Check that installed TRA-dev deployment and retirement remain separate
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  no_log: true
+  vars:
+    tra_login:
+      host: "{{ aap_hostname }}"
+      aap_token: "{{ aap_oauthtoken }}"
+      verify_ssl: true
+    tra_deploy: "Deploy External Prerequirements: tra-dev"
+    tra_retire: Retire TRA-dev
+  tasks:
+    - name: Look up both installed workflows and the retirement job
+      ansible.builtin.set_fact:
+        install: >-
+          {{ query('ansible.controller.controller_api', 'workflow_job_templates',
+                   query_params={'organization__name': 'Default', 'name': tra_deploy}, expect_one=true, **tra_login) | first }}
+        retire: >-
+          {{ query('ansible.controller.controller_api', 'workflow_job_templates',
+                   query_params={'organization__name': 'Default', 'name': tra_retire}, expect_one=true, **tra_login) | first }}
+        retired_job: >-
+          {{ query('ansible.controller.controller_api', 'job_templates',
+                   query_params={'organization__name': 'Default', 'name': 'Retire TRA-dev VM'}, expect_one=true, **tra_login) | first }}
+
+    - name: Read every workflow node and the retirement launch form
+      ansible.builtin.set_fact:
+        deployment: >-
+          {{ query('ansible.controller.controller_api', 'workflow_job_templates/' ~ install.id ~ '/workflow_nodes',
+                   return_all=true, **tra_login) }}
+        removal: >-
+          {{ query('ansible.controller.controller_api', 'workflow_job_templates/' ~ retire.id ~ '/workflow_nodes',
+                   return_all=true, **tra_login) }}
+        form: "{{ query('ansible.controller.controller_api', 'workflow_job_templates/' ~ retire.id ~ '/survey_spec', **tra_login) | first }}"
+        bindings: "{{ query('ansible.controller.controller_api', 'job_templates/' ~ retired_job.id ~ '/credentials', return_all=true, **tra_login) }}"
+
+    - name: Require only VM preparation followed by CCNG on success
+      ansible.builtin.assert:
+        that:
+          - deployment | length == 2
+          - vm.summary_fields.unified_job_template.name == 'Deploy TRA-dev VM'
+          - app.summary_fields.unified_job_template.name == 'Deploy Command Center NG for TRA-dev'
+          - vm.success_nodes == [app.id] and not app.success_nodes
+          - not vm.failure_nodes and not app.failure_nodes and not vm.always_nodes and not app.always_nodes
+        quiet: true
+      vars:
+        vm: "{{ deployment | selectattr('identifier', 'eq', 'deploy_tra_dev_vm') | first }}"
+        app: "{{ deployment | selectattr('identifier', 'eq', 'deploy_tra_dev_ccng') | first }}"
+
+    - name: Require a single manual retirement node with fixed credentials and no default version
+      ansible.builtin.assert:
+        that:
+          - retire.survey_enabled and not retire.allow_simultaneous and form.spec | length == 1
+          - retire | dict2items | selectattr('key', 'match', '^ask_.*_on_launch$') | selectattr('value') | length == 0
+          - question.variable == 'deployment_version' and question.type == 'text' and question.required
+          - question.default == '' and question.min == 3 and question.max == 3
+          - removal | length == 1 and removal[0].unified_job_template == retired_job.id and not removal[0].extra_data
+          - retired_job.playbook == 'playbooks/tra-dev-retire.yml' and not retired_job.survey_enabled
+          - retired_job.summary_fields.project.name == 'AAP Base' and retired_job.summary_fields.inventory.name == 'AAP Base'
+          - retired_job | dict2items | selectattr('key', 'match', '^ask_.*_on_launch$') | selectattr('value') | length == 0
+          - >-
+            bindings | map(attribute='name') | sort ==
+            ['aap_autodeploy_configascode-secrets CaC vault cred', 'AutoDeploy - AAP API', 'AutoDeploy - CaC repository', 'AutoDeploy - GoDaddy DNS']
+        quiet: true
+      vars:
+        question: "{{ form.spec | first }}"

@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.27.0** retains the single `vms` map per hypervisor from 1.22.1.
+Version **1.28.0** retains the single `vms` map per hypervisor from 1.22.1.
 The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
 The previous `aap_vms` map remains in Git history. The inventory group
 keeps its name.
@@ -8,9 +8,59 @@ Use the paired runtime and configuration revisions together. Keep deployment
 and retirement paused until the projects, inventory and affected Base jobs
 have been refreshed and checked on both controllers.
 
+## Retire TRA-dev
+
+Use **Retire TRA-dev** on the AAP that deployed the guest. The deployment
+workflow never launches it. This operation destroys the selected VM and
+its data. Obtain approval for the specific guest first. Stop new jobs and
+hold inventory, DNS and proxy edits until verification finishes. The shared
+VM job refreshes Git at launch. The revision checks cannot lock other writers.
+
+1. Install the matching 1.28.0 private definitions and runtime. Check the
+   **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
+   fixed project, inventory, credentials and branch. Use the existing encrypted
+   profile and trusted hypervisor connection.
+2. Enter only the deploying AAP version, for example `v03`. The job checks
+   the profile, CMDB, domain, MAC, Git definition, inventory and publication.
+   An unversioned guest or a conflict stops retirement.
+3. The job removes the matching nginx route, dedicated Certbot certificate,
+   single-login file and exact DNS A record. It starts **Retire VMs** for the
+   verified guest. That job attempts unregistration if the guest answers.
+   Check registration separately if the guest was unreachable.
+4. Verify the successful child result and the parent checks for disk, DHCP
+   and CMDB removal. The parent deletes the unchanged Git file by its blob
+   SHA and removes the matching logical host. It refreshes the Git inventory.
+   Verify that both AAPs, other names, the reusable profile, credentials,
+   job templates and shared inputs remain intact.
+
+If interrupted, check the last completed step before retrying. Reconcile
+conflicting ownership first. If the domain and CMDB record are both absent,
+the workflow skips the child job to avoid connecting to a reused address.
+After Git deletion a repeat requires proof that publication and storage
+are absent. The workflow retains the use case for future deployment.
+
+Run the offline checks from the repository root with the project collections.
+Run `ansible-playbook -i localhost, tests/check-tra-retirement.yml`. Repeat
+with `tests/check-tra-retire-dns.yml` and `tests/check-tra-retire-web.yml`.
+Each command must exit zero with no unhandled failures. These synthetic
+tests check ownership, interrupted runs and changed or shared resources.
+After installing the use case, run the read-only workflow test.
+
+```sh
+ansible-playbook -i localhost, tests/check-deployed-tra-dev.yml -e @/private/controller.yml
+```
+
+Supply `aap_hostname` and `aap_oauthtoken` through the same protected
+input mechanism as the deployed Base test. The account must see the
+workflows, nodes, survey, jobs and credential names. Expect exit code zero.
+The test checks that deployment can reach only VM preparation and CCNG.
+It also checks the separate retirement node, survey and fixed credentials.
+It launches no jobs. A live destructive test requires an approved disposable
+guest. The new workflow has no live retirement result.
+
 ## New TRA-dev installations
 
-Use the paired 1.27.0 configuration and Setup 0.12.0. Keep VM creation,
+Use the paired 1.28.0 configuration and Setup 0.12.0. Keep VM creation,
 retirement and use-case launches idle during the switch. Update the source
 inventory with the approved account variables from encrypted configuration
 before synchronizing Git. Apply Base content on the managed controllers.
@@ -50,8 +100,7 @@ suites and eight private suites covered the shared jobs, recorded names,
 assignments and TRA-dev credential binding. They used synthetic inputs.
 Run the checks described below before any coordinated migration.
 
-Version **1.26.0** is in development. We are porting AutoDeploy stage by
-stage. Environment-specific configuration lives in the private companion
+Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
 Open overengineering review findings: [Important_REVIEW.md](Important_REVIEW.md).
