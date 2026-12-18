@@ -1,0 +1,29 @@
+---
+# Both the use case and guest setup need the same profile references.
+# Check the namespace before exposing any top-level guest variables.
+- name: Read the protected profile header
+  ansible.builtin.slurp:
+    src: "{{ tra_credentials }}/tra-dev.yml"
+  register: tra_encrypted
+
+- name: Require a whole-file Vault profile
+  ansible.builtin.assert:
+    that: (tra_encrypted.content | b64decode).startswith('$ANSIBLE_VAULT;')
+    quiet: true
+
+- name: Inspect profile keys separately from the launch variables
+  ansible.builtin.include_vars:
+    file: "{{ tra_credentials }}/tra-dev.yml"
+    name: tra_profile
+
+- name: Reject controller and connection overrides outside the guest settings
+  ansible.builtin.assert:
+    that:
+      - tra_profile.keys() | reject('match', '^(agentic_|command_center_|rhel_vm_)') | list == []
+    quiet: true
+
+# Keep references lazy. Some fields are only defined during guest setup.
+- name: Resolve references between the approved development settings
+  ansible.builtin.include_vars:
+    file: "{{ tra_credentials }}/tra-dev.yml"
+  no_log: true

@@ -1,5 +1,37 @@
 # Design decisions history
 
+## Keep the TRA-dev loader in the unified CMDB branch — 2026-12-18 05:58 CET
+
+The isolated 1.19.0 branch now includes the 1.18.3 profile fix from
+`08caa01` via `feb0b4b`. This preserves guest reference resolution
+when the unified VM changes in `d099699` reach the deployment branch.
+The user's choice of one VM map supersedes the earlier pending question.
+Use the latest live data for migration after the old consumers finish.
+
+Local checks passed for the encrypted profile, TRA-dev job settings,
+use-case assignment and VM registration and retirement. Syntax checks
+passed for four entry points. Strict production lint passed on 15 files.
+Live migration, template updates and functional tests remain pending.
+
+## Resolve guest profile references during TRA-dev selection — 2026-12-17 23:59 CET
+
+The launcher stopped at the protected input check before assignment.
+A synthetic encrypted profile reproduced the missing guest variable during
+address resolution. The previous fixture only covered a shared secret.
+Use the same native include_vars and key guard in the launcher and VM setup.
+Preserve the profile namespace and resolve its internal references lazily.
+This avoids copying values or evaluating fields needed only by later jobs.
+Retain the protected inputs and the existing controller login boundary.
+Per user direction, inspect the original jobs through direct controller APIs.
+The proposed diagnostic playbook extension was withdrawn and never published.
+
+Implementation `08caa01` (1.18.3) was verified on main on 2026-12-18 CET.
+The encrypted reference test passed with the expected rejection of a
+controller override. All five synthetic preflight cases passed, including
+deferred references. Three entry points passed syntax checks. Strict
+production lint passed on the five selected files with local collections.
+Live acceptance was still pending at publication.
+
 ## Exercise the primary controller through a native test entry — 2026-12-17 CET
 
 Version1.18.0 adds the missing bounded acceptance entry for the already approved

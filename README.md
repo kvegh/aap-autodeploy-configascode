@@ -242,9 +242,14 @@ credential. The VM job rechecks the owner, SSH transport, supported image,
 addresses, resources, authorized keys and saved MAC against the current
 Git inventory before registration. A matching existing definition is reused
 and freshly synchronized. A conflicting definition or unmatched owner stops
-before VM changes. The saved profile's known owner mismatch remains a live
-test blocker until an authorized configuration decision resolves it; source
-publication does not repair or approve that environment-specific data.
+before VM changes. Check the saved profile against the selected hypervisor
+before launch. Source publication does not change the private profile.
+
+Use case selection and VM preparation share the same development profile
+loader. It checks allowed guest field names before resolving references to
+other guest variables. This keeps the VM address, account and home directory
+available to the CaC while rejecting controller overrides. The encrypted
+fixture in `tests/check-tra-dev-inputs.yml` covers both cases.
 
 The VM job needs the Base repository writer, Vault and local AAP API
 credentials, the existing shared Setup reader and the protected development
@@ -764,7 +769,9 @@ test VM order workflow (not implemented yet).
 ### VM registration and retirement
 
 The CMDB uses `hypervisors.<owner>.vms` in the private `cmdb_state.yml`.
-Keep the inventory groups unchanged. To migrate, rename each CMDB
+Keep the inventory groups unchanged. Start with the latest CMDB after
+all jobs that use the old schema finish. A saved branch copy can omit
+new reservations and assignments. To migrate, rename each CMDB
 `aap_vms` map to `vms` and add `kind: aap` to each existing reservation.
 Compare every role, assignment, owner, catalog entry and counter with the
 latest original. Do not mix schemas or run old jobs against migrated data.

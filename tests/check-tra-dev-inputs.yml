@@ -14,13 +14,19 @@
       vaulted_tra_fixture_key: synthetic-key-material
     fixture_profile:
       agentic_target: example-dev
-      agentic_guest_connection: {ansible_host: 192.0.2.88, ansible_user: automation, ansible_port: 22}
+      agentic_vm: {address: 192.0.2.88}
+      agentic_user: development
+      agentic_home: !unsafe '/home/{{ agentic_user }}'
+      agentic_guest_connection:
+        ansible_host: !unsafe '{{ agentic_vm.address }}'
+        ansible_user: automation
+        ansible_port: 22
       agentic_ssh_private_key: !unsafe '{{ vaulted_tra_fixture_key }}'
-      command_center_user: development
+      command_center_user: !unsafe '{{ agentic_user }}'
       command_center_revision: main
       command_center_public_origin: https://development.example.invalid
       command_center_proxy_address: 192.0.2.1
-      command_center_shared_instructions_file: /home/development/ccng-wd/AGENTS.md
+      command_center_shared_instructions_file: !unsafe '{{ agentic_home }}/ccng-wd/AGENTS.md'
   tasks:
     - name: Create the isolated test tree
       ansible.builtin.tempfile:
@@ -57,7 +63,37 @@
           ansible.builtin.assert:
             that:
               - tra_profile.agentic_ssh_private_key == 'synthetic-key-material'
+              - tra_profile.agentic_guest_connection.ansible_host == '192.0.2.88'
+              - tra_profile.command_center_user == 'development'
+              - tra_profile.command_center_shared_instructions_file == '/home/development/ccng-wd/AGENTS.md'
               - usecase_stages == ['usecase-infra']
+
+        - name: Write a synthetic profile with a forbidden controller override
+          ansible.builtin.copy:
+            content: "{{ {'aap_hostname': 'forbidden.invalid'} | to_nice_yaml | ansible.builtin.vault('fixture-password') }}"
+            decrypt: false
+            dest: "{{ fixture_root.path }}/credentials/tra-dev.yml"
+            mode: '0600'
+          check_mode: false
+          no_log: true
+
+        - name: Check that the loader rejects the override before publishing any field
+          block:
+            - name: Run the guarded loader on the invalid profile
+              ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-profile-inputs.yml
+              vars:
+                tra_credentials: "{{ fixture_root.path }}/credentials"
+              no_log: true
+
+            - name: Reject an unexpectedly accepted login override
+              ansible.builtin.fail:
+                msg: The loader accepted a controller override.
+          rescue:
+            - name: Require the key check to reject the override
+              ansible.builtin.assert:
+                that:
+                  - ansible_failed_task.name == 'Reject controller and connection overrides outside the guest settings'
+                  - aap_hostname is undefined
       always:
         - name: Remove only this test tree
           ansible.builtin.file:

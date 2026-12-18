@@ -1,30 +1,12 @@
 ---
-# Shared protected input loading only. The caller owns checkout cleanup.
-- name: Read the protected profile header
-  ansible.builtin.slurp:
-    src: "{{ tra_credentials }}/tra-dev.yml"
-  register: tra_encrypted
-
-- name: Require a whole-file Vault profile
-  ansible.builtin.assert:
-    that: (tra_encrypted.content | b64decode).startswith('$ANSIBLE_VAULT;')
-    quiet: true
-
-- name: Inspect profile keys separately from the launch variables
+- name: Load the shared credentials before resolving guest references
   ansible.builtin.include_vars:
-    file: "{{ tra_credentials }}/tra-dev.yml"
-    name: tra_profile
+    file: "{{ tra_credentials }}/all_creds.yml"
+  no_log: true
 
-- name: Reject controller and connection overrides outside the guest settings
-  ansible.builtin.assert:
-    that:
-      - tra_profile.keys() | reject('match', '^(agentic_|command_center_|rhel_vm_)') | list == []
-    quiet: true
-
-- name: Load the shared credentials and the fixed development profile
-  ansible.builtin.include_vars:
-    file: "{{ tra_credentials }}/{{ item }}"
-  loop: [all_creds.yml, tra-dev.yml]
+- name: Load the protected development profile
+  ansible.builtin.import_tasks: tra-dev-profile-inputs.yml
+  no_log: true
 
 # Match the inventory resolution used by Define new VM. Never publish
 # this output as job artifacts or pass it to the child templates.

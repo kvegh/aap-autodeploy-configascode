@@ -98,20 +98,10 @@
           - usecase_stages == ['usecase-infra']
         quiet: true
 
-    - name: Read the development profile header without decryption
-      ansible.builtin.slurp:
-        src: "{{ cac_scratch.path }}/credentials/tra-dev.yml"
-      register: tra_profile_ciphertext
-
-    - name: Require the whole-file Vault profile
-      ansible.builtin.assert:
-        that: (tra_profile_ciphertext.content | b64decode).startswith('$ANSIBLE_VAULT;')
-        quiet: true
-
-    - name: Load the profile in a namespace for the CaC definitions
-      ansible.builtin.include_vars:
-        file: "{{ cac_scratch.path }}/credentials/tra-dev.yml"
-        name: tra_profile
+    - name: Load the same protected settings as the VM deployment
+      ansible.builtin.import_tasks: tra-dev-profile-inputs.yml
+      vars:
+        tra_credentials: "{{ cac_scratch.path }}/credentials"
 
     # filetree_read can skip an undefined file while keeping other objects.
     # Require the profile values used by the dedicated guest CaC up front.
