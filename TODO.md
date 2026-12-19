@@ -55,3 +55,20 @@ manual repair after a failed removal. No method is selected. Shared credential
 use is calculated when removal runs; an additional stored shared_by table is
 not an approved requirement. Historical code-size estimates are unverified.
 No removal implementation or live operation is resumed.
+
+## To do: clean up SSH key access
+
+User direction, 2026-12-19 CET: review and clean up which SSH keys may log in
+where. Findings from the review (key names are in the private CaC only):
+
+- The private CaC still grants a retired personal laptop key on every
+  hypervisor. Remove it; the next hypervisor access bootstrap (stage 12)
+  then removes it from the host, because stage 12 allows exactly the
+  declared keys.
+- Review every key list in the private CaC: personal accounts, the
+  automation account, the `aap_hypervisor` account and the provider rescue
+  keys. Keep only keys that are still in use.
+- No SSH key connects the two hypervisors. Add one only if a real need
+  appears.
+- Keys created on a hypervisor itself are not in the CaC and are lost on a
+  rebuild. Check whether any of them is still needed.
