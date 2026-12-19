@@ -1,8 +1,7 @@
 ---
-# Configure the operating system of new RHEL VMs (job template "AutoDeploy -
-# Configure RHEL OS"), after vm-deploy.yml created them and the inventory
-# source was synced. Waits for the SSH login, registers with Red Hat, grows
-# the root filesystem to the disk, updates all packages and reboots when
+# Job template "Configure RHEL OS" runs after VM creation and inventory sync.
+# Wait for SSH and register the guest with Red Hat.
+# Grow the root filesystem, update all packages and reboot when
 # needed (role rhel_vm, tasks_from setup). A rerun registers nothing new and
 # grows nothing, but installs newer updates.
 #

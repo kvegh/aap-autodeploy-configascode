@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Finish the header comment of the RHEL OS setup playbook — 2026-12-19 CET
+
+- User decision (2026-12-19, in chat): commit the uncommitted local change to
+  `playbooks/vm-setup-rhel.yml` found in a local checkout.
+- Agent choice: that change was an unfinished rewording that left an old,
+  broken comment line in the middle. The commit completes the rewording and
+  removes that line; the meaning is unchanged.
+- Agent choice: no version change. Only a comment changes, with no behaviour
+  change, and the README pairs 1.28.0 with the private definitions.
+
 ## Retire one versioned development guest — 2026-12-18 11:54 CET
 
 The operator approved adding verified publication and inventory cleanup
