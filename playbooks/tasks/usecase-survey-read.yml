@@ -3,13 +3,13 @@
   ansible.builtin.include_vars:
     file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
     name: aap_base_cmdb
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Use the same survey definition as Base
   ansible.builtin.include_vars:
     file: "{{ cac_scratch.path }}/aap-content/usecase-deployer/Default/controller_job_templates.d/Deploy AAP UseCases.yaml"
     name: survey_definition
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Reject a missing development choice or a malformed survey before any change
   ansible.builtin.assert:

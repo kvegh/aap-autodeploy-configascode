@@ -9,13 +9,13 @@
   ansible.builtin.slurp:
     src: "{{ _aap_installer_lightspeed_config_path }}"
   register: _lightspeed_config_content
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Find the inference model registration
   ansible.builtin.set_fact:
     _lightspeed_config: "{{ _lightspeed_config_content.content | b64decode | from_yaml }}"
     _lightspeed_model_id: "{{ aap_installer_lightspeed_chatbot_default_provider }}/{{ aap_installer_lightspeed_chatbot_model_id }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Add the missing inference model registration
   ansible.builtin.copy:
@@ -35,4 +35,4 @@
   when: _lightspeed_model_id not in _lightspeed_config.registered_resources.models | map(attribute='model_id')
   notify: Restart repaired Lightspeed chatbot
   diff: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

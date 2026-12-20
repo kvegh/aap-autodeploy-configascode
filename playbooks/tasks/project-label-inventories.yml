@@ -36,4 +36,4 @@
     - item.state | default(platform_state | default('present')) != 'absent'
     - inventory_label.id not in project_inventory.summary_fields.labels.results | map(attribute='id') | list
   changed_when: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

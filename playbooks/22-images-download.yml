@@ -83,7 +83,7 @@
         owner: root
         group: root
         mode: "0600"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
       diff: false
 
     # No rclone module exists. An existing file is not downloaded again; a
@@ -104,7 +104,7 @@
         creates: "{{ item.dest }}"
       async: "{{ images_download_timeout }}"
       poll: 30
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
       loop: "{{ images_download }}"
       loop_control:
         label: "{{ item.dest }}"

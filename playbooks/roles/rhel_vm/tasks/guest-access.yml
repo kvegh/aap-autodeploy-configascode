@@ -7,7 +7,7 @@
       - rhel_vm_guest_key.stdout_lines[0] in ['created', 'reused']
       - rhel_vm_guest_key.stdout_lines[1] is match('^ssh-ed25519 [A-Za-z0-9+/]{68}\Z')
     quiet: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Build a separate virt-customize injection for each guest key
   ansible.builtin.set_fact:
@@ -23,4 +23,4 @@
     effective_keys: >-
       {{ declared_keys if public_key.split()[1] in (declared_keys | join(' ')).split()
          else (declared_keys | list) + [public_key] }}
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

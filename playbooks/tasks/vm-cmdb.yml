@@ -4,7 +4,7 @@
 - name: Validate or update only the successful generic guest CMDB record
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     vm_cmdb_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ hostvars[inventory_hostname].cmdb_state_path }}"
   module_defaults:

@@ -19,7 +19,7 @@
          (query('ansible.controller.controller_api', 'job_templates',
                 query_params={'organization__name': 'Default', 'name': 'Deploy defined VMs'},
                 expect_one=true, **tra_login) | first).id ~ '/survey_spec', **tra_login) | first }}
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Register a new guest
   ansible.controller.job_launch:

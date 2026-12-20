@@ -32,4 +32,4 @@
       {{ entries }}
   vars:
     vm_candidates: "{{ [deploy_vm_name] if deploy_vm_name is defined else groups['vms'] }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

@@ -87,3 +87,16 @@ entries, like the other use cases. The user accepts the security risk for now:
   and the TRA-dev SSH key).
 - The move is done (runtime 1.39.0, private 1.42.0). The security review and
   rotation remain open.
+
+## To do: credentials visible in development job logs
+
+User decision, 2026-12-20 CET: from runtime 1.40.0, `autodeploy_no_log`
+defaults to `false`, so AAP job output shows secrets during development
+(GitHub tokens, the Vault password, AAP tokens, SSH private keys, DNS and
+provider credentials, the Codex login). Before production:
+
+- Set `autodeploy_no_log: true` on the job templates or in the private
+  inventory.
+- Treat every credential used by these jobs during development as exposed
+  to anyone who could read the jobs. Rotate them in the security review.
+- Consider deleting old job output that contains secrets.

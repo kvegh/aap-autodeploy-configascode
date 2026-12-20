@@ -23,7 +23,7 @@
          | selectattr('value.vms', 'mapping')
          | selectattr('value.vms', 'contains', usecase_target_aap)
          | map(attribute='key') | list }}
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Require a single target and a valid assignment list
   ansible.builtin.assert:
@@ -48,4 +48,4 @@
     usecase_host: "{{ usecase_hypervisors | first }}"
     usecase_existing: "{{ cmdb_data.hypervisors[usecase_host].vms[usecase_target_aap].usecases }}"
     usecase_assignments: "{{ usecase_existing + ([usecase_name] | reject('in', usecase_existing) | list) }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

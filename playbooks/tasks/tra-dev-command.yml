@@ -16,7 +16,7 @@
         content: "{{ {'agentic_tra_aap_peers': tra_aap_peers} | to_json }}"
         mode: "0600"
       diff: false
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Bind Setup to the exact guest and the same private checkout
   ansible.builtin.set_fact:

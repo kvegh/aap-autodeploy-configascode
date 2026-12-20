@@ -6,7 +6,7 @@
   connection: local
   gather_facts: false
   become: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     tra_login:
       host: "{{ aap_hostname }}"

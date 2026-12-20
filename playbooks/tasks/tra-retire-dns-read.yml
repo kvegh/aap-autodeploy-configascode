@@ -7,7 +7,7 @@
     return_content: true
   register: tra_retire_dns_result
   check_mode: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Validate the exact provider response before continuing
   ansible.builtin.import_tasks: tra-retire-dns-check.yml

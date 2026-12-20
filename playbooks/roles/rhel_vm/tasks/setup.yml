@@ -27,7 +27,7 @@
         keys:
           - "{{ rhel_vm_rhsm_activation_key }}"
     rhc_repositories: "{{ rhel_vm_entry.repositories | default([]) }}"
-  no_log: true  # the rhc role receives the activation key
+  no_log: "{{ autodeploy_no_log | default(false) }}"  # the rhc role receives the activation key
   when: rhel_vm_entry.register | default(true)
 
 # The root filesystem's device (for example /dev/vda4) comes from the mount

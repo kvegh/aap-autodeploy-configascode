@@ -1,7 +1,7 @@
 ---
 # Use the local Gateway login of this job. Only render the trusted CaC rules. Keep ansible-inventory output as data.
 - name: Select the private MCP endpoint of the AAP running this job
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     aap_vm_version: "{{ tra_login.host.split('.')[1] }}"
     aap_version_short: "{{ tra_mcp_rules.aap_version_short }}"

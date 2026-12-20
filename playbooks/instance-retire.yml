@@ -69,7 +69,7 @@
             url: "{{ cmdb_api_url }}?ref={{ cac_repository_ref }}"
           register: cmdb_file
           check_mode: false
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         - name: Parse cmdb_state.yml
           ansible.builtin.set_fact:
@@ -99,7 +99,7 @@
                 url: "{{ vm_file_api_url }}?ref={{ cac_repository_ref }}"
               register: retire_inventory
               check_mode: false
-              no_log: true
+              no_log: "{{ autodeploy_no_log | default(false) }}"
 
             - name: Check ownership before removing the CMDB entry
               ansible.builtin.import_tasks: tasks/retire-ownership.yml
@@ -127,7 +127,7 @@
             | to_nice_yaml(indent=2))) | b64encode }}
       changed_when: true
       when: inventory_hostname in cmdb_vms
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Unregister and remove the AAP VMs
   ansible.builtin.import_playbook: vm-retire.yml
@@ -191,7 +191,7 @@
           register: zone_records
           failed_when: zone_records.status != 200 or zone_records.json.totalPages | default(1) | int > 1
           check_mode: false
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         # Generic retirement also covers application names with a whole
         # version label. Test retirement only removes the validated AAP name.
@@ -210,7 +210,7 @@
           loop_control:
             label: "{{ item.name }}"
           changed_when: true
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # throttle: one AAP VM at a time, so two commits never run at the same
     # time on the branch.
@@ -225,7 +225,7 @@
             status_code: [200, 404]
           register: creds_file
           check_mode: false
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         - name: Delete the creds file
           ansible.builtin.uri:
@@ -238,7 +238,7 @@
               sha: "{{ creds_file.json.sha }}"
           changed_when: true
           when: creds_file.status == 200
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         # Last: a rerun before this point still finds the VM and its hypervisor.
         - name: Read the inventory file
@@ -247,7 +247,7 @@
             status_code: [200, 404]
           register: vm_file
           check_mode: false
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         - name: Refuse to delete a replacement test VM definition
           ansible.builtin.assert:
@@ -266,4 +266,4 @@
               sha: "{{ vm_file.json.sha }}"
           changed_when: true
           when: vm_file.status == 200
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"

@@ -139,7 +139,7 @@
     - name: Load the vault values
       ansible.builtin.include_vars:
         file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # The bundle is unpacked once; a newer bundle comes with a new VM.
     - name: Unpack the setup bundle
@@ -158,14 +158,14 @@
         content: "{{ vaulted_autodeploy_ca_key }}"
         dest: "{{ aap_installer_ca_key }}"
         mode: "0600"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Write the installer inventory
       ansible.builtin.template:
         src: templates/aap-installer-inventory.j2
         dest: "{{ aap_installer_dir }}/inventory"
         mode: "0600"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # The installer is an Ansible collection in the bundle; no module runs it.
     # One automatic retry for vendor behaviour: on a rerun the installer can
@@ -185,7 +185,7 @@
       retries: 1
       delay: 30
       changed_when: true
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Add the inference model registration the installer omits
       when: aap_installer_lightspeed_chatbot_default_provider in ['openai', 'azure']

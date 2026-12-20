@@ -2,7 +2,7 @@
 - name: Retire only the selected TRA-dev HTTPS publication
   delegate_to: tra_dev_edge
   become: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     proxy_guest: "{{ tra_definition.define_vm_name }}"
     proxy_fqdn: "{{ agentic_public_fqdn }}"

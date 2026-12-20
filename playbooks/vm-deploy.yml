@@ -21,7 +21,7 @@
   hosts: hypervisors
   become: true
   gather_facts: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
     - name: Require exactly the newly assigned VM after the inventory sync
       ansible.builtin.import_tasks: tasks/rebuild-inventory.yml
@@ -99,7 +99,7 @@
   become: false
   gather_facts: false
   serial: 1
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
     - name: Save each verified guest without changing AAP assignments
       ansible.builtin.include_tasks: tasks/vm-cmdb.yml
@@ -123,7 +123,7 @@
   become: false
   gather_facts: false
   run_once: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
     - name: Refresh the survey from one private checkout
       when: not ansible_check_mode

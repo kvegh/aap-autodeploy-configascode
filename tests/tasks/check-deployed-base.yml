@@ -51,7 +51,7 @@
           - aap_hostname is string and aap_hostname is match('^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?$')
           - aap_oauthtoken is string and aap_oauthtoken | trim | length > 0
           - base_ee_name is string and base_ee_name | trim | length > 0
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Read the Base projects, inventories, source, execution environment and job templates
       ansible.builtin.set_fact:
@@ -71,7 +71,7 @@
         base_templates: >-
           {{ query('ansible.controller.controller_api', 'job_templates',
                    query_params={'organization__name': 'Default', 'name__in': base_jobs.keys() | join(',')}, **base_login) }}
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Verify both Git projects and the inventory source
       ansible.builtin.assert:
@@ -89,7 +89,7 @@
           - base_source.overwrite and base_source.overwrite_vars and base_source.update_cache_timeout == 0
           - base_templates | map(attribute='name') | sort == base_jobs.keys() | sort
         quiet: true
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
       vars:
         base_cac: "{{ base_projects | selectattr('name', 'equalto', 'AutoDeploy CaC') | first }}"
 
@@ -98,14 +98,14 @@
         that: "'aap_base' in item.summary_fields.labels.results | map(attribute='name')"
         quiet: true
       loop: "{{ base_inventories }}"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Verify the global default execution environment for a standard installation
       ansible.builtin.assert:
         that: >-
           (query('ansible.controller.controller_api', 'settings/system', **base_login) | first).DEFAULT_EXECUTION_ENVIRONMENT == base_ee.id
       when: not (aap_bootstrap_image_free | default(false) | bool)
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Verify each job template's playbook, inventory, credentials and label
       ansible.builtin.assert:
@@ -123,7 +123,7 @@
         job: "{{ base_templates | selectattr('name', 'equalto', item) | first }}"
         expected: "{{ base_jobs[item] }}"
       loop: "{{ base_jobs.keys() | list }}"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Verify the catalog on a new Base without launching a use case
       ansible.builtin.include_tasks: ../../playbooks/tasks/usecase-survey-verify.yml
@@ -168,4 +168,4 @@
         - name: Deploy defined VMs
           inputs: [deploy_vm_name]
           optional: [deploy_vm_name]
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"

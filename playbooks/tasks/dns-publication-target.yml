@@ -17,4 +17,4 @@
     fail_msg: DNS changed or returned an ambiguous answer. Inspect the selected record before publication.
   vars:
     records: "{{ dns_existing.json['items'] }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

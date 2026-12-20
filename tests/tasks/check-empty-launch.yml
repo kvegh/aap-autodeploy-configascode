@@ -10,7 +10,7 @@
     quiet: true
   vars:
     launcher: "{{ base_templates | selectattr('name', 'equalto', 'Deploy defined UseCases to AAP') | first }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Run Deploy defined UseCases to AAP with its empty default and wait for completion
   ansible.controller.job_launch:
@@ -23,7 +23,7 @@
     timeout: 900
     interval: 5
   register: base_launcher_run
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Verify that the launcher stopped before any use case deployment
   ansible.builtin.assert:
@@ -37,7 +37,7 @@
     result: >-
       {{ query('ansible.controller.controller_api', 'jobs/' ~ base_launcher_run.id,
                host=aap_hostname, aap_token=aap_base_tokens.mcp, verify_ssl=true) | first }}
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Report the verified Base launcher job
   ansible.builtin.debug:

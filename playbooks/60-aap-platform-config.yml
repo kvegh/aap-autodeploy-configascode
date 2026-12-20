@@ -49,7 +49,7 @@
     # take as their login. This play variable outranks the fact and keeps the
     # password login.
     aap_token: ""
-    aap_configuration_secure_logging: true
+    aap_configuration_secure_logging: "{{ autodeploy_no_log | default(false) }}"
     aap_configuration_async_dir: /tmp/.ansible_async  # empty default broke async_status ("could not find job") on ansible-core 2.20
     controller_configuration_filetree_read_layout: create
     dir_orgs_vars: "{{ cac_scratch.path }}/{{ aap_config_cac_dir }}"
@@ -99,7 +99,7 @@
     - name: Load the shared secrets
       ansible.builtin.include_vars:
         file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Look for this AAP's creds file
       ansible.builtin.stat:
@@ -110,7 +110,7 @@
       ansible.builtin.include_vars:
         file: "{{ cac_scratch.path }}/{{ aap_platform_creds_path }}"
       when: aap_platform_creds_file.stat.exists
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Create this AAP's tokens and store them in its creds file
       when: not aap_platform_creds_file.stat.exists
@@ -120,14 +120,14 @@
             description: Galaxy and registry credentials for this AAP's own hub
             scope: read
           register: aap_platform_hub_token
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         - name: Create the Gateway token for MCP clients
           ansible.platform.token:
             description: MCP clients
             scope: write
           register: aap_platform_mcp_token
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         # "| string": ansible-core 2.16 does not take an inline vault value as
         # the filter's secret.
@@ -140,7 +140,7 @@
                 {{ aap_platform_hub_token.token | ansible.builtin.vault(aap_platform_vault_secret | string, vault_id='cac') | trim | indent(2) }}
               {{ aap_platform_token_prefix }}_mcp_token: !vault |
                 {{ aap_platform_mcp_token.token | ansible.builtin.vault(aap_platform_vault_secret | string, vault_id='cac') | trim | indent(2) }}
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         # Token creation is not idempotent: a failed write must be visible
         # with its HTTP status, without exposing the request.
@@ -163,7 +163,7 @@
           register: aap_platform_creds_save
           changed_when: true
           failed_when: false
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         - name: Require the creds file to be created
           ansible.builtin.assert:
@@ -179,12 +179,12 @@
             dest: "{{ cac_scratch.path }}/{{ aap_platform_creds_path }}"
             mode: "0600"
           when: cac_repository_path is defined
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Retain this run's tokens for the following standalone base stage
       ansible.builtin.set_fact:
         aap_platform_current_tokens: "{{ aap_base_tokens }}"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Load the subscription settings of the platform tree
       ansible.builtin.include_vars:

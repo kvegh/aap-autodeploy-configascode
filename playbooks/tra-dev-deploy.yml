@@ -6,7 +6,7 @@
   connection: local
   gather_facts: false
   become: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     tra_login:
       host: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
@@ -115,7 +115,7 @@
           ansible.builtin.command:
             argv: "{{ tra_command }}"
           environment: "{{ tra_setup_environment | combine(tra_mcp_environment) }}"
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
           changed_when: true
 
         - name: Finish only a full deployment before the CCNG workflow node

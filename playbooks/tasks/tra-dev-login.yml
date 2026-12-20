@@ -28,14 +28,14 @@
       X-GitHub-Api-Version: "2022-11-28"
     mode: "0600"
     timeout: 60
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   diff: false
 
 - name: Isolate central credentials from the guest profile
   ansible.builtin.include_vars:
     file: "{{ tra_scratch.path }}/central.yml"
     name: proxy_central
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Select exactly one authorized login
   ansible.builtin.import_tasks: https-proxy-login-select.yml
@@ -48,7 +48,7 @@
 - name: Prepare only this guest's proxy file on the selected owner
   delegate_to: tra_dev_edge
   become: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     login_path: "/etc/nginx/{{ tra_definition.define_vm_name }}.htpasswd"
   block:

@@ -1,6 +1,6 @@
 ---
 - name: Check the entire answer and pin the selected DNS identity
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     dns_answer: "{{ tra_retire_dns_result.json }}"
     dns_rows: "{{ dns_answer['items'] }}"

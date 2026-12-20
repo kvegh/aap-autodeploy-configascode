@@ -6,7 +6,7 @@
   connection: local
   gather_facts: false
   become: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     acceptance_progress_login:
       host: "{{ cmdb_target_url }}"

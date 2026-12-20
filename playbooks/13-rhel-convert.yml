@@ -70,7 +70,7 @@
               [subscription_manager]
               org = {{ rhsm_org_id }}
               activation_key = {{ rhsm_activation_key }}
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
         - name: Convert the operating system to RHEL 9
           ansible.builtin.command:

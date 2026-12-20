@@ -22,7 +22,7 @@
   become: false
   gather_facts: false
   any_errors_fatal: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
     - name: Check the exact inventory selection before retirement
       ansible.builtin.import_tasks: tasks/vm-check-selection.yml
@@ -40,7 +40,7 @@
   hosts: "{{ vm_names }}"
   become: true
   gather_facts: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     vm_registered: "{{ vm_os == 'rhel' and vm.register | default(true) }}"
   tasks:
@@ -64,7 +64,7 @@
 - name: Remove the VMs from their hypervisors
   hosts: "{{ vm_names }}"
   gather_facts: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
     - name: Remove the VM, its files and its DHCP entries
       ansible.builtin.include_role:
@@ -97,7 +97,7 @@
   become: false
   gather_facts: false
   serial: 1
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
     - name: Remove the exact generic record after verified retirement
       ansible.builtin.include_tasks: tasks/vm-cmdb.yml

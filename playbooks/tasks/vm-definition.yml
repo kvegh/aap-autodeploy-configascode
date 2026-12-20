@@ -2,7 +2,7 @@
 # The catalog comes from ansible-inventory --list at the same Git revision
 # as the write. Never copy arbitrary survey keys into the guest definition.
 - name: Validate and build one generic VM inventory entry
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     vm_define_hosts: "{{ vm_catalog._meta.hostvars }}"
     vm_define_owner: "{{ vm_define_hosts[define_vm_hypervisor] }}"

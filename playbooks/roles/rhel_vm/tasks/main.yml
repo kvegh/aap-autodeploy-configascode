@@ -26,7 +26,7 @@
     rhel_vm_tra_domains: "{{ rhel_vm_defined.list_vms | select('match', rhel_vm_tra_pattern) | list }}"
     rhel_vm_tra_guest: "{{ rhel_vm_tra_entries | first }}"
   when: rhel_vm_tra_entries | length > 0
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   ansible.builtin.import_tasks: tra-domain-check.yml
 
 - name: Pick the VMs to create
@@ -104,7 +104,7 @@
       {%- set _ = argv.extend(['--mkdir', file.dest, '--copy-in', file.src ~ ':' ~ file.dest]) -%}
       {%- endfor -%}
       {{ argv }}
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   loop: "{{ rhel_vm_new }}"
   loop_control:
     label: "{{ item.name }}"

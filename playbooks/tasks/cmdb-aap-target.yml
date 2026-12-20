@@ -16,4 +16,4 @@
 - name: Use the recorded AAP Gateway address
   ansible.builtin.set_fact:
     cmdb_target_url: "https://{{ cmdb_target_record.fqdn }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

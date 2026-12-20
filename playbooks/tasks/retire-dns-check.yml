@@ -12,7 +12,7 @@
   register: dns_records
   failed_when: dns_records.status != 200 or dns_records.json.totalPages | default(1) | int > 1
   check_mode: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Verify the returned DNS record
   ansible.builtin.import_tasks: retire-dns-record.yml

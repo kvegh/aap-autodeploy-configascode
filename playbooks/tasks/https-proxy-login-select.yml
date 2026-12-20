@@ -2,7 +2,7 @@
 # Compare complete names, including any punctuation. Duplicate entries,
 # empty hashes and lines with additional fields are never copied.
 - name: Select one protected BasicAuth entry for this guest
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     matches: >-
       {{ proxy_central.vaulted_aiops_frontend_htpasswd.splitlines()

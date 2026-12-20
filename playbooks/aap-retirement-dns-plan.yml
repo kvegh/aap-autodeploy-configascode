@@ -5,7 +5,7 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
     - name: Require one existing AAP on the explicitly expected hypervisor
       ansible.builtin.assert:

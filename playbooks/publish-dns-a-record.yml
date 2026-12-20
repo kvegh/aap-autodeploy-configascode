@@ -7,7 +7,7 @@
   gather_facts: false
   become: false
   any_errors_fatal: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
     - name: Require an exact hypervisor limit and a relative DNS name
       ansible.builtin.assert:

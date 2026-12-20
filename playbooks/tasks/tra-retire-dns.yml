@@ -3,7 +3,7 @@
 # No project collection deletes a GoDaddy v3 record by ID.
 # See [DNS API scope](../../README.md#publish-dns-a-record).
 - name: Retire only the selected TRA-dev public address
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     tra_retire_dns_url: "https://api.godaddy.com/v3/domains/zones/{{ tra_retire_zone | urlencode }}/dns-records"
   module_defaults:

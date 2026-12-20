@@ -27,7 +27,7 @@
 
 - name: Supply Podman on the selected AAP before installing the template
   when: not ansible_check_mode
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     tra_pulp: /api/galaxy/pulp/api/v3/
     tra_index: /api/galaxy/content/community/v3/plugin/ansible/content/community/collections/index/
@@ -74,7 +74,7 @@
           ansible.builtin.include_tasks:
             file: tra-dev-hub-action.yml
             apply:
-              no_log: true
+              no_log: "{{ autodeploy_no_log | default(false) }}"
           loop:
             - method: PATCH
               path: "{{ tra_remote.pulp_href }}"

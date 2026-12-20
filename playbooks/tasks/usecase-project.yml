@@ -25,7 +25,7 @@
       ansible.builtin.set_fact:
         usecase_variables: "{{ usecase_secrets }}"
         usecase_root: "{{ cac_scratch.path | realpath }}/usecases/{{ usecase_name | lower }}"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Read a separate use case repository
   when: usecase_entry.repository != cac_repository
@@ -45,7 +45,7 @@
         use_netrc: false
         mode: "0600"
         timeout: 60
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Unpack the selected revision
       ansible.builtin.unarchive:
@@ -53,7 +53,7 @@
         dest: "{{ usecase_checkout.path }}"
         remote_src: true
         extra_opts: [--strip-components=1]
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Select the project root
       ansible.builtin.set_fact:
@@ -67,7 +67,7 @@
 # A project's variable file must not replace the target or login.
 - name: Load the optional project inputs
   when: usecase_inputs is defined and usecase_inputs is file
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   block:
     - name: Require a regular input path
       ansible.builtin.assert:
@@ -82,7 +82,7 @@
   ansible.builtin.set_fact:
     "{{ item }}": "{{ usecase_variables[item] }}"
   loop: "{{ usecase_variables | default({}) | select('match', '^vaulted_[a-zA-Z0-9_]+$') }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 # Every use case's CaC may use the protected account names, for example
 # the service user of a guest it configures.

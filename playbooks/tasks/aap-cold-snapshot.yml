@@ -7,7 +7,7 @@
     command: get_xml
     name: "{{ vm_names }}"
   register: aap_definition
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Read the disk assignment of the running guest
   ansible.builtin.command:
@@ -105,7 +105,7 @@
         argv: [virsh, -c, qemu:///system, snapshot-dumpxml, "{{ vm_names }}", before_aap_config]
       register: aap_snapshot_xml
       changed_when: false
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Read the disk selected for the next boot
       ansible.builtin.command:

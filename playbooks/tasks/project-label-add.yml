@@ -21,4 +21,4 @@
   vars:
     project_label_objects: "{{ lookup('ansible.builtin.vars', project_label_type, default=[]) }}"
   when: project_label_objects | length > 0
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

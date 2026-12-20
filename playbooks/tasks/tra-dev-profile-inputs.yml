@@ -26,7 +26,7 @@
 - name: Resolve references between the approved development settings
   ansible.builtin.include_vars:
     file: "{{ tra_credentials }}/tra-dev.yml"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Require the shared TRA service account in the development profile
   ansible.builtin.assert:
@@ -41,4 +41,4 @@
       - command_center_shared_instructions_file == tra_profile.command_center_shared_instructions_file
     quiet: true
     fail_msg: TRA-dev requires the shared CCNG service account and workspace.
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

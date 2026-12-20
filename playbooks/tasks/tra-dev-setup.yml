@@ -9,7 +9,7 @@
     use_netrc: false
     mode: "0600"
     timeout: 60
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Keep the Setup repository separate from the Vault file
   ansible.builtin.file:
@@ -41,7 +41,7 @@
     name: tra_requirements
 
 - name: Prepare the Podman collection only in this job
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     tra_hub: "{{ tra_login.host | regex_replace('/$', '') }}"
     tra_archive: containers-podman-1.21.2.tar.gz
@@ -107,7 +107,7 @@
     dest: "{{ tra_vault_file }}"
     mode: "0600"
   diff: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Prepare the private Setup handoff
   ansible.builtin.import_tasks: tra-dev-command.yml

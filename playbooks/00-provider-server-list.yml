@@ -13,7 +13,7 @@
         hetzner_password: "{{ robot_password }}"
       register: provider_servers
       check_mode: false
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Create a safe server identity report
       ansible.builtin.set_fact:
@@ -23,7 +23,7 @@
              | zip(provider_servers.servers | map(attribute='server_ip'))
              | map('join', ' ')
              | list }}
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Report only server numbers and primary IPv4 addresses
       ansible.builtin.debug:

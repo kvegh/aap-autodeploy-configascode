@@ -13,7 +13,7 @@
     file: "{{ item.path }}"
     name: usecase_checked_file
   loop: "{{ usecase_stage_files.files }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 # filetree_read 4.13.1 appends to these lists and retains missing types.
 # Reset the prior stage's definitions before reading the next directory.
@@ -23,14 +23,14 @@
   loop: >-
     {{ usecase_resources | default([]) +
        query('ansible.builtin.varnames', '^(__populate_|__sanitized_hub_namespaces$)') }}
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Read only this stage's CaC
   ansible.builtin.include_role:
     name: infra.aap_configuration_extended.filetree_read
     public: true
     apply:
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
 # Inspect only declared resource types. Guest values may need a later job environment.
 # Dispatch tests for defined variables. Restrict it to populated types.
@@ -42,7 +42,7 @@
   vars:
     usecase_types: "{{ controller_configuration_filetree_read_tasks | map(attribute='var') | list }}"
     usecase_defined: "{{ usecase_types | intersect(query('ansible.builtin.varnames', '.')) }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Require a nonempty definition recognized by the CoP reader
   ansible.builtin.assert:
@@ -80,7 +80,7 @@
       ansible.builtin.include_role:
         name: infra.aap_configuration.dispatch
         apply:
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
       vars:
         # Allow time for collections to install at the first project sync.
         controller_configuration_projects_async_delay: 30
@@ -107,14 +107,14 @@
       ansible.builtin.include_role:
         name: infra.aap_configuration.gateway_role_team_assignments
         apply:
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
       when: "'gateway_role_team_assignments' in usecase_resources"
 
     - name: Apply user permissions on the new objects
       ansible.builtin.include_role:
         name: infra.aap_configuration.gateway_role_user_assignments
         apply:
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
       when: "'gateway_role_user_assignments' in usecase_resources"
 
     - name: Launch the prerequisites job and wait for success
@@ -132,7 +132,7 @@
       when:
         - usecase_stage == 'usecase-infra'
         - not usecase_is_workflow
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Launch the prerequisites workflow and wait for success
       ansible.controller.workflow_launch: *usecase_launch
@@ -141,4 +141,4 @@
       when:
         - usecase_stage == 'usecase-infra'
         - usecase_is_workflow
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"

@@ -3,7 +3,7 @@
 # and the protected access settings. Do not evaluate template text from
 # ansible-inventory or substitute a default host.
 - name: Match the development guest to shared VM provisioning
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     tra_hosts: "{{ vm_catalog._meta.hostvars }}"
     tra_ip_reference: "{{ '{{ robot_expected_server_ip }}' }}"

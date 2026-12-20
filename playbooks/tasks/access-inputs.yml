@@ -2,7 +2,7 @@
 # Git readers must not see the account names. The SCM source reads only
 # inventory/. Import the separate access map with the job's existing Vault ID.
 - name: Read protected account settings from the selected CaC revision
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     access_path: "{{ cac_scratch.path | realpath }}/credentials/access.yml"
     access_fields:

@@ -11,7 +11,7 @@
       usecases: []
   vars:
     aap_vm_version: "v{{ '%02d' | format(cmdb_number | int) }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Check the hostname before writing the reservation
   ansible.builtin.import_tasks: cmdb-aap-target.yml
@@ -34,7 +34,7 @@
       autodeploy_deployment_counter_next: "{{ cmdb_number | int + 1 }}"
       hypervisors: "{{ {inventory_hostname: {'vms': {cmdb_vm_name: cmdb_reservation}}} }}"
   when: cmdb_rerun_number == ''
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Keep the configured name with the AAP inventory host
   ansible.builtin.set_fact:
@@ -52,4 +52,4 @@
               {{ cmdb_vm_name }}:
                 vm_hypervisor: {{ inventory_hostname }}
                 vm_fqdn: {{ cmdb_reservation.fqdn }}
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

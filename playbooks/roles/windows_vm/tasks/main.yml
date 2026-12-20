@@ -98,7 +98,7 @@
 # A WinRM login, not just the open port: the first boot finishes setup after
 # WinRM starts listening. Runs with each VM's own connection variables.
 - name: Wait until the new VMs accept the WinRM login
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     ansible_user: "{{ secondary_os_user }}"
     ansible_password: "{{ vaulted_windows_login }}"

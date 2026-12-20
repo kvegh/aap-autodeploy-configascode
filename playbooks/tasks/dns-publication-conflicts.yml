@@ -3,7 +3,7 @@
   ansible.builtin.assert:
     that: dns_conflicts.results | map(attribute='item') | list == ['AAAA', 'CNAME']
     quiet: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Require an empty complete answer for each conflicting DNS type
   ansible.builtin.assert:
@@ -15,4 +15,4 @@
     quiet: true
     fail_msg: DNS returned an alias, IPv6 address or incomplete answer.
   loop: "{{ dns_conflicts.results }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

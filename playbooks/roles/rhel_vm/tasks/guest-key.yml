@@ -12,19 +12,19 @@
     quiet: true
   vars:
     owners: "{{ rhel_vm_personal_users | selectattr('name', 'equalto', rhel_vm_key_owner) | list }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Resolve the selected account on this hypervisor
   ansible.builtin.getent:
     database: passwd
     key: "{{ rhel_vm_key_owner }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Read current group membership including supplementary groups
   ansible.builtin.command:
     argv: [id, -Gn, --, "{{ rhel_vm_key_owner }}"]
   register: rhel_vm_owner_groups
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   changed_when: false
 
 - name: Require the existing non-root wheel account with an absolute home directory
@@ -36,7 +36,7 @@
     quiet: true
   vars:
     owner: "{{ ansible_facts.getent_passwd[rhel_vm_key_owner] }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 # Multiple controllers can deploy at once. The user module cannot lock both
 # files from the first existence check through pair verification. See README.
@@ -54,7 +54,7 @@
     stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/guest-key.sh') }}"
   register: rhel_vm_guest_key
   changed_when: rhel_vm_guest_key.stdout_lines | first | default('') == 'created'
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Combine the guest keys without changing the saved configuration
   ansible.builtin.include_tasks: guest-access.yml

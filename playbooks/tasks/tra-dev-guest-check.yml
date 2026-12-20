@@ -15,4 +15,4 @@
     fail_msg: The TRA-dev CCNG inventory must contain only the prepared development guest with the validated address and CCNG account.
   vars:
     tra_ccng_variables: "{{ tra_ccng_hosts[0].variables | from_yaml }}"
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"

@@ -1,6 +1,6 @@
 ---
 - name: Verify the installed use case survey without launching a job
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   block:
     - name: Read the installed use case survey once
       ansible.builtin.set_fact:

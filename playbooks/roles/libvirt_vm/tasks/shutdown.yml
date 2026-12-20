@@ -38,7 +38,7 @@
 # Returns at once; Windows shuts down 5 seconds later (reason p:0:0 =
 # planned, other). become is sudo of the hypervisor play, not for WinRM.
 - name: Shut the Windows guests down from inside
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     ansible_user: "{{ secondary_os_user }}"
     ansible_password: "{{ vaulted_windows_login }}"

@@ -7,7 +7,7 @@
   connection: local
   gather_facts: false
   become: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     acceptance_login:
       aap_hostname: "{{ cmdb_target_url }}"

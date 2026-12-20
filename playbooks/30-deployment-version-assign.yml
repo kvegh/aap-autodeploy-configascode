@@ -68,7 +68,7 @@
         url: "{{ cmdb_api_url }}?ref={{ cac_repository_ref }}"
       register: cmdb_file
       check_mode: false
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Parse cmdb_state.yml
       ansible.builtin.set_fact:
@@ -112,7 +112,7 @@
         status_code: [200, 404]
       register: vm_file
       check_mode: false
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Require existing inventory to match the selected AAP and owner
       ansible.builtin.assert:
@@ -134,7 +134,7 @@
             {{ (cmdb_file_comment ~ (cmdb_after_reservation | to_nice_yaml(indent=2))) | b64encode }}
       changed_when: true
       when: cmdb_rerun_number == ''
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Create the AAP VM's inventory file
       ansible.builtin.uri:
@@ -148,7 +148,7 @@
         status_code: 201
       changed_when: true
       when: vm_file.status == 404
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # Published only after the write succeeded, so a failed write never hands
     # out a number.

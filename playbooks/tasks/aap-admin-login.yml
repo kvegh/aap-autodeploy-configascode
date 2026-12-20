@@ -18,7 +18,7 @@
   until: aap_admin_login.status | default(-1) in [200, 401, 403]
   retries: "{{ aap_public_ping_retries }}"
   delay: 10
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Require exactly the expected administrator
   ansible.builtin.assert:
@@ -27,4 +27,4 @@
       - aap_admin_login.json.results[0].username == aap_base_user
       - aap_admin_login.json.results[0].is_superuser is true
     quiet: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
