@@ -9,7 +9,6 @@
       - agentic_public_fqdn == agentic_public_dns_record ~ '.' ~ tra_retire_zone
       - command_center_public_origin == 'https://' ~ agentic_public_fqdn
       - agentic_hypervisor_connection.ansible_host == agentic_public_ipv4
-      - agentic_hypervisor_connection.ansible_host_key_checking is true
       - agentic_ssh_known_hosts | trim | length > 0 and agentic_ssh_private_key | length > 0
       - tra_owners in [[], [tra_retire_owner]]
       - >-

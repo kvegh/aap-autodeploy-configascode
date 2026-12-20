@@ -1,5 +1,42 @@
 # Design decisions history
 
+## Read the TRA-dev connections from the inventory — 2026-12-20 21:35 CET
+
+The user approved simplification 2b, review finding 6, on 2026-12-20:
+"Read the hypervisor connection data from the inventory, not from a copy in
+the TRA-dev profile. This removes the checks that compare the copy with the
+original." Runtime 1.37.0 implements the connection part (private 1.39.1).
+
+- Owner: the hypervisor (`vm_hypervisor`) of the deploying AAP's inventory
+  host, named from the Gateway (`aapNN.vNN.<zone>` is `aapNN-vNN`). It
+  replaces the search for the profile's copied address in the inventory.
+- Hypervisor connection: that inventory host's address and port, and the
+  protected automation account. Guest connection: `agentic_vm.ip`, the same
+  account, port 22 and strict host key checks. `tasks/tra-dev-profile.yml`
+  sets both as facts; the edge, publication checks, guest check and Setup
+  (as an extra variable) use them.
+- Removed: the profile connection key restriction, the address format and
+  unique-match checks, and the asserts that compared the copied user, port,
+  guest address and host key policy with the inventory and access settings.
+- Kept: guest reuse only on the same owner, one TRA-dev identity, the
+  published address equal to the owner address, and the Define new VM checks.
+- Agent choice: the owner always comes from the deploying AAP, not first
+  from an existing guest. The reuse check then still refuses a guest on
+  another hypervisor. Alternative: take an existing guest's hypervisor; the
+  AAP endpoint check would refuse the same case later.
+- Agent choice: Setup reaches the guest directly on the internal network,
+  like the CCNG job, instead of the profile's SSH ProxyCommand through the
+  hypervisor. That ProxyCommand embedded copied hypervisor data (see the
+  private 2026-12-18 guest connection finding). Strict host key checks stay.
+  This needs a live TRA-dev test.
+- The profile fields `agentic_hypervisor_connection` and
+  `agentic_guest_connection` are now unused; the user can remove them with
+  `ansible-vault edit`. Setup-Agentic-Dev-Environment is unchanged.
+- Validation: YAML parse; `ansible-playbook --syntax-check` of the changed
+  task files in a wrapper playbook; a local run of the owner and connection
+  expressions with synthetic data. The full playbooks could not be
+  syntax-checked, because `ansible.controller` is not installed locally. No
+  live run.
 ## Launch the Base VM jobs by name from TRA-dev — 2026-12-20 22:40 CET
 
 The user approved this part of simplification 2b (review finding 7).

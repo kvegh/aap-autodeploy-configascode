@@ -36,6 +36,9 @@
       {{ {'agentic_tra_aap_peers_file': tra_scratch.path ~ '/aap-peers.json'} if tra_aap_peers | length else {} }}
     tra_inputs:
       agentic_prepared_guest: "{{ agentic_target }}"
+      # Replaces the profile's copy. Setup needs no hypervisor connection
+      # for a prepared guest with external HTTPS.
+      agentic_guest_connection: "{{ agentic_guest_connection }}"
       agentic_install_command_center: false
       agentic_external_https: true
       agentic_deployment_version: "{{ agentic_deployment_version }}"

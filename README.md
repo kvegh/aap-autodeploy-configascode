@@ -5,7 +5,8 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.36.0** launches the Base VM jobs by name from TRA-dev.
+Version **1.37.0** reads the TRA-dev hypervisor and guest connections from
+the inventory. Version 1.36.0 launches the Base VM jobs by name from TRA-dev.
 Version 1.35.0 removes the unused TRA-dev CaC align and preflight jobs.
 Version 1.34.0 removes the offline guard tests. Version 1.33.0 waits for
 Automation Hub before platform configuration.
@@ -41,10 +42,10 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.36.0 runtime. Check the
+1. Use the private definitions for the 1.37.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
-   profile and trusted hypervisor connection.
+   profile. The job derives the hypervisor connection from the inventory.
 2. Enter only the deploying AAP version, for example `v03`. The job checks
    the profile, CMDB, domain, MAC, Git definition, inventory and publication.
    An unversioned guest or a conflict stops retirement.
@@ -322,12 +323,14 @@ Keep the profile, inventory and workflow definitions stable during deployment.
 
 `credentials/tra-dev.yml` remains whole-file Vault encrypted. Selection
 loads it in a protected namespace to render the guest inventory and Machine
-credential. The VM job rechecks the owner, SSH transport, supported image,
-addresses, resources, authorized keys and saved MAC against the current
-Git inventory before registration. A matching existing definition is reused
-and freshly synchronized. A conflicting definition or unmatched owner stops
-before VM changes. Check the saved profile against the selected hypervisor
-before launch. Source publication does not change the private profile.
+credential. The owner is the deploying AAP's hypervisor in the Git inventory.
+The VM job builds the hypervisor connection from that host and the access
+settings, and the direct guest connection (also for Setup) from `agentic_vm.ip`,
+port 22 and the automation account, with strict host key checks. It rechecks
+image, addresses, resources, authorized keys and saved MAC against the Git
+inventory. A matching definition is reused and synchronized; a conflict or a
+guest on another owner stops before VM changes. Source publication does not
+change the private profile.
 
 Use case selection and VM preparation share the same development profile
 loader. It checks allowed guest field names before resolving references to

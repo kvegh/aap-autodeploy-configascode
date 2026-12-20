@@ -112,9 +112,7 @@
       ansible.builtin.assert:
         that:
           - tra_profile.agentic_target is string
-          - tra_profile.agentic_guest_connection.ansible_host is string
-          - tra_profile.agentic_guest_connection.ansible_user is string
-          - tra_profile.agentic_guest_connection.ansible_port is defined
+          - tra_profile.agentic_vm.ip is string
           - tra_profile.agentic_ssh_private_key is string
           - tra_profile.command_center_user is string
           - tra_profile.command_center_revision == 'main'
