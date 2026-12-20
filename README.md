@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.46.0** adds the [first-AAP setup](#set-up-the-first-aap-from-scratch)
+Version **1.46.1** uses the remote RHEL system Python during the
+[Base image transfer](#base-execution-image). Use private AutoDeploy CaC 1.45.0.
+Version 1.46.0 adds the [first-AAP setup](#set-up-the-first-aap-from-scratch)
 from the command line and shares the stage 40, 52, 60 and 70 tasks with it.
 Use private AutoDeploy CaC 1.45.0.
 Version 1.45.0 keeps synchronized [inventory variables](#verify-deployed-base)
@@ -69,7 +71,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.46.0 runtime. Check the
+1. Use the private definitions for the 1.46.1 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -692,6 +694,9 @@ from the Base run so the two operations cannot overwrite each other.
 
 On a standard installation, stage 22 must already have configured rclone.
 Stage 70 installs `skopeo` from RHEL 9 x86_64 BaseOS and AppStream only.
+The SSH tasks use the remote host's `/usr/bin/python3` with `python3-dnf`.
+Previous local tasks can discover a Python path that exists only on the
+runner. The interpreter setting applies only to the transfer block.
 It signs in to the target Hub using the existing Base account. An identical
 tag and digest skip the download and upload. A different digest or an
 access error stops the play. A missing tag starts a Drive download. The

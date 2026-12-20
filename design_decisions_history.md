@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Use the remote system Python for the Base image — 2026-12-21 00:08 CET
+
+The fresh deployment failed before DNF could install Skopeo. Local
+tasks used Python 3.12. That interpreter was absent from the SSH host,
+where the RHEL system Python already had the required DNF bindings.
+
+Agent choice — In runtime 1.46.1, select the system interpreter only
+inside the shared SSH transfer block. This keeps local tasks on their
+own interpreter and avoids installing another Python on the remote host.
+The approved package sources and image transfer method stay unchanged.
+
 ## Port the first-AAP setup playbook to main — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): "I dont want a feature branch. I want

@@ -7,6 +7,9 @@
   connection: ssh
   become: true
   vars:
+    # Local tasks can discover the runner's Python on this same inventory
+    # host. The remote RHEL system Python provides the DNF bindings.
+    ansible_python_interpreter: /usr/bin/python3
     ee_registry_image: "docker://{{ vm_fqdn }}/{{ aap_base_ee.repository }}:{{ aap_base_ee.tag }}"
     ee_authfile: "{{ ee_work.path }}/auth.json"
     ee_inspect: [skopeo, inspect, --no-tags, --authfile, "{{ ee_authfile }}", "{{ ee_registry_image }}"]
