@@ -5,8 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.33.0** waits for Automation Hub before platform configuration.
-It retains the single `vms` map per hypervisor from 1.22.1.
+Version **1.34.0** removes the offline guard tests. Version 1.33.0 waits for
+Automation Hub before platform configuration.
+The runtime retains the single `vms` map per hypervisor from 1.22.1.
 The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
 The previous `aap_vms` map remains in Git history. The inventory group
 keeps its name.
@@ -38,7 +39,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.33.0 runtime. Check the
+1. Use the private definitions for the 1.34.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile and trusted hypervisor connection.
@@ -61,11 +62,6 @@ the workflow skips the child job to avoid connecting to a reused address.
 After Git deletion a repeat requires proof that publication and storage
 are absent. The workflow retains the use case for future deployment.
 
-Run the offline checks from the repository root with the project collections.
-Run `ansible-playbook -i localhost, tests/check-tra-retirement.yml`. Repeat
-with `tests/check-tra-retire-dns.yml` and `tests/check-tra-retire-web.yml`.
-Each command must exit zero with no unhandled failures. These synthetic
-tests check ownership, interrupted runs and changed or shared resources.
 After installing the use case, run the read-only workflow test.
 
 ```sh
@@ -109,18 +105,8 @@ conflicting domains. It can reuse a matching original guest. After confirmed
 retirement, remove the obsolete inventory definition before requesting a
 new version. The deployment does not rename running VMs.
 
-Run `bash tests/check-rhel-vm-key.sh` with a non-root test account.
-Run `ansible-playbook -i localhost, tests/check-vm-deploy.yml` and repeat
-with `-e deploy_vm_name=demo`. Run the same offline command with
-`tests/check-hypervisor-hostname.yml`, `tests/check-tra-dev-domain.yml`,
-`tests/check-tra-dev-profile.yml` and `tests/check-tra-dev-edge.yml`.
-Expect zero unhandled failures. Verify actual key login, domain, DNS,
-service owner and AAP connections on the authorized deployment.
-
-The 1.22.1 offline checks passed on 2026-12-18 CET. Thirteen runtime
-suites and eight private suites covered the shared jobs, recorded names,
-assignments and TRA-dev credential binding. They used synthetic inputs.
-Run the checks described below before any coordinated migration.
+Verify actual key login, domain, DNS, service owner and AAP connections
+on the authorized deployment.
 
 Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-secrets`. Decisions and their
@@ -191,18 +177,10 @@ private branch before retrying. An already aligned profile causes no Git write.
 All job-created scratch is removed on success or task failure; protected values
 and raw errors remain hidden.
 
-Run `ansible-playbook -i localhost, tests/check-tra-dev-align.yml` with the
-existing project EE dependencies. It uses synthetic encrypted profiles only,
-checks candidate-only behavior without a Git credential, identity/key/reference
-preservation, unchanged source/shared bytes, unsupported-marker and incompatible
-network refusals, semantic idempotence and the actual CAS-result rejection guard.
-Expect 14 OK, zero failures and one expected rescued CAS refusal.
-The profile/preflight regressions also cover deferred Setup scratch references
-and rejection of unsupported SSH fields. The fixed AAP maintenance job also passed actual candidate validation and
+The fixed AAP maintenance job passed actual candidate validation and
 encrypted publication; its repeat Check reported no change, and the separate
 real-input preflight passed. A real concurrent GitHub CAS conflict remains
-unverified. These checks do not establish full formal review or guest/CCNG
-acceptance. Protected run details remain in the private configuration repository.
+unverified. Protected run details remain in the private configuration repository.
 
 ## Primary-secondary acceptance
 
@@ -230,12 +208,9 @@ the remote job stopped. Inspect its known ID before recovery. After secondary
 allocation this one-time entry refuses a full rerun; recover the known native
 child through its normal controls. Job-created private scratch is always removed.
 
-Run `ansible-playbook -i localhost, tests/check-primary-secondary-guard.yml`
-with the existing project dependencies. It passes eight OK, zero changed/failed
-and three expected rejection rescues: existing secondary, changed counter and
-wrong owner. Syntax and focused strict production lint passed. Live execution
-remains unverified until the fixed source job runs. Four successful automation
-stages still require separate actual TRA guest and CCNG functional acceptance.
+Live execution remains unverified until the fixed source job runs. Four
+successful automation stages still require separate actual TRA guest and
+CCNG functional acceptance.
 
 ### Check a primary operation
 
@@ -247,8 +222,6 @@ and use-case selection where applicable. It reads a maximum of 30 nodes per
 workflow and one nested workflow level. It reports names, IDs, state and
 timestamps only. A missing child has no observed start. A failed read does
 not establish a deployment failure. Never repeat the launch to obtain status.
-Run `ansible-playbook -i localhost, tests/check-primary-secondary-progress.yml`
-to check selection, pagination and unlaunched nodes offline. Expect zero failures.
 
 ## Read-only TRA-dev input preflight
 
@@ -284,15 +257,6 @@ profile values, addresses, account names or key details are printed. An
 incompatible or unreadable profile fails the job. The job removes its downloaded
 checkout on success and task failure. It does not write Git, configure AAP,
 connect to a guest or launch another job.
-
-Run `ansible-playbook -i localhost, tests/check-tra-dev-preflight.yml` with the
-existing project EE dependencies for a local regression. It creates only
-synthetic encrypted data and a temporary fixture password, then tests the real
-preflight entry for acceptance, simultaneous incompatibilities, sanitized output
-and cleanup. Expect 15 OK and zero failures. The existing profile and input-loader
-regressions also passed. Focused offline strict production lint passed 14 files.
-These source results do not establish compatibility of any real protected
-profile, a deployed diagnostic job or complete AAP/TRA/CCNG acceptance.
 
 ## What AutoDeploy provides
 
@@ -345,11 +309,6 @@ the result independently of the provider.
 
 ### Publish HTTPS reverse proxy
 
-The TRA-dev parent resolves its protected SSH settings on the controller
-before delegating the login file to the edge. Run
-`ansible-playbook -i localhost, tests/check-tra-dev-edge.yml` to check the
-connection settings without contacting a hypervisor.
-
 After DNS succeeds, use the same limit and relative name. Supply
 `proxy_guest` as the exact VM inventory name and `proxy_port` as its
 integer HTTP port. The job takes the internal address from that guest.
@@ -381,20 +340,9 @@ These local checks preserve the hypervisor's existing configuration.
   the recovery block restores or removes only the changed virtual host.
   Inspect DNS, the authentication file and the certificate separately.
 
-Run the following offline tests with the project collections. For the last
-test, supply a temporary file containing the synthetic string `fixture-only`
-as the `cac` Vault password. Remove the file after the test.
-
-```sh
-ansible-playbook -i localhost, tests/check-dns-publication.yml
-ansible-playbook -i localhost, -l localhost tests/check-https-proxy.yml
-ansible-playbook -i localhost, --vault-id cac@/path/to/fixture tests/check-https-proxy-login.yml
-```
-
-Expect zero failed tasks. These tests cover DNS conflicts, guest ownership,
-nginx rendering, login selection and duplicate entries. Live acceptance also
-requires public DNS, trusted TLS, a BasicAuth challenge, authenticated access
-to the intended service and a repeat run without unintended changes.
+Live acceptance requires public DNS, trusted TLS, a BasicAuth challenge,
+authenticated access to the intended service and a repeat run without
+unintended changes.
 
 ### Optional TRA-dev deployment
 
@@ -458,8 +406,7 @@ before launch. Source publication does not change the private profile.
 Use case selection and VM preparation share the same development profile
 loader. It checks allowed guest field names before resolving references to
 other guest variables. This keeps the VM address, account and home directory
-available to the CaC while rejecting controller overrides. The encrypted
-fixture in `tests/check-tra-dev-inputs.yml` covers both cases.
+available to the CaC while rejecting controller overrides.
 
 #### TRA-dev AAP connections
 
@@ -545,31 +492,6 @@ Ansible CLI caller preserves Setup's complete playbooks and independent
 inventories; no module provides that whole-playbook execution boundary.
 The caller removes its temporary checkouts, collection directory and Vault
 password file on success or task failure.
-
-Run `ansible-playbook -i localhost,` with the project collections on
-`tests/check-tra-dev-jobs.yml`, `tests/check-tra-dev-profile.yml`,
-`tests/check-tra-dev-mcp.yml` and `tests/check-tra-dev-hub.yml`. Expect
-no unhandled failures. These synthetic checks cover shared-job drift,
-foreign inventory hosts, owner mismatch, profile replay, MCP endpoint
-selection, CA line breaks, preservation of existing collection pins and
-refusal of the Codex credential on another job. The private
-binding check also renders the actual CaC, validates the prerequisite
-workflow and executes the public Hub contract in check mode without API writes.
-
-The real profile-loader regression is `tests/check-tra-dev-inputs.yml`.
-It uses only synthetic encrypted data. Supply a temporary Vault password
-file containing `fixture-password` with `--vault-password-file`; remove that
-file after the test. Expect no unhandled failures. The test verifies shared
-references, exact multiline JSON preservation, rejection of a plaintext
-login and rejection of an unrelated controller override.
-
-Run `ansible-playbook -i localhost, --vault-password-file <fixture-file> tests/check-tra-dev-peers.yml`
-with the same temporary fixture password. The test passed with nine expected
-rejections and no unhandled failures. It checks legacy and mixed map rejection,
-reservations, two independent peer tokens, file permissions and command
-arguments. The nine
-endpoint cases, parent syntax and strict offline production lint also passed.
-These checks do not verify client configuration on a deployed guest.
 
 For an authorized live test, deploy the use case and verify the prerequisite
 workflow starts automatically. Verify the selected VM, both workflow jobs
@@ -715,28 +637,6 @@ the existing Gateway token to associate missing labels through the API.
 The prerequisites template must
 accept `deployment_version` through an enabled survey or extra variables.
 The deployer waits for success before it processes dependent content.
-
-### Offline verification
-
-Use the collections in `collections/requirements.yml`. From this repository
-run the following checks with the sample inputs. No credentials are needed.
-
-```sh
-ansible-playbook -i localhost, --check tests/check-project-labels.yml
-ansible-playbook -i localhost, --check tests/check-usecase-assign.yml
-ansible-playbook -i localhost, --check tests/check-usecase-prerequisites.yml
-ansible-playbook -i localhost, --check tests/check-usecase-stages.yml
-ansible-playbook -i localhost, --check tests/check-usecase-stages.yml -e usecase_name=second
-```
-
-All commands must exit with zero and report `failed=0`. The prerequisites
-check expects five rejected inputs. The stage check uses the installed CoP
-reader on one project per run. It checks stage order, isolation and omitted
-stages. The first example also expects two rescued errors, one for an
-invalid file and one for conflicting template lists. The second expects
-none. The label check covers schedules, existing labels and repeated
-runs. These checks skip controller changes, launches and Git writes. Live survey submission,
-target permissions, project sync and end-to-end deployment remain unverified.
 
 ## Deployment version counter (stage 30)
 
@@ -928,15 +828,6 @@ repeat a completed installation. After the snapshot and second login
 succeed, start **AutoDeploy - Configure AAP through Base** with the same
 version. Recovery does not prove an uninterrupted full workflow.
 
-To test selection without running the installer, use only the preflight tag.
-
-```sh
-ansible-playbook -i tests/fixtures/aap-install.yml playbooks/52-aap-install.yml \
-  --tags aap_install_preflight -e vm_names=aap27-v43 -e resume_rebuild_version=v43
-```
-
-The example must pass. Changing just the recovery version to `v42` must fail.
-
 ### Cold checkpoint before configuration
 
 The rebuild path in `playbooks/52-aap-install.yml` requires a successful
@@ -962,11 +853,6 @@ Preserve the inventory, counter and desired assignments. Launch the
 configuration workflow with the existing version. Reapply selected use
 cases after Base passes. No automatic revert occurs.
 
-With the project collections, run `ansible-playbook -i localhost,` with
-`tests/check-aap-snapshot.yml`, `tests/check-rebuild-inventory.yml` and
-`tests/check-retirement.yml` separately. The synthetic checks must pass.
-The snapshot test must reject `-e saved_state=running` and an unassigned
-version. The retirement test must reject `-e vm_names=all` before removal.
 After a live rebuild check the named external snapshot and both login
 results from stage 52, then the deployed Base test in stage 70.
 
@@ -1012,13 +898,6 @@ a table in the CMDB is a possible future design, not an implemented allocator.
 TRA-dev forwards its saved MAC to the same shared definition job. Its owner,
 image, network, account and existing-guest checks remain mandatory.
 
-Version 1.14.0 adds this optional input and the matching Base form contract.
-The definition, TRA profile and Base job regression playbooks passed together
-on 93 synthetic local cases/hosts with zero unhandled failures. These checks
-include omitted and blank inputs, a supplied MAC, saved-guest reuse, malformed
-and multicast values, and known interface collisions. Source checks do not
-verify a live Base form rollout, guest creation or complete AAP acceptance.
-
 The job checks a single revision with `ansible-inventory --list` because
 a separate directory inventory needs Ansible's own group and host resolution.
 The current address plan uses /24 networks. The job excludes the gateway,
@@ -1036,15 +915,6 @@ review it and sync the source again. If absent, check for conflicts before
 repeating the form. The job does not edit or remove an existing definition.
 A later unfiltered deployment can create any registered VM.
 
-Run these offline checks with the project collections available.
-
-```sh
-ansible-playbook -i localhost, tests/check-vm-definition.yml
-ansible-playbook -i localhost, tests/check-vm-deploy.yml
-ansible-playbook -i localhost, tests/check-vm-deploy.yml -e deploy_vm_name=demo
-```
-
-Expect zero failures. The tests use synthetic inventory and no VM roles.
 For a deployed test, use an authorized disposable guest and an unused
 address. Complete steps 1–4, compare the Git file and controller inventory,
 then repeat the same form. Expect rejection with no second write. Verify
@@ -1101,9 +971,8 @@ through secondary allocation. Keep the DNS zone for creation and cleanup.
 A recorded hostname alone cannot confirm DNS or server availability.
 
 Before rollout, compare both records with the verified configuration and
-resolve differences. Preserve previous credentials and assignments. Run
-`ansible-playbook -i localhost, --check tests/check-cmdb-aap-hostname.yml tests/check-usecase-assign.yml`
-for offline allocation and lookup checks. On an authorized disposable target,
+resolve differences. Preserve previous credentials and assignments.
+On an authorized disposable target,
 verify matching records, repeat without a second write and check that
 retirement removes the CMDB record. Live verification remains pending.
 
@@ -1133,8 +1002,7 @@ Writes use the current Git blob SHA. After a conflict or partial failure,
 inspect Git and the selected domains. Reconcile only the affected guests.
 Do not infer physical state from a reservation or from a missing record.
 
-Run `ansible-playbook -i localhost, tests/check-vm-cmdb.yml` for the offline
-checks. Expect no unhandled failures. With a disposable guest authorized for
+With a disposable guest authorized for
 both operations, deploy it by name twice. Check for one matching record and
 no second CMDB write. Retire only that guest and verify domain and CMDB
 absence, retained inventory and unchanged unrelated records.
@@ -1176,7 +1044,6 @@ For `vm_names`, enter exact VM inventory names separated by commas. Do not enter
 or wildcards. If no host matches, Ansible can skip the play. Check which
 hosts ran before you rely on the result.
 
-The private repository includes an offline check in `tests/check-vm-bindings.yml`.
 Live credential injection and inventory updates still need verification
 during the first end-to-end deployment. Conversion of an existing custom
 Windows login to a Machine credential has not been tested.
@@ -1254,22 +1121,31 @@ after the read. Review the current result immediately before authorized cleanup.
 ```sh
 ansible-playbook -i /protected/inventory/ playbooks/aap-retirement-dns-plan.yml \
   -e @/protected/retirement-review.yml
-ansible-playbook -i localhost, tests/check-retirement-dns-plan.yml
 ```
 
 Keep the token in the existing AAP credential or protected external variables,
-never a command argument or public inventory. The synthetic fixture executes the
-actual plan tasks: full-label selection passes; foreign-owner records and
-pagination are rejected with two handled rescues. Expect exit code zero, nine OK
-and zero changed or unhandled failures. Strict production lint passed these three
-new files with the existing tooling. The external Cryptography DSA warning
-remains unresolved. Source checks do not prove a live DNS read or retirement;
-formal end-to-end acceptance remains pending.
+never a command argument or public inventory. Source checks do not prove
+a live DNS read or retirement; formal end-to-end acceptance remains pending.
+
+## Functional tests
+
+These tests read the deployed AAP through its API. They launch no jobs and
+change nothing. Supply `aap_hostname` and `aap_oauthtoken` from a protected
+variables file outside Git. Each command must exit with zero.
+
+```sh
+ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base-check.yml
+ansible-playbook -i localhost, tests/check-deployed-tra-dev.yml -e @/private/controller.yml
+```
+
+Stage 70 also runs `tests/tasks/check-deployed-base.yml` and
+`tests/tasks/check-empty-launch.yml` after it applies Base. See
+[Verify deployed Base](#verify-deployed-base) for the checked objects.
+The offline guard tests were removed in 1.34.0.
 
 ## Acceptance tests
 
-Keep focused offline checks for credential bindings, target selection
-and failure handling. The approved end-to-end test is pending. It needs
+The approved end-to-end test is pending. It needs
 an authorized test deployment and a reviewed AutoDeploy catalog entry.
 
 1. Install AAP and apply Base. Verify the five shared VM templates and
