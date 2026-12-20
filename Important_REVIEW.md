@@ -18,7 +18,7 @@
 - Update 2026-12-20 CET: finding 6 is implemented for the connection data
   (runtime 1.37.0, private 1.39.0, user approval 2026-12-20). The Define new
   VM re-check in the profile task remains.
-- Update 2026-12-20 CET: finding 8 is implemented (runtime 1.40.0,
+- Update 2026-12-20 CET: finding 8 is implemented (runtime 1.41.0,
   private 1.41.0, user approval 2026-12-20). `containers.podman` is one
   entry in `collections/requirements.yml`; the raw Hub API code and the
   job-local download are removed.

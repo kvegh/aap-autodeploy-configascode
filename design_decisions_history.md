@@ -6,7 +6,7 @@ The user approved simplification 2b, review finding 8, on 2026-12-20:
 "The simpler way is one line in collections/requirements.yml of the project
 that needs the collection. AAP then installs it automatically when it
 synchronizes the project." The user also said "always use standard tools".
-Runtime 1.40.0 (private 1.41.0).
+Runtime 1.41.0 (private 1.41.0).
 
 - `collections/requirements.yml` pins `containers.podman` 1.21.2. The
   **AAP Base** project sync installs it from the private automation hub.
@@ -23,8 +23,8 @@ Runtime 1.40.0 (private 1.41.0).
   digest check) and the job-local artifact download, SHA-256 check and
   `ansible-galaxy` install in `tasks/tra-dev-setup.yml`, with the private
   `usecases/tra-dev/usecase-infra/hub_requirements/community.yml`.
-- Kept: the TRA-dev Codex binding check, now included directly from
-  `usecase-apply.yml`. It belongs to finding 13 (see below).
+- The TRA-dev Codex binding check was removed with finding 13 (runtime
+  1.39.0) before this change reached main.
 - Tradeoff: every Base hub now syncs Podman, not only hubs with TRA-dev.
   The collection is small and has no dependencies.
 - Agent choice: the pin stays on the community remote, as before. Red Hat
@@ -38,7 +38,7 @@ Runtime 1.40.0 (private 1.41.0).
   --syntax-check` of `tasks/tra-dev-setup.yml` in a wrapper playbook. The
   full playbooks could not be syntax-checked, because `ansible.controller`
   is not installed locally. No live run.
-- Commits: runtime `bd3955b`, private `7fbe037`.
+- Commits: runtime `13a5a1691347fb09e3eeddf0486c68ba8a25f82d` (rebased onto 1.40.0 as runtime 1.41.0), private `7fbe037`.
 
 ## Keep TRA-dev special cases in the use-case deployer for now — 2026-12-20 21:42 CET
 
@@ -57,6 +57,9 @@ deployer's general way to supply protected values (the `vaulted_*` loop in
   TRA-dev CaC plus the existing `vaulted_tra_machine_ssh_keypairs`, and
   whether `vaulted_tra_dev_codex_auth_json` moves into `all_creds.yml`
   (then every job that loads that file holds the Codex login).
+- Superseded on 2026-12-21 by the entry "Move the TRA-dev CaC values into
+  the shared secrets".
+
 ## Show all task output by default during development — 2026-12-20 CET
 
 User decision (2026-12-20, in chat): during development, every job template
