@@ -1,4 +1,9 @@
-# AAP AutoDeploy, Configuration as Code (lean rewrite)
+# AAP AutoDeploy, Configuration as Code
+
+Use `aap-autodeploy-configascode` for the runtime and
+`aap-autodeploy-configascode-secrets` for private configuration.
+Check out both `main` branches in sibling directories with these names.
+Keep any archived checkouts in separate directories.
 
 Version **1.32.0** retains the single `vms` map per hypervisor from 1.22.1.
 The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
@@ -32,7 +37,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Install the matching 1.32.0 private definitions and runtime. Check the
+1. Use the private definitions for the 1.32.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile and trusted hypervisor connection.
@@ -117,7 +122,7 @@ assignments and TRA-dev credential binding. They used synthetic inputs.
 Run the checks described below before any coordinated migration.
 
 Environment-specific configuration lives in the private companion
-repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
+repository `aap-autodeploy-configascode-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
 Open overengineering review findings: [Important_REVIEW.md](Important_REVIEW.md).
 

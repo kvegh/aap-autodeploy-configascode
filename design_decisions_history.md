@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Promote the active AutoDeploy repositories — 2026-12-20 18:46 CET
+
+The user approved the switch described on 14 December. The active runtime
+now uses `aap-autodeploy-configascode`. Its private companion now uses
+`aap-autodeploy-configascode-secrets`. Both GitHub repository IDs and
+visibility settings stayed the same. The predecessors remain private
+archives with the `-legacy` suffix. Use the main names directly so clients
+do not depend on redirects. The runtime change is documentation only.
+This switch does not update existing AAP objects.
+
 ## Scope the rebuild VM check to the selected hypervisor — 2026-12-20 12:25 CET
 
 Workflow 100 selected ahva and passed the provider identity guard, but stopped
@@ -2485,21 +2495,18 @@ list format) is a separate pending decision.
 
 User confirmation (2026-12-14 15:36 CET, in chat): the public repository moves the same way as
 the private one: `aap-autodeploy-configascode` -> `aap-autodeploy-configascode-legacy`,
-`aap-autodeploy-configascode-next` -> `aap-autodeploy-configascode`. This turns
+the replacement runtime takes the name `aap-autodeploy-configascode`. This turns
 the agent reading in the previous entry into a user decision.
 
 ## Repository names at the swap — 2026-12-14 15:35 CET
 
-User decision (2026-12-14 15:35 CET, in chat): "old goes to ${oldname}-legacy and -next moves
-then to $oldname". At the swap, `aap-autodeploy-configascode-secrets` becomes
-`aap-autodeploy-configascode-secrets-legacy` (archived, private) and
-`aap-autodeploy-configascode-next-secrets` becomes
-`aap-autodeploy-configascode-secrets`. The wording is general; the agent
-reads it as also covering the public pair (`aap-autodeploy-configascode` ->
-`aap-autodeploy-configascode-legacy`, `-next` -> `aap-autodeploy-configascode`),
-which settles the earlier "name decided at the swap" point; the user was
-asked to object if this reading is wrong. Renaming, archiving and making
-private still happen only at the swap.
+The user decided that the old repositories would receive the `-legacy`
+suffix and the replacements would take their original names. The old
+private repository would become `aap-autodeploy-configascode-secrets-legacy`
+and stay private when archived. The new private repository would take
+the name `aap-autodeploy-configascode-secrets`. The agent initially inferred
+the same rule for the public repository and requested confirmation.
+The name, archive and visibility changes were reserved for the switch.
 
 ## Collection requirements of the ported stages — 2026-12-14 15:33 CET
 
