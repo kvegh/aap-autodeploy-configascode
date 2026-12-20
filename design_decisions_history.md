@@ -50,6 +50,8 @@ new playbook and stages 40, 52, 60 and 70 with local stub collections
 collections were not available. Not verified live: a run needs a supplied
 temporary RHEL host and separate approval. The managed stages were not rerun.
 
+Runtime implementation `48b38bd` pairs with private implementation `581bbff`.
+
 ## Preserve the target AutoDeploy inventory during Base — 2026-12-20 23:09 CET
 
 The user requested a fix after a repeat Base run removed the SSH port.
