@@ -5,11 +5,11 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.37.0** reads the TRA-dev hypervisor and guest connections from
-the inventory. Version 1.36.0 launches the Base VM jobs by name from TRA-dev.
-Version 1.35.0 removes the unused TRA-dev CaC align and preflight jobs.
-Version 1.34.0 removes the offline guard tests. Version 1.33.0 waits for
-Automation Hub before platform configuration.
+Version **1.38.0** offers choice lists in **Define new VM** and records
+guest IP addresses in the CMDB. Version 1.37.0 reads the TRA-dev hypervisor
+and guest connections from the inventory. Version 1.36.0 launches the Base
+VM jobs by name from TRA-dev. Version 1.35.0 removes the unused TRA-dev CaC
+align and preflight jobs. Version 1.34.0 removes the offline guard tests.
 The runtime retains the single `vms` map per hypervisor from 1.22.1.
 The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
 The previous `aap_vms` map remains in Git history. The inventory group
@@ -42,7 +42,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.37.0 runtime. Check the
+1. Use the private definitions for the 1.38.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -793,18 +793,19 @@ The private Git inventory is the VM catalog. The use case catalog lists
 software you can install on an AAP. A generic VM definition needs no
 use case entry. Reserve AAP names and addresses for stage 30.
 
-1. Choose a hypervisor from the private inventory. Check its available
-   resources and installed images. In `inventory/group_vars/all/network.yml`,
-   choose the project key in `net_internal.address_ranges`. Reserve an unused
-   IPv4 address in that range. Check for unmanaged devices separately.
-2. In Base, start **Define new VM**. Supply the inventory name of
-   the hypervisor, a new lowercase DNS label, the address range key and
-   the IPv4 address. Use up to 63 characters for RHEL. For Windows, use
-   up to 15 and include a letter. Avoid group names and special names.
-3. Choose `rhel-9.9`, `rhel-9.4`, `windows-2022` or `windows-2025`. Set virtual
-   CPU count and RAM in MiB. For RHEL, leave the disk field empty to keep
-   the image size, or specify a larger size in GiB. Windows uses the image
-   disk size. The job builds one internal interface. The optional
+1. Check the available resources and installed images of the hypervisor.
+   Reserve an unused IPv4 address in the address range of your project.
+   The CMDB lists the IP addresses of the registered guests. Check for
+   unmanaged devices separately.
+2. In Base, start **Define new VM**. Select the hypervisor and the address
+   range. Enter a new lowercase DNS label and the IPv4 address. Use up to
+   63 characters for RHEL. For Windows, use up to 15 and include a letter.
+   Avoid group names and special names.
+3. Choose `rhel-9.9`, `rhel-9.4`, `windows-2022` or `windows-2025`. Set the
+   virtual CPU count. Select 2, 4, 8, 12, 16 or 20 GiB of memory. The
+   definition stores it as `memory_mib`. For RHEL, leave the disk field
+   empty to keep the image size, or select 20, 40 or 60 GiB. Windows uses
+   the image disk size. The job builds one internal interface. The optional
    `define_vm_mac` field retains an existing unicast MAC address in colon
    notation. Letter case is normalized to lowercase. Omit it or leave it
    empty to keep the stable MAC derived from the hypervisor and VM name.
@@ -821,9 +822,18 @@ use case entry. Reserve AAP names and addresses for stage 30.
    **Configure RHEL OS** with the same name in `vm_names`.
    Confirm the guest and its network before you deploy software.
 
+`playbooks/tasks/vm-define-choices.yml` builds the hypervisor choices from
+`hypervisors` in the CMDB and the range choices from
+`net_internal.address_ranges`. A range choice reads `<name> - <start>-<end>`;
+the job uses the name. Stage 70 applies the lists. **Deploy defined VMs**
+refreshes them after its CMDB registration with the **AutoDeploy - AAP API**
+credential. After any other change to either source, run Base again.
+
 For now, deploy each use case to one target AAP. Preserve its saved MAC,
-IP address and hostname. Central MAC/IP/hostname management is deferred;
-a table in the CMDB is a possible future design, not an implemented allocator.
+IP address and hostname. **Deploy defined VMs** records each verified guest's
+`ip` in `hypervisors.<hypervisor>.vms.<name>` of the CMDB, and stage 30
+records it for AAP reservations. Retirement removes the entry. This is a
+record, not an allocator; central MAC/IP/hostname management is deferred.
 TRA-dev forwards its saved MAC to the same shared definition job. Its owner,
 image, network, account and existing-guest checks remain mandatory.
 

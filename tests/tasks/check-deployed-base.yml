@@ -30,7 +30,7 @@
       Deploy defined VMs:
         playbook: playbooks/vm-deploy.yml
         inventory: AutoDeploy
-        credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login, AutoDeploy - CaC repository]
+        credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login, AutoDeploy - CaC repository, AutoDeploy - AAP API]
       Configure RHEL OS:
         playbook: playbooks/vm-setup-rhel.yml
         inventory: AutoDeploy
@@ -159,7 +159,7 @@
             - define_vm_hypervisor
             - define_vm_os
             - define_vm_vcpus
-            - define_vm_memory_mib
+            - define_vm_memory_gib
             - define_vm_disk_gib
             - define_vm_range
             - define_vm_address

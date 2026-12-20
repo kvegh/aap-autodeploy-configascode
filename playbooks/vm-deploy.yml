@@ -14,7 +14,8 @@
 # Use the Linux Machine credential for the hypervisor and the local
 # Windows secondary login for the WinRM check. The existing CaC repository
 # write credential records verified generic guests in cmdb_state.yml; AAP
-# reservations remain owned by the dedicated AAP path.
+# reservations remain owned by the dedicated AAP path. The AAP API credential
+# refreshes the Define new VM survey choices afterwards.
 
 - name: Create the missing VMs
   hosts: hypervisors
@@ -112,3 +113,49 @@
         loop_var: vm_cmdb_guest
         label: "{{ vm_cmdb_guest.name }}"
       when: not ansible_check_mode
+
+# AAP survey choices are static. Base and this job refresh the Define new VM
+# lists (see design_decisions_history.md, 2026-12-20). Rebuild them from the
+# CMDB that the play above updated and apply the same survey definition as Base.
+- name: Refresh the Define new VM choices on this AAP
+  hosts: hypervisors
+  connection: local
+  become: false
+  gather_facts: false
+  run_once: true
+  no_log: true
+  tasks:
+    - name: Refresh the survey from one private checkout
+      when: not ansible_check_mode
+      block:
+        - name: Read the private configuration after the CMDB registration
+          ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+        - name: Read the updated CMDB
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
+            name: aap_base_cmdb
+
+        - name: Build the Define new VM choices from the CMDB and the internal network
+          ansible.builtin.import_tasks: tasks/vm-define-choices.yml
+
+        - name: Read the Base definition of the VM jobs
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/aap-content/usecase-deployer/Default/controller_job_templates.d/AutoDeploy - VM jobs.yaml"
+            name: vm_jobs_definition
+
+        - name: Update only the Define new VM survey
+          ansible.controller.job_template:
+            name: Define new VM
+            organization: Default
+            survey_enabled: true
+            survey_spec: "{{ (vm_jobs_definition.controller_templates | selectattr('name', 'equalto', 'Define new VM') | first).survey }}"
+            aap_hostname: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+            aap_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+            aap_validate_certs: true
+      always:
+        - name: Remove only the temporary checkout created by this play
+          ansible.builtin.file:
+            path: "{{ cac_downloaded_scratch.path }}"
+            state: absent
+          when: cac_downloaded_scratch.path is defined

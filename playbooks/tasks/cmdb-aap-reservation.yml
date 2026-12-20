@@ -1,11 +1,12 @@
 ---
 # Stage 30 runs on the hypervisor before the VM inventory file exists.
-# Render the same vm_fqdn as the VM by supplying the selected version.
+# Render the same vm_fqdn and vm_address as the VM by supplying the selected version.
 - name: Prepare the AAP reservation from the inventory naming rule
   ansible.builtin.set_fact:
     cmdb_reservation:
       kind: aap
       fqdn: "{{ vm_fqdn }}"
+      ip: "{{ vm_address }}"
       roles: [guest]
       usecases: []
   vars:

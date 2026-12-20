@@ -166,6 +166,9 @@
         name: aap_base_cmdb
       no_log: true
 
+    - name: Build the Define new VM choices from the CMDB and the internal network
+      ansible.builtin.import_tasks: tasks/vm-define-choices.yml
+
     - name: Read the use case deployer tree
       ansible.builtin.include_role:
         name: infra.aap_configuration_extended.filetree_read

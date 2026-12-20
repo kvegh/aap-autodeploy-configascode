@@ -1,0 +1,14 @@
+---
+# AAP survey choices are static. Stage 70 and vm-deploy.yml build the
+# Define new VM lists here from the CMDB (aap_base_cmdb) and the play
+# host's net_internal, then apply the private survey definition.
+- name: Build the Define new VM hypervisor and address range choices
+  ansible.builtin.set_fact:
+    vm_define_hypervisor_choices: "{{ aap_base_cmdb.hypervisors | join('\n') }}"
+    # One "<name> - <start>-<end>" line per range; vm-definition.yml uses the name.
+    vm_define_range_choices: "{{ vm_range_names | zip(vm_range_spans) | map('join', ' - ') | join('\n') }}"
+  vars:
+    vm_range_names: "{{ net_internal.address_ranges.keys() | list }}"
+    vm_range_spans: >-
+      {{ net_internal.address_ranges.values() | map(attribute='start')
+         | zip(net_internal.address_ranges.values() | map(attribute='end')) | map('join', '-') }}

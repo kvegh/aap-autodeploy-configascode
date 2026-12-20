@@ -43,7 +43,7 @@
         (vm_cmdb_is_aap and vm_cmdb_existing.get('kind') == 'aap') or
         (vm_cmdb_is_aap and vm_cmdb_action == 'retire' and vm_cmdb_aap_retirement | default(false) | bool and vm_cmdb_existing == {}) or
         (not vm_cmdb_is_aap and (vm_cmdb_existing == {} or
-         (vm_cmdb_existing.get('kind') == vm_cmdb_kind and vm_cmdb_existing.keys() | difference(['kind', 'fqdn']) | length == 0)))
+         (vm_cmdb_existing.get('kind') == vm_cmdb_kind and vm_cmdb_existing.keys() | difference(['kind', 'fqdn', 'ip']) | length == 0)))
       - vm_cmdb_action != 'deploy' or not vm_cmdb_is_aap or vm_cmdb_existing.fqdn == hostvars[vm_cmdb_name].vm.fqdn
       - vm_cmdb_action != 'retire' or not vm_cmdb_is_aap or vm_cmdb_aap_retirement | default(false) | bool
       - vm_cmdb_is_aap or vm_cmdb_name is not match('^aap[0-9]+-v[0-9]+$')
@@ -64,7 +64,9 @@
     vm_cmdb_dns: >-
       {{ {'fqdn': vm_cmdb_config.fqdn} if vm_cmdb_config.fqdn is defined else
          {'fqdn': vm_cmdb_name ~ '.' ~ vm_cmdb_domain} if vm_cmdb_kind == 'rhel' else {} }}
-    vm_cmdb_record: "{{ vm_cmdb_existing | combine({'kind': vm_cmdb_kind}, vm_cmdb_dns) }}"
+    # RHEL entries carry ip; Windows definitions carry their one internal NIC.
+    vm_cmdb_ip: "{{ vm_cmdb_config.ip if vm_cmdb_config.ip is defined else vm_cmdb_config.nics[0].ip }}"
+    vm_cmdb_record: "{{ vm_cmdb_existing | combine({'kind': vm_cmdb_kind, 'ip': vm_cmdb_ip}, vm_cmdb_dns) }}"
   block:
     - name: Require a valid guest FQDN and refuse a silent rename
       ansible.builtin.assert:

@@ -12,7 +12,8 @@
       {{ 'tra-dev' if not vm_define_windows and define_vm_name is match('^tra-dev-v(0[1-9]|[1-9][0-9])\Z')
          else define_vm_name }}
     vm_define_fqdn: "{{ vm_define_hostname }}.{{ vm_define_network.domain }}"
-    vm_define_range: "{{ vm_define_network.address_ranges[define_vm_range] }}"
+    # The survey offers "<name> - <start>-<end>"; the name selects the range.
+    vm_define_range: "{{ vm_define_network.address_ranges[define_vm_range.split(' - ') | first] }}"
     vm_define_windows: "{{ define_vm_os.startswith('windows-') }}"
     vm_define_disk: "{{ define_vm_disk_gib | default('') }}"
     vm_define_requested_mac: "{{ define_vm_mac | default('') }}"
@@ -33,14 +34,13 @@
         osinfo: win2k25
         uefi: true
   block:
-    - name: Require an inventory hypervisor and a supported image on its download list
+    - name: Require a supported image on the hypervisor's download list
       ansible.builtin.assert:
         that:
-          - define_vm_hypervisor is string and define_vm_hypervisor in vm_catalog.hypervisors.hosts
           - define_vm_os is string and define_vm_os in vm_define_images
           - vm_define_images[define_vm_os].image in vm_define_owner.images_download | map(attribute='dest') | list
         quiet: true
-        fail_msg: Select one inventory hypervisor and one supported image.
+        fail_msg: Select one supported image.
 
     # Empty groups can appear only in the parent's children list.
     - name: Reserve inventory names, AAP names and special host patterns
@@ -70,17 +70,14 @@
         dns_label: '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z'
       when: not vm_define_windows
 
-    - name: Require whole resource sizes and permit optional disk growth only for RHEL
+    # The survey choice lists fix memory and disk sizes.
+    - name: Require a whole CPU count and permit a disk size only for RHEL
       ansible.builtin.assert:
         that:
           - define_vm_vcpus | string is match('^[1-9][0-9]{0,2}\Z') and 1 <= define_vm_vcpus | int <= 256
-          - define_vm_memory_mib | string is match('^[1-9][0-9]{0,6}\Z') and 512 <= define_vm_memory_mib | int <= 1048576
-          - >-
-            vm_define_disk == '' or
-            (not vm_define_windows and vm_define_disk | string is match('^[1-9][0-9]{1,4}\Z')
-             and 10 <= vm_define_disk | int <= 65536)
+          - vm_define_disk == '' or not vm_define_windows
         quiet: true
-        fail_msg: Supply whole CPU, memory and optional RHEL disk sizes within the survey limits.
+        fail_msg: Supply a whole CPU count within the survey limits and no disk size for Windows.
 
     # Existing use cases retain their saved interface identity. A blank form
     # keeps the original derived default; reject bad input before any Git write.
@@ -95,13 +92,11 @@
 
     # The existing private address plan uses one /24 per hypervisor. Check
     # every endpoint in that network before comparing numeric last octets.
-    - name: Require a named range in the internal network
+    - name: Require the /24 internal network of the address plan
       ansible.builtin.assert:
-        that:
-          - define_vm_range is string and define_vm_range in vm_define_network.address_ranges
-          - vm_define_network.netmask == '255.255.255.0'
+        that: vm_define_network.netmask == '255.255.255.0'
         quiet: true
-        fail_msg: Choose a defined internal address range.
+        fail_msg: The address checks require a /24 internal network.
 
     - name: Validate internal IPv4 addresses and range boundaries
       ansible.builtin.assert:
@@ -171,4 +166,4 @@
           vm_hypervisor: "{{ define_vm_hypervisor }}"
           vm: >-
             {{ vm_define_images[define_vm_os] | combine(vm_define_adapter, vm_define_dns, vm_define_storage,
-               {'vcpus': define_vm_vcpus | int, 'memory_mib': define_vm_memory_mib | int}) }}
+               {'vcpus': define_vm_vcpus | int, 'memory_mib': define_vm_memory_gib | int * 1024}) }}
