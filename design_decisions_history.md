@@ -2685,3 +2685,17 @@ lint passed. The isolated branch is for review before the data migration.
 VM registration, retirement and AAP consumer changes are in commit
 `d09969909de6ebb317f70a8dbad974515382719b`. Publication on the isolated branch
 does not change main, controller templates or live data.
+
+## Permit the selected AAP installer VM in a guarded rebuild limit — 2026-12-20 CET
+
+The user approved the ahva rebuild and its AAP v50 deployment. The AAP
+installer must run on both the selected hypervisor and the new installer VM.
+Version 1.32.0 permits that pair in the rebuild guard. It still requires one
+selected hypervisor and rejects a different or additional hypervisor. This is
+the smallest change that permits the AAP installer without weakening the peer
+protection.
+
+Implemented in commit `75c804dc0fc1ba1d4ccca3c23cdb7a83bbd87abf`.
+Live verification began with Job 191 — 52 AutoDeploy - AAP install. The job
+completed successfully; the separate Base configuration workflow remains in
+progress.
