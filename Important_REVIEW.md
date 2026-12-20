@@ -8,7 +8,8 @@
 - Filter: only major findings with a necessity-to-change rating above 4 on a
   1–10 scale. Small inaccuracies and fine-grained details are out of scope.
 - Update 2026-12-20 CET: findings 20, 22 and 23 are implemented (runtime
-  1.34.0, user approval 2026-12-20). The other findings remain open.
+  1.34.0, private 1.38.1, user approval 2026-12-20). The other findings
+  remain open.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

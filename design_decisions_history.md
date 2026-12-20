@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Remove the source AAP staging declarations — 2026-12-20 21:40 CET
+
+The user confirmed that the manually installed source AAP no longer exists.
+Its job templates and workflows therefore need no CaC. Private configuration
+1.38.1 removes `source-staging/` (7 files) and the README sections that only
+described those objects. This completes review finding 23. The public
+playbooks that those jobs used remain until simplification 2 removes them.
+No AAP object was changed. Validation: no remaining file references
+`source-staging/`.
+
+Private implementation commit: `cf9ff661e3f50062c8b9aba8e2fb53a12ebac01a`.
+
 ## Remove the offline guard tests — 2026-12-20 21:00 CET
 
 The user approved simplification 1 from the 2026-12-20 review of both
