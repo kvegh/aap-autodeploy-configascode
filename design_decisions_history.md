@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Allow image layers on the registry path — 2026-12-20 22:38 CET
+
+The user approved a 512 MiB request body limit on the AAP proxy's
+`/v2/` path only. A single layer in the stored execution environment
+exceeds the NGINX default of 1 MiB. Raising the server limit would
+also affect unrelated requests. Runtime 1.42.0 keeps the existing
+upstream, TLS checks and login rate limit. Live rollout and an upload
+test remain pending.
+
+The user wants Base to retrieve the approved image from Google Drive
+and push it to the target Hub without another AAP registry. The image
+can be downloaded before the push. The transfer method remains open.
+This template change does not replace the stage 70 sync.
+
 ## Install the TRA-dev Podman collection through the Base project — 2026-12-20 21:42 CET
 
 The user approved simplification 2b, review finding 8, on 2026-12-20:

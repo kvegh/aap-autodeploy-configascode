@@ -29,6 +29,12 @@ server {
         proxy_pass https://{{ vm_address }};
     }
 
+    # A registry upload can contain an entire image layer.
+    location /v2/ {
+        client_max_body_size 512m;
+        proxy_pass https://{{ vm_address }};
+    }
+
     location / {
         proxy_pass https://{{ vm_address }};
     }

@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.41.0** installs the TRA-dev Podman collection through the Base
+Version **1.42.0** allows registry uploads of up to 512 MiB per request
+on the [AAP proxy](#automation-hub-registry-uploads).
+Version 1.41.0 installs the TRA-dev Podman collection through the Base
 project's `collections/requirements.yml`. Version 1.40.0 shows all task output
 by default; see [Logging during development](#logging-during-development).
 Version 1.39.0 removes the TRA-dev special case from the use-case deployer.
@@ -58,7 +60,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.41.0 runtime. Check the
+1. Use the private definitions for the 1.42.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -693,6 +695,20 @@ DNS publication and image download templates. Each job receives the Robot
 username and password, GoDaddy token and Drive configuration. This reduces
 the number of credential definitions but gives each job access to all four
 protected inputs. Keep all four values encrypted in the private CaC.
+
+## Automation Hub registry uploads
+
+Stage 52 sets the NGINX request body limit to 512 MiB for `/v2/` only.
+Registry uploads use the same verified HTTPS upstream as other AAP
+requests. The login rate limit and other paths keep their existing settings.
+Publishing the template does not update a running proxy.
+
+The approved Base workflow will load the stored execution environment
+from Google Drive into the target Hub. Stage 70 still uses a registry
+sync until the transfer change is complete. For an authorized deployment,
+check the active proxy configuration with `nginx -t`. Verify that the
+image upload succeeds and that the Hub manifest digest matches the pin.
+Do not rerun an installation just to test the proxy.
 
 ## Automation Hub startup
 
