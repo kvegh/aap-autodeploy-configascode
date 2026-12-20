@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Remove code that only the deleted source AAP used — 2026-12-21 CET
+
+User decision (2026-12-21, in chat): remove this code "if no one else is
+using it". Runtime 1.44.0 deletes the primary-secondary acceptance test and
+its progress checker (10 files), the retirement DNS review job (2 files) and
+the test retirement mode of `instance-retire.yml` with its 3 task files
+(review findings 4, 5 and 9; about 710 lines).
+
+- Evidence of no use: no job template with these playbooks on the live AAPs
+  v48 and v49 (AAP API search), no declaration in the private CaC, which also
+  configures v52, and the live **AutoDeploy - Retire AAP instance** template
+  sets only `cac_repository` and `cac_repository_ref`. Their job templates
+  existed only on the deleted manually installed source AAP.
+- The private README rebuild steps no longer mention the test mode.
+- Validation: YAML parse passed. The syntax check stops at the same missing
+  `community.libvirt` collection before and after the change. No job ran.
+
+Implementation commit: `656471947c971f18f0b51ef9c1f6b61d9118b66e`.
+
 ## Transfer the stored Base image with Skopeo — 2026-12-20 CET
 
 The user approved Skopeo from RHEL repositories and the existing
