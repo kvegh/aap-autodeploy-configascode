@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Launch the Base VM jobs by name from TRA-dev — 2026-12-20 22:40 CET
+
+The user approved this part of simplification 2b (review finding 7).
+Runtime 1.36.0 deletes `tasks/tra-dev-jobs.yml` and `tasks/tra-dev-job-check.yml`.
+TRA-dev now launches **Define new VM**, **Deploy defined VMs** and
+**Configure RHEL OS** by name; AAP rejects a missing template itself.
+
+- Kept on purpose: one check that the **Deploy defined VMs** survey declares
+  `deploy_vm_name`. AAP drops an undeclared launch variable, and the job would
+  then create every missing VM instead of only the TRA-dev guest.
+- Removed: the re-check of playbooks, inventories, launch flags, survey types
+  and the image list of the three templates. Base CaC defines them.
+- The user explicitly approved the push to main after the permission system
+  blocked the first attempt.
+- Validation: YAML parse passed. Syntax check and a live TRA-dev deployment
+  were not run (`ansible.controller` is not installed on the review host).
+
+Implementation commit: `e779dfd`.
+
 ## Remove the unused TRA-dev align and preflight jobs — 2026-12-20 22:10 CET
 
 The user approved simplification 2a (review findings 1 and 2). Runtime 1.35.0
