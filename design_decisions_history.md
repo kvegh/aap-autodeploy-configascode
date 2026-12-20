@@ -13,6 +13,12 @@ mistake from selecting the coordinator hypervisor. The list job reports only
 server numbers and primary IPv4 addresses. No provider write, deployment, or
 reinstall occurs through this source change.
 
+Implementation commit: `8a6d510`. The paired private CaC implementation is
+`16e9c4e`. Local inventory parsing and whitespace checks passed. The local
+environment lacks both the required hrobot collection and the private
+filetree-reader role, so the new playbook syntax check and existing
+external-services test could not run here.
+
 
 ## Finish the header comment of the RHEL OS setup playbook — 2026-12-19 CET
 
