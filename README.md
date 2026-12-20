@@ -5,7 +5,8 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.32.0** retains the single `vms` map per hypervisor from 1.22.1.
+Version **1.33.0** waits for Automation Hub before platform configuration.
+It retains the single `vms` map per hypervisor from 1.22.1.
 The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
 The previous `aap_vms` map remains in Git history. The inventory group
 keeps its name.
@@ -37,7 +38,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.32.0 runtime. Check the
+1. Use the private definitions for the 1.33.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile and trusted hypervisor connection.
@@ -850,6 +851,23 @@ DNS publication and image download templates. Each job receives the Robot
 username and password, GoDaddy token and Drive configuration. This reduces
 the number of credential definitions but gives each job access to all four
 protected inputs. Keep all four values encrypted in the private CaC.
+
+## Automation Hub startup
+
+After a reboot, Gateway login can work before Automation Hub is ready.
+Stage 60 checks the [AAP 2.7 Hub health endpoint](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/whats_new-aap_27_2026_06_17)
+before creating tokens or applying configuration. The Hub collection
+manages registry objects but has no health probe. The built-in URI task
+requires HTTP 200 over trusted HTTPS without credentials or redirects.
+It proceeds immediately on success. It waits ten seconds between attempts
+and uses `aap_public_ping_retries` (default 60). Each request has a
+ten-second timeout. If the check fails, inspect Hub and resume configuration
+for the same guest after recovery. Keep the existing installation.
+
+In **AutoDeploy - Configure AAP through Base**, check the stage 60 job
+events for the assigned guest. The Hub check must pass without changes
+before the platform tasks run. Stage 70 tests the deployed objects and
+launcher separately.
 
 ## Rebuild through Base and retire a test AAP
 

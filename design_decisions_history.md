@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Wait for Automation Hub before stage 60 — 2026-12-20 CET
+
+The user requested a readiness check after a cold start. Administrator
+login worked while Gateway returned HTTP 503 for Hub. Hub recovered
+without a service or credential change. Version 1.33.0 checks the documented
+Hub health route before platform changes. Agent choice — Reuse the
+existing public retry count and ten-second delay. A fixed sleep would
+delay healthy installations and could end before Hub is ready.
+Keep the probe after the guest check in the normal configuration workflow.
+
 ## Promote the active AutoDeploy repositories — 2026-12-20 18:46 CET
 
 The user approved the switch described on 14 December. The active runtime

@@ -76,6 +76,20 @@
       ansible.builtin.import_tasks: tasks/aap-config-target.yml
       when: cac_repository_path is not defined
 
+    # Gateway login can succeed while Hub still returns 503 after reboot.
+    # The Hub collection manages objects but does not check this public route.
+    - name: Wait for Automation Hub through the public Gateway
+      ansible.builtin.uri:
+        url: "{{ aap_hostname }}/api/galaxy/status/healthz"
+        use_netrc: false
+        follow_redirects: none
+        validate_certs: "{{ aap_validate_certs }}"
+        timeout: 10
+      register: aap_hub_health
+      until: aap_hub_health.status | default(-1) == 200
+      retries: "{{ aap_public_ping_retries | default(60) }}"
+      delay: 10
+
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
 
