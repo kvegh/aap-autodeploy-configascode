@@ -14,6 +14,9 @@
 #   robot_ssh_keys                   list of {name, public_key} for root login
 #   robot_install_distribution       exact provider image name for Rocky Linux 9
 #   robot_install_language           installer language, for example en
+#   cac_repository, cac_repository_ref
+#                                    private CaC repository and fixed branch
+#   counter_git_token                existing CaC repository credential token
 #
 # Inventory: run with the AAP launch limit set to one hypervisor of group
 # hypervisors; the play runs locally with that host's values.
@@ -46,6 +49,9 @@
       register: provider_server
       check_mode: false
       no_log: true
+
+    - name: Verify the selected server against the CMDB
+      ansible.builtin.import_tasks: tasks/provider-cmdb-verify.yml
 
     - name: Verify the provider returned the expected ready server
       ansible.builtin.assert:

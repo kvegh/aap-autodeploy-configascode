@@ -1,12 +1,24 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.28.0** retains the single `vms` map per hypervisor from 1.22.1.
+Version **1.29.0** retains the single `vms` map per hypervisor from 1.22.1.
 The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
 The previous `aap_vms` map remains in Git history. The inventory group
 keeps its name.
 Use the paired runtime and configuration revisions together. Keep deployment
 and retirement paused until the projects, inventory and affected Base jobs
 have been refreshed and checked on both controllers.
+
+## Provider identity safety
+
+Before a provider reinstall, **10 AutoDeploy - Provider reinstall** reads the
+private CMDB with the existing CaC repository credential. It stops unless the
+selected inventory host, its configured Hetzner server number and public IPv4
+address, and the Hetzner Robot response all match. It still requires the
+existing three survey confirmations.
+
+**00 AutoDeploy - Provider server list** is a read-only discovery job. It
+reports only Hetzner server numbers and primary IPv4 addresses. Use it to
+identify a missing CMDB record. It makes no provider change.
 
 ## Retire TRA-dev
 
@@ -16,7 +28,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Install the matching 1.28.0 private definitions and runtime. Check the
+1. Install the matching 1.29.0 private definitions and runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile and trusted hypervisor connection.
@@ -60,7 +72,7 @@ guest. The new workflow has no live retirement result.
 
 ## New TRA-dev installations
 
-Use the paired 1.28.0 configuration and Setup 0.12.0. Keep VM creation,
+Use the paired 1.29.0 configuration and Setup 0.12.0. Keep VM creation,
 retirement and use-case launches idle during the switch. Update the source
 inventory with the approved account variables from encrypted configuration
 before synchronizing Git. Apply Base content on the managed controllers.
@@ -774,7 +786,7 @@ can be loaded together, for example
 ```yaml
 autodeploy_deployment_counter_next: 44
 hypervisors:
-  ahv:
+  ahvb:
     vms:
       demo-guest:
         fqdn: demo-guest.internal.example
@@ -1020,7 +1032,7 @@ All VMs are hosts in the private CaC inventory, in the group of their OS
 connection). Each VM's host_vars:
 
 ```yaml
-vm_hypervisor: ahv            # inventory host of its hypervisor
+vm_hypervisor: ahvb            # inventory host of its hypervisor
 vm:                           # role entry of rhel_vm or windows_vm, without name
   fqdn: demo-guest.internal.example
   mac: '52:54:00:00:00:80'

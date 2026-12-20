@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Verify provider identity through the private CMDB — 2026-12-20 09:28 CET
+
+The user required the production hypervisor reinstall to run from the other
+hypervisor and to fail closed on the exact Hetzner identity. The user approved
+the existing CaC repository credential for this pre-erase check.
+
+Version 1.29.0 adds a read-only Robot server-list job and requires the
+reinstall job to compare its selected inventory host, CMDB server number and
+public IPv4 address, and Robot response. This prevents an inventory or survey
+mistake from selecting the coordinator hypervisor. The list job reports only
+server numbers and primary IPv4 addresses. No provider write, deployment, or
+reinstall occurs through this source change.
+
+
 ## Finish the header comment of the RHEL OS setup playbook — 2026-12-19 CET
 
 - User decision (2026-12-19, in chat): commit the uncommitted local change to
@@ -2398,7 +2412,7 @@ of the CMDB change in a decommission, the address rule, and the effect on the
 ## Stage 30: counter file as YAML with live versions per hypervisor — 2026-12-14 18:59 CET
 
 User decisions (2026-12-14 18:59 CET, in chat): one live list per hypervisor
-(`autodeploy_deployment_instances_live: {ahv: [41, 42], ahv2: [43]}`), the
+(`autodeploy_deployment_instances_live: {ahvb: [41, 42], ahv2: [43]}`), the
 file written as YAML data with filters, and the comments kept. No module in
 ansible.builtin or community.general edits YAML values (module list checked),
 and the file lives in GitHub, so stage 30 uses `from_yaml`, `combine` and
@@ -2426,7 +2440,7 @@ User decision (2026-12-14 18:51 CET, in chat): approve the design.
 - Stages 10 and 11 run on the selected hypervisor host with each task
   delegated to localhost, so they read that host's values.
 - The live list keeps the live list (old option A) and maps version to
-  hypervisor, for example `{41: ahv, 42: ahv, 43: ahv2}`; a hypervisor
+  hypervisor, for example `{41: ahvb, 42: ahvb, 43: ahv2}`; a hypervisor
   reinstall retires only its own versions. One counter for all hypervisors.
 - The AAP deploy workflow uses the same limit; stage 30 writes the version
   with the hypervisor name. Several AAPs per hypervisor, each with its own VM,

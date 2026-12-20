@@ -1,0 +1,30 @@
+---
+# Read-only provider discovery. This job reports only server numbers and
+# primary IPv4 addresses so an operator can register a missing CMDB identity.
+- name: List Hetzner Robot server identities
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Read all server identities from Hetzner Robot
+      community.hrobot.server_info:
+        hetzner_user: "{{ robot_username }}"
+        hetzner_password: "{{ robot_password }}"
+      register: provider_servers
+      check_mode: false
+      no_log: true
+
+    - name: Create a safe server identity report
+      ansible.builtin.set_fact:
+        provider_server_identities: >-
+          {{ provider_servers.servers
+             | map(attribute='server_number')
+             | zip(provider_servers.servers | map(attribute='server_ip'))
+             | map('join', ' ')
+             | list }}
+      no_log: true
+
+    - name: Report only server numbers and primary IPv4 addresses
+      ansible.builtin.debug:
+        var: provider_server_identities
