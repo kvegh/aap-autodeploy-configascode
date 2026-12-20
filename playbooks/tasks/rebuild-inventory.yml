@@ -4,7 +4,10 @@
 - name: Verify the rebuild inventory for this stage
   ansible.builtin.assert:
     that:
-      - groups['hypervisors'] == [inventory_hostname]
+      # The inventory contains both peer hypervisors. Require the selected
+      # play host, not a one-host inventory group.
+      - ansible_play_hosts_all == [inventory_hostname]
+      - ansible_limit | default('') == inventory_hostname
       - groups.get('vms', []) == expected_guests
       - groups.get('aap_vms', []) == expected_guests
       - rebuild_before_install or autodeploy_deployment_version is match('^v[0-9]{2}$')

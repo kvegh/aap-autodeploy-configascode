@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.29.0** retains the single `vms` map per hypervisor from 1.22.1.
+Version **1.30.0** retains the single `vms` map per hypervisor from 1.22.1.
 The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
 The previous `aap_vms` map remains in Git history. The inventory group
 keeps its name.
@@ -16,6 +16,10 @@ selected inventory host, its configured Hetzner server number and public IPv4
 address, and the Hetzner Robot response all match. It still requires the
 existing three survey confirmations.
 
+The rebuild guard verifies the one selected Ansible play host and its launch
+limit. It does not require the shared `hypervisors` inventory group to contain
+only that host.
+
 **00 AutoDeploy - Provider server list** is a read-only discovery job. It
 reports only Hetzner server numbers and primary IPv4 addresses. Use it to
 identify a missing CMDB record. It makes no provider change.
@@ -28,7 +32,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Install the matching 1.29.0 private definitions and runtime. Check the
+1. Install the matching 1.30.0 private definitions and runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile and trusted hypervisor connection.
