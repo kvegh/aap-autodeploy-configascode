@@ -1,5 +1,26 @@
 # Design decisions history
 
+## Remove the unused TRA-dev align and preflight jobs — 2026-12-20 22:10 CET
+
+The user approved simplification 2a (review findings 1 and 2). Runtime 1.35.0
+deletes `playbooks/tra-dev-cac-align.yml` with its three align task files, and
+`playbooks/tra-dev-preflight.yml` with its compatibility and failure task files
+(about 590 lines with their README sections).
+
+- The align job was a one-off migration of the encrypted TRA-dev profile. It
+  ran on the old source AAP, and its repeat reported no change.
+- The preflight duplicated the profile check in `tasks/tra-dev-profile.yml`,
+  which every TRA-dev deployment runs.
+- Only the old manually installed source AAP had job templates for them; that
+  AAP no longer exists. No current CaC references the files.
+- Simplification 2b (changes to the TRA-dev deployment path) is not approved
+  yet.
+- Validation: no remaining file references the removed playbooks. Local
+  syntax checks of the TRA-dev deploy and retire playbooks could not run,
+  because `ansible.controller` is not installed on the review host.
+
+Implementation commit: `13c8712d87751e3e4266ff06179d1857545a2bcf`.
+
 ## Remove the source AAP staging declarations — 2026-12-20 21:40 CET
 
 The user confirmed that the manually installed source AAP no longer exists.
