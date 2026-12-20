@@ -10,9 +10,8 @@ the address range as `<name> - <start>-<end>` from
 `net_internal.address_ranges`. The IPv4 address stays a text input. The
 CMDB records the IP of each VM under `hypervisors.<hypervisor>.vms.<name>`.
 
-- Refresh timing (2026-12-20, relayed by the coordinator as a user-approved
-  requirement; this agent did not receive it from the user directly):
-  refresh the hypervisor and range lists when Base runs (stage 70) and after
+- User decision (2026-12-20 CET, the user's chat answer to the refresh-timing
+  question):   refresh the hypervisor and range lists when Base runs (stage 70) and after
   each VM deployment (**Deploy defined VMs**, after its CMDB registration).
   This replaces the first draft, which refreshed only at Base.
 - Implementation (runtime 1.36.0, private 1.39.0): the shared task
