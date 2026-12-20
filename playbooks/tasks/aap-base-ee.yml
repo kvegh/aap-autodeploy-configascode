@@ -1,0 +1,143 @@
+---
+# Only this block uses the selected hypervisor. Stage 22 already configured
+# rclone there. CoP has no upload for an existing image directory. See
+# ../../README.md#base-execution-image for the command and digest requirements.
+- name: Ensure the target Hub has the pinned Base execution image
+  connection: ssh
+  become: true
+  vars:
+    ee_registry_image: "docker://{{ vm_fqdn }}/{{ aap_base_ee.repository }}:{{ aap_base_ee.tag }}"
+    ee_authfile: "{{ ee_work.path }}/auth.json"
+    ee_inspect: [skopeo, inspect, --no-tags, --authfile, "{{ ee_authfile }}", "{{ ee_registry_image }}"]
+  block:
+    - name: Install Skopeo from RHEL 9 BaseOS and AppStream only
+      ansible.builtin.dnf:
+        name: skopeo
+        state: present
+        disablerepo: ["*"]
+        enablerepo:
+          - rhel-9-for-x86_64-baseos-rpms
+          - rhel-9-for-x86_64-appstream-rpms
+
+    # Authentication and staging are temporary. Only the package and
+    # a newly published image change the managed state.
+    - name: Create a private directory on the image volume
+      ansible.builtin.tempfile:
+        state: directory
+        path: /opt
+        prefix: aap-ee-
+      register: ee_work
+      changed_when: false
+
+    - name: Sign in only for this transfer
+      ansible.builtin.command:
+        argv:
+          - skopeo
+          - login
+          - --authfile
+          - "{{ ee_authfile }}"
+          - --username
+          - "{{ aap_username }}"
+          - --password-stdin
+          - "{{ vm_fqdn }}"
+        stdin: "{{ aap_password }}"
+      changed_when: false
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Check the target tag and allow only an absent repository or manifest
+      ansible.builtin.command:
+        argv: "{{ ee_inspect }}"
+      register: ee_probe
+      changed_when: false
+      failed_when:
+        - ee_probe.rc != 0
+        # A missing repository and a missing tag have different registry codes.
+        - ee_probe.stderr is not search('(?i)(?:^|:\s)(?:manifest|name)[ _]unknown(?:[ :"]|$)')
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Upload the missing image from Drive
+      when: ee_probe.rc != 0
+      block:
+        - name: Download the archive using the existing Drive configuration
+          ansible.builtin.command:
+            argv:
+              - rclone
+              - --config
+              - /root/.config/rclone/rclone.conf
+              - copyto
+              - "{{ aap_base_ee.remote }}"
+              - "{{ ee_work.path }}/image.tar"
+          changed_when: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
+
+        - name: Compute the archive checksum before extraction
+          ansible.builtin.stat:
+            path: "{{ ee_work.path }}/image.tar"
+            checksum_algorithm: sha256
+          register: ee_archive
+
+        - name: Require the approved archive
+          ansible.builtin.assert:
+            that: ee_archive.stat.checksum == aap_base_ee.sha256
+            fail_msg: The Drive archive failed its SHA-256 check.
+            quiet: true
+
+        - name: Create the image directory separately from the login file
+          ansible.builtin.file:
+            path: "{{ ee_work.path }}/image"
+            state: directory
+            mode: "0700"
+
+        - name: Extract the Skopeo directory on the hypervisor
+          ansible.builtin.unarchive:
+            src: "{{ ee_work.path }}/image.tar"
+            dest: "{{ ee_work.path }}/image"
+            remote_src: true
+
+        - name: Compute the stored image manifest digest
+          ansible.builtin.stat:
+            path: "{{ ee_work.path }}/image/manifest.json"
+            checksum_algorithm: sha256
+          register: ee_manifest
+
+        - name: Require the controller image digest before upload
+          ansible.builtin.assert:
+            that: "'sha256:' ~ ee_manifest.stat.checksum == aap_base_ee.digest"
+            fail_msg: The archived manifest differs from the pinned Base image.
+            quiet: true
+
+        - name: Copy the image to the target Hub without changing its digest
+          ansible.builtin.command:
+            argv:
+              - skopeo
+              - copy
+              - --preserve-digests
+              - --dest-authfile
+              - "{{ ee_authfile }}"
+              - "dir:{{ ee_work.path }}/image"
+              - "{{ ee_registry_image }}"
+          changed_when: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
+
+        - name: Read the uploaded tag from the target Hub
+          ansible.builtin.command:
+            argv: "{{ ee_inspect }}"
+          register: ee_uploaded
+          changed_when: false
+          no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Require the pinned digest on the target Hub
+      ansible.builtin.assert:
+        that: (image_info.stdout | from_json).Digest == aap_base_ee.digest
+        fail_msg: The Hub tag has a different digest. Check the image before changing the tag.
+        quiet: true
+      vars:
+        image_info: "{{ ee_probe if ee_probe.rc == 0 else ee_uploaded }}"
+
+  always:
+    - name: Remove only this transfer's login file and temporary content
+      ansible.builtin.file:
+        path: "{{ ee_work.path }}"
+        state: absent
+      when: ee_work.path is defined
+      changed_when: false

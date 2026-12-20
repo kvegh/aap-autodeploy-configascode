@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.42.0** allows registry uploads of up to 512 MiB per request
+Version **1.43.0** uses the [stored Base image](#base-execution-image)
+from Google Drive. Use private AutoDeploy CaC 1.43.0 with this runtime.
+Version 1.42.0 allows registry uploads of up to 512 MiB per request
 on the [AAP proxy](#automation-hub-registry-uploads).
 Version 1.41.0 installs the TRA-dev Podman collection through the Base
 project's `collections/requirements.yml`. Version 1.40.0 shows all task output
@@ -60,7 +62,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.42.0 runtime. Check the
+1. Use the private definitions for the 1.43.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -316,7 +318,7 @@ The prerequisite workflow runs two job templates in order.
    for that single guest. Only success of the first job enables
    this node. No temporary file or secret is passed as a workflow artifact.
 
-Use the paired private AutoDeploy CaC 1.42.0. The TRA-dev use-case CaC reads
+Use the paired private AutoDeploy CaC 1.43.0. The TRA-dev use-case CaC reads
 its values like every other use case: the `vaulted_tra_dev_*` entries and
 `vaulted_linux_login` from `credentials/all_creds.yml`, and the protected
 account settings, which the deployer loads for every use case. The Codex login
@@ -703,12 +705,51 @@ Registry uploads use the same verified HTTPS upstream as other AAP
 requests. The login rate limit and other paths keep their existing settings.
 Publishing the template does not update a running proxy.
 
-The approved Base workflow will load the stored execution environment
-from Google Drive into the target Hub. Stage 70 still uses a registry
-sync until the transfer change is complete. For an authorized deployment,
-check the active proxy configuration with `nginx -t`. Verify that the
-image upload succeeds and that the Hub manifest digest matches the pin.
-Do not rerun an installation just to test the proxy.
+For an existing proxy, verify the registry limit and run `nginx -t`
+before the first upload. Stage 70 does not change the proxy.
+
+## Base execution image
+
+Stage 60 configures collection remotes. Stage 70 uses the selected
+hypervisor to supply the execution environment (EE) to the target Hub.
+It needs no image from another AAP. The collection syncs are unchanged.
+
+Before upgrading an existing deployment controller, refresh its AutoDeploy
+use case with the matching private configuration. Confirm that
+**70 AutoDeploy - AAP base content config** has **AutoDeploy - Hypervisor SSH** alongside
+the repository and Vault credentials. Sync **AutoDeploy Inventory from Git**
+to load `aap_base_ee`. A project sync alone does not attach credentials.
+After a Base refresh, sync the inventory before ad hoc work. Base replaces
+the inventory variables and the inventory source restores the Git values.
+
+On a standard installation, stage 22 must already have configured rclone.
+Stage 70 installs `skopeo` from RHEL 9 x86_64 BaseOS and AppStream only.
+It signs in to the target Hub using the existing Base account. An identical
+tag and digest skip the download and upload. A different digest or an
+access error stops the play. A missing tag starts a Drive download. The
+play checks the archive SHA-256 before extraction and the manifest digest
+before upload. It checks the destination again before configuring the EE.
+
+The [transfer tasks](playbooks/tasks/aap-base-ee.yml) use `rclone copyto`
+with the stage 22 configuration. The pinned collections have no equivalent
+Drive transfer. CoP manages Hub objects. Its [EE Builder](https://github.com/redhat-cop/ee_utilities/blob/devel/roles/ee_builder/tasks/00_build_ee.yml)
+builds an image before pushing. [Podman can change layer digests](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/administer-proc_obtain_images).
+[Skopeo](https://github.com/podman-container-tools/skopeo/blob/v1.22.2/docs/skopeo-copy.1.md)
+can copy the extracted directory with `--preserve-digests`. Its login
+reads the password from standard input. The play removes the private
+transfer directory and login file on completion or task failure.
+
+For an authorized test, run **AutoDeploy - Configure AAP through Base**
+for an assigned test guest with an empty Hub. Expect one upload, a
+matching digest and successful [Base checks](#verify-deployed-base).
+Repeat stage 70 for the same guest. Expect no download or upload.
+Check an authorized job that runs with the selected EE separately.
+Image-free bootstrap skips the entire transfer and keeps the vendor EE.
+
+The existing instance retirement removes that guest's Hub and proxy.
+It retains the shared hypervisor tools and Drive archive. Existing synced
+repositories are left in place. If one lacks the required image, stop
+and check repository ownership before attempting a migration.
 
 ## Automation Hub startup
 
@@ -1053,7 +1094,9 @@ To repeat only the read-only object checks, use the project's installed
 collections and a protected variables
 file outside Git. Set `aap_hostname` to the explicit HTTPS Gateway URL
 and `aap_oauthtoken` to a Gateway token with read access to the controller
-objects and system settings. For an image-free installation also supply
+objects and system settings. For a standard installation include the
+`aap_base_ee` mapping from the paired private inventory's
+`group_vars/all/images.yml`. For an image-free installation also supply
 `aap_bootstrap_image_free: true` and `aap_bootstrap_job_environment`.
 
 ```sh
@@ -1061,7 +1104,7 @@ ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base
 ```
 
 Expect exit code zero and no failed tasks. The check verifies project
-sync results, the default execution environment for standard installs,
+sync results, the target Hub image reference and default EE for standard installs,
 both inventories and their labels, the Git source settings, all nine Base
 templates and the VM definition, VM deployment, DNS and HTTPS surveys. It checks each job
 for the expected playbook, credentials and label. It does not launch a VM job,

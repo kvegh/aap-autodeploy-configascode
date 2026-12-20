@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Transfer the stored Base image with Skopeo — 2026-12-20 CET
+
+The user approved Skopeo from RHEL repositories and the existing
+hypervisor SSH credential. Runtime 1.43.0 and private CaC 1.43.0
+replace the earlier sync from a deploying AAP. They retain CoP for
+controller objects and collection syncs. A second registry would add
+another dependency. Rebuilding the stored image could change its digest.
+See [Base execution image](README.md#base-execution-image) for tool choices.
+
+Agent choice — Check the target tag before downloading. Preserve matching
+images, including existing synced ones. Stop on conflicts and access
+errors. Stage 70 removes only its private temporary files. It does
+not migrate or delete Hub repositories. The vendor bootstrap skips
+the transfer. The controller test compares the configured image to the pin.
+
+Local Ansible tests with simulated transfer tools covered a missing
+repository, repeat, image-free, digest conflicts, corrupt input, access
+errors and upload failures. The full playbooks need the AAP collections,
+which were unavailable locally. Live transfer and retirement remain unverified.
+
 ## Allow image layers on the registry path — 2026-12-20 22:38 CET
 
 The user approved a 512 MiB request body limit on the AAP proxy's

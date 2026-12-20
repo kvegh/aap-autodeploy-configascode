@@ -100,10 +100,13 @@
       loop: "{{ base_inventories }}"
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
-    - name: Verify the global default execution environment for a standard installation
+    - name: Verify the target Hub image and global default for a standard installation
       ansible.builtin.assert:
-        that: >-
-          (query('ansible.controller.controller_api', 'settings/system', **base_login) | first).DEFAULT_EXECUTION_ENVIRONMENT == base_ee.id
+        that:
+          - base_ee.image == (aap_hostname | urlsplit('hostname')) ~ '/' ~ aap_base_ee.repository ~ '@' ~ aap_base_ee.digest
+          - >-
+            (query('ansible.controller.controller_api', 'settings/system', **base_login) | first).DEFAULT_EXECUTION_ENVIRONMENT == base_ee.id
+        quiet: true
       when: not (aap_bootstrap_image_free | default(false) | bool)
       no_log: "{{ autodeploy_no_log | default(false) }}"
 

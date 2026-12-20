@@ -2,19 +2,15 @@
 # Give a freshly installed AAP its base content, through its public URL,
 # logged in as the installer's admin, and install the shared VM jobs and use case deployer last.
 #
-# Order: apply the base content CaC tree of the private repository with the
-# Community of Practice (CoP) collections: hub collection repositories and
-# distributions (no sync), the default EE repository, the registry credential
-# on this AAP's own hub, the default EE, the Git write credential type and
-# the vault, Git write and own-AAP (MCP token) credentials the deployer uses;
-# sync the default EE from the deploying AAP's hub and make it the global
-# default; sync the collections the use case deployer's project needs into
-# this AAP's hub. Last, read the use case deployer tree and apply its
-# inventories, projects, inventory source, job templates and workflows.
+# First verify the Base execution image in the target Hub. Upload it
+# from Drive if missing. The Community of Practice (CoP) roles then
+# apply the credentials, execution environment and collection repositories.
+# Select the default image and sync the collections before creating the
+# deployer projects and jobs.
 #
 # The platform configuration (60-aap-platform-config.yml) ran before: it
-# stored this AAP's tokens in its creds file and created the hub remotes and
-# the registry these repositories sync from. As a CaC apply, this stage reads
+# stored this AAP's tokens in its creds file and created the collection
+# remotes. As a CaC apply, this stage reads
 # credentials/ from the private repository with the Vault credential. Every
 # job template, workflow and inventory of the deployer tree gets the
 # project label (project_label). Neither tree may live under usecases/,
@@ -27,17 +23,15 @@
 # scratch directory, which goes away with the job.
 #
 # With aap_bootstrap_image_free true (bootstrap from scratch), the stage
-# requires a private tree without custom EE definitions and skips the EE sync
-# and the default EE change. Without it, the stage does both.
+# skips the image transfer and leaves the existing default EE in place.
 #
 # Rerunnable: everything converges.
 #
 # Credentials: "AutoDeploy - CaC repository" (counter_git_username,
-# counter_git_token) and the vault credential of the private repository. No
-# AAP credential: every task logs in to the new AAP.
+# counter_git_token), the private Vault credential and "AutoDeploy - Hypervisor SSH".
 #
 # Inventory: run with the AAP launch limit set to one host of group
-# hypervisors; the play runs locally.
+# hypervisors. Only the image transfer uses SSH and the stage 22 Drive setup.
 #
 # Required variables, from the job template, the workflow or the CaC inventory:
 #   autodeploy_deployment_version   deployment version, for example v43
@@ -49,6 +43,7 @@
 #   aap_deployer_cac_dir            use case deployer tree in the private
 #                                   repository
 #   vm_name, vm_fqdn                AAP VM name (its creds file) and AAP name
+#   aap_base_ee                     Drive archive, checksum, repository, tag and digest
 # From credentials/access.yml: the Base login and inventory account settings.
 # From credentials/: vaulted_aap_installer.gateway_admin_password, this AAP's
 # tokens (credentials/<vm_name>-creds.yml) and the secrets the trees refer to.
@@ -113,27 +108,19 @@
     - name: Require image-free base data without custom image definitions
       ansible.builtin.assert:
         that:
-          - hub_ee_repositories | default([]) | length == 0
           - controller_execution_environments | default([]) | length == 0
           - controller_credentials | selectattr('name', 'equalto', 'Automation Hub registry') | list | length == 0
-        fail_msg: Image-free bootstrap requires the matching private CaC without custom EE repository, image or registry credential definitions.
+        fail_msg: Image-free bootstrap requires the matching private CaC without custom image or registry credential definitions.
         quiet: true
       when: aap_bootstrap_image_free | default(false) | bool
+
+    - name: Prepare the Base execution image before applying the controller definition
+      ansible.builtin.import_tasks: tasks/aap-base-ee.yml
+      when: not (aap_bootstrap_image_free | default(false) | bool)
 
     - name: Apply the base content tree
       ansible.builtin.include_role:
         name: infra.aap_configuration.dispatch
-
-    # The CoP sync role stops waiting after about 50 s.
-    - name: Sync the EE repositories from their registries
-      when: not (aap_bootstrap_image_free | default(false) | bool)
-      ansible.hub.ah_ee_repository_sync:
-        name: "{{ item.name }}"
-        wait: true
-        timeout: "{{ item.timeout }}"
-      loop: "{{ hub_ee_repositories }}"
-      loop_control:
-        label: "{{ item.name }}"
 
     # The tree's only EE is the default; the setting takes its id.
     - name: Look up the default EE
