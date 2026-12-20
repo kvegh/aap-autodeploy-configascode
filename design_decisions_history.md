@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Scope the rebuild VM check to the selected hypervisor — 2026-12-20 12:25 CET
+
+Workflow 100 selected ahva and passed the provider identity guard, but stopped
+before provider access because the shared VM inventory contained peer-owned
+VMs. Version 1.31.0 collects and validates only VMs owned by the selected
+hypervisor. Peer VMs remain allowed. Existing VMs on the target still stop a
+rebuild. Implementation commit: `4f6a2d2`.
+
 ## Verify the selected play host during peer rebuild — 2026-12-20 12:15 CET
 
 Workflow 93 limited the provider reinstall to ahva, and its child job received
