@@ -16,8 +16,17 @@
 - Update 2026-12-20 CET: finding 13 is implemented (runtime 1.39.0, private
   1.42.0): TRA-dev values moved to the shared secrets.
 - Update 2026-12-20 CET: finding 6 is implemented for the connection data
-  (runtime 1.37.0, private 1.39.1, user approval 2026-12-20). The Define new
+  (runtime 1.37.0, private 1.39.0, user approval 2026-12-20). The Define new
   VM re-check in the profile task remains.
+- Update 2026-12-20 CET: finding 8 is implemented (runtime 1.40.0,
+  private 1.41.0, user approval 2026-12-20). `containers.podman` is one
+  entry in `collections/requirements.yml`; the raw Hub API code and the
+  job-local download are removed.
+- Update 2026-12-20 CET: finding 13 is approved (2026-12-20) but blocked.
+  The CaC reads `tra_profile.*` from the whole-file encrypted
+  `credentials/tra-dev.yml`, whose keys are not `vaulted_*`. Moving them
+  to the general mechanism needs the decrypted profile. The TRA-dev profile
+  block in `usecase-project.yml` and the Codex binding check remain.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

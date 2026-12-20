@@ -1,5 +1,59 @@
 # Design decisions history
 
+## Install the TRA-dev Podman collection through the Base project — 2026-12-20 21:42 CET
+
+The user approved simplification 2b, review finding 8, on 2026-12-20:
+"The simpler way is one line in collections/requirements.yml of the project
+that needs the collection. AAP then installs it automatically when it
+synchronizes the project." The user also said "always use standard tools".
+Runtime 1.40.0 (private 1.41.0).
+
+- `collections/requirements.yml` pins `containers.podman` 1.21.2. The
+  **AAP Base** project sync installs it from the private automation hub.
+  The private `aap-config/hub_requirements/community.yml` (stage 60 remote,
+  stage 70 sync) lists the same pin, so every Base hub serves it.
+- The nested Setup CLI inherits the job's `ANSIBLE_COLLECTIONS_PATH`.
+  Evidence: AAP 2.5 "Using automation execution", section Collections
+  support: collections from `collections/requirements.yml` "are installed
+  for any job template using this project"; the AWX job environment
+  (`awx/main/tasks/jobs.py`) puts `requirements_collections` first in
+  `ANSIBLE_COLLECTIONS_PATH`. Child processes inherit that variable.
+- Removed: `tasks/tra-dev-hub.yml`, `tra-dev-hub-plan.yml`,
+  `tra-dev-hub-action.yml` (remote PATCH, additive sync, task polling,
+  digest check) and the job-local artifact download, SHA-256 check and
+  `ansible-galaxy` install in `tasks/tra-dev-setup.yml`, with the private
+  `usecases/tra-dev/usecase-infra/hub_requirements/community.yml`.
+- Kept: the TRA-dev Codex binding check, now included directly from
+  `usecase-apply.yml`. It belongs to finding 13 (see below).
+- Tradeoff: every Base hub now syncs Podman, not only hubs with TRA-dev.
+  The collection is small and has no dependencies.
+- Agent choice: the pin stays on the community remote, as before. Red Hat
+  certified availability of `containers.podman` was not verified (the
+  certified index needs a token).
+- Live rollout order: refresh the community remote and sync on each live
+  hub (stages 60 and 70 with private 1.41.0) before the Base project
+  syncs this runtime. Otherwise the Base project sync fails because the hub
+  does not serve the new pin.
+- Validation: YAML parse and `ansible-playbook --syntax-check` where
+  possible. No live run.
+
+## Keep TRA-dev special cases in the use-case deployer for now — 2026-12-20 21:42 CET
+
+The user approved review finding 13 on 2026-12-20: TRA-dev should use the
+deployer's general way to supply protected values (the `vaulted_*` loop in
+`tasks/usecase-project.yml`), so the TRA-dev blocks can go. Not implemented:
+
+- The TRA-dev CaC reads `tra_profile.agentic_target`, `agentic_vm.ip`,
+  `agentic_ssh_private_key` and seven `command_center_*` values from the
+  whole-file encrypted `credentials/tra-dev.yml`. Its keys are not
+  `vaulted_*`. The general mechanism publishes only `vaulted_*` keys of
+  `credentials/all_creds.yml`. The switch needs the decrypted profile
+  values; the Vault password was not available to the agent.
+- Pending: the user (or an agent with the Vault credential) decides where
+  these values live, for example plain non-secret values in the private
+  TRA-dev CaC plus the existing `vaulted_tra_machine_ssh_keypairs`, and
+  whether `vaulted_tra_dev_codex_auth_json` moves into `all_creds.yml`
+  (then every job that loads that file holds the Codex login).
 ## Show all task output by default during development — 2026-12-20 CET
 
 User decision (2026-12-20, in chat): during development, every job template

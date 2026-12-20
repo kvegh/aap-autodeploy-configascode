@@ -32,73 +32,6 @@
       - "'agentic_install_command_center' in lookup('ansible.builtin.file', tra_setup ~ '/playbooks/deploy-development.yml')"
     quiet: true
 
-# The Hub modules manage repositories, not job-local installations.
-# Keep the API token off redirects and give Galaxy only a verified local file.
-# See [Optional TRA-dev deployment](../../README.md#optional-tra-dev-deployment).
-- name: Read the optional use case's community requirements
-  ansible.builtin.include_vars:
-    file: "{{ cac_scratch.path }}/usecases/tra-dev/usecase-infra/hub_requirements/community.yml"
-    name: tra_requirements
-
-- name: Prepare the Podman collection only in this job
-  no_log: "{{ autodeploy_no_log | default(false) }}"
-  vars:
-    tra_hub: "{{ tra_login.host | regex_replace('/$', '') }}"
-    tra_archive: containers-podman-1.21.2.tar.gz
-    tra_archive_path: "{{ tra_scratch.path }}/{{ tra_archive }}"
-  block:
-    - name: Require the reviewed single Podman pin without any source overrides
-      ansible.builtin.assert:
-        that:
-          - "tra_requirements == {'collections': [{'name': 'containers.podman', 'version': '1.21.2'}]}"
-        quiet: true
-
-    - name: Request the artifact location from this AAP's community distribution
-      ansible.builtin.uri:
-        url: "{{ tra_hub }}/api/galaxy/v3/plugin/ansible/content/community/collections/artifacts/{{ tra_archive }}"
-        headers:
-          Authorization: "Bearer {{ tra_login.aap_token }}"
-        follow_redirects: none
-        unredirected_headers: [Authorization]
-        use_netrc: false
-        validate_certs: true
-        status_code: 302
-        timeout: 60
-      register: tra_artifact
-
-    - name: Allow only this Hub's exact community artifact with an optional signed query
-      ansible.builtin.assert:
-        that: tra_artifact.location.split('?')[0] == tra_hub ~ '/pulp/content/community/' ~ tra_archive
-        quiet: true
-
-    - name: Download the artifact without forwarding the Gateway credential
-      ansible.builtin.uri:
-        url: "{{ tra_artifact.location }}"
-        dest: "{{ tra_archive_path }}"
-        mode: "0600"
-        follow_redirects: none
-        use_netrc: false
-        validate_certs: true
-        decompress: false
-        timeout: 60
-
-    - name: Calculate the archive digest before installation
-      ansible.builtin.stat:
-        path: "{{ tra_archive_path }}"
-        checksum_algorithm: sha256
-      register: tra_download
-
-    - name: Require the exact SHA-256 from the reviewed private Hub manifest
-      ansible.builtin.assert:
-        that: tra_download.stat.checksum == '86fefb89cc86b213e7d3906068b525311ea91881369a3866616b5c109cd8d431'
-        quiet: true
-
-    - name: Install only the local archive in the private job directory
-      ansible.builtin.command:
-        argv: [ansible-galaxy, collection, install, --offline, --no-deps, --force, -p, "{{ tra_collections }}", "{{ tra_archive_path }}"]
-      environment: "{{ tra_setup_environment }}"
-      changed_when: true
-
 # Nested CLI calls do not inherit the controller's injected Vault identity.
 # Use the same protected CaC secret as stage 60 and pass only its file path.
 - name: Supply the existing Vault password in this job's private directory
@@ -115,5 +48,4 @@
 - name: Check that the Setup caller parses before starting any VM job
   ansible.builtin.command:
     argv: "{{ tra_command + ['--syntax-check'] }}"
-  environment: "{{ tra_setup_environment }}"
   changed_when: false

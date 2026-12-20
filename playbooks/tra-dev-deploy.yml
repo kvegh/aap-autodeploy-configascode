@@ -15,10 +15,6 @@
     tra_credentials: "{{ cac_scratch.path }}/credentials"
     tra_setup: "{{ tra_scratch.path }}/setup"
     tra_vault_file: "{{ tra_scratch.path }}/cac"
-    tra_collections: "{{ tra_scratch.path }}/collections"
-    tra_setup_environment:
-      ANSIBLE_COLLECTIONS_PATH: >-
-        {{ ([tra_collections] + lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')) | unique | join(':') }}
   module_defaults:
     ansible.controller.job_launch:
       aap_hostname: "{{ tra_login.host }}"
@@ -111,10 +107,12 @@
 
         # The Setup caller runs complete playbooks in separate inventories.
         # CCNG uses hosts: all. Never give it the hypervisor inventory.
+        # It inherits the job's ANSIBLE_COLLECTIONS_PATH, which includes the
+        # collections that the project sync installed (containers.podman).
         - name: Configure the prepared guest before the separate CCNG job
           ansible.builtin.command:
             argv: "{{ tra_command }}"
-          environment: "{{ tra_setup_environment | combine(tra_mcp_environment) }}"
+          environment: "{{ tra_mcp_environment }}"
           no_log: "{{ autodeploy_no_log | default(false) }}"
           changed_when: true
 

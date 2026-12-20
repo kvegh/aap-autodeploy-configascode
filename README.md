@@ -5,9 +5,11 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.40.0** shows all task output by default; see
-[Logging during development](#logging-during-development). Version 1.39.0
-removes the TRA-dev special case from the use-case deployer. Version 1.38.0 offers choice lists in **Define new VM** and records
+Version **1.41.0** installs the TRA-dev Podman collection through the Base
+project's `collections/requirements.yml`. Version 1.40.0 shows all task output
+by default; see [Logging during development](#logging-during-development).
+Version 1.39.0 removes the TRA-dev special case from the use-case deployer.
+Version 1.38.0 offers choice lists in **Define new VM** and records
 guest IP addresses in the CMDB. Version 1.37.0 reads the TRA-dev hypervisor
 and guest connections from the inventory. Version 1.36.0 launches the Base
 VM jobs by name from TRA-dev. Version 1.35.0 removes the unused TRA-dev CaC
@@ -56,7 +58,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.40.0 runtime. Check the
+1. Use the private definitions for the 1.41.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -421,20 +423,17 @@ guest sequentially.
 
 The VM job needs the Base repository writer, Vault and local AAP API
 credentials, the existing shared Setup reader and the protected development
-profile. Selection checks the target community Hub for `containers.podman`
-1.21.2. If absent, it preserves existing requirements, adds the pin when
-needed and waits for an additive sync. It verifies the archive digest before
-starting the prerequisite workflow. Do not edit the community remote concurrently.
-
-At guest preparation, the same pin is downloaded from the local Hub through
-a short-lived signed URL without forwarding the Gateway token. Ansible Galaxy
-installs the verified local archive in the private job directory. This is
-job-local collection preparation, not a permanent Base dependency. Native
+profile. The Setup playbooks need `containers.podman` 1.21.2. It is one
+entry in `collections/requirements.yml`, so the **AAP Base** project sync
+installs it from the private automation hub. The private `aap-config`
+community remote lists the same pin; stage 70 syncs it into the hub.
+The nested Setup CLI inherits the job's `ANSIBLE_COLLECTIONS_PATH`,
+which includes the project-installed collections. Native
 controller modules manage child jobs and inventory updates. The existing
 Ansible CLI caller preserves Setup's complete playbooks and independent
 inventories; no module provides that whole-playbook execution boundary.
-The caller removes its temporary checkouts, collection directory and Vault
-password file on success or task failure.
+The caller removes its temporary checkouts and Vault password file on
+success or task failure.
 
 For an authorized live test, deploy the use case and verify the prerequisite
 workflow starts automatically. Verify the selected VM, both workflow jobs
