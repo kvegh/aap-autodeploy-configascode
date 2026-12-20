@@ -6,7 +6,7 @@ Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
 Version **1.43.0** uses the [stored Base image](#base-execution-image)
-from Google Drive. Use private AutoDeploy CaC 1.43.0 with this runtime.
+from Google Drive. Use private AutoDeploy CaC 1.44.0 with this runtime.
 Version 1.42.0 allows registry uploads of up to 512 MiB per request
 on the [AAP proxy](#automation-hub-registry-uploads).
 Version 1.41.0 installs the TRA-dev Podman collection through the Base
@@ -318,7 +318,7 @@ The prerequisite workflow runs two job templates in order.
    for that single guest. Only success of the first job enables
    this node. No temporary file or secret is passed as a workflow artifact.
 
-Use the paired private AutoDeploy CaC 1.43.0. The TRA-dev use-case CaC reads
+Use the paired private AutoDeploy CaC 1.44.0. The TRA-dev use-case CaC reads
 its values like every other use case: the `vaulted_tra_dev_*` entries and
 `vaulted_linux_login` from `credentials/all_creds.yml`, and the protected
 account settings, which the deployer loads for every use case. The Codex login

@@ -3,7 +3,7 @@
 ## Transfer the stored Base image with Skopeo — 2026-12-20 CET
 
 The user approved Skopeo from RHEL repositories and the existing
-hypervisor SSH credential. Runtime 1.43.0 and private CaC 1.43.0
+hypervisor SSH credential. Runtime 1.43.0 and private CaC 1.44.0
 replace the earlier sync from a deploying AAP. They retain CoP for
 controller objects and collection syncs. A second registry would add
 another dependency. Rebuilding the stored image could change its digest.
@@ -19,6 +19,10 @@ Local Ansible tests with simulated transfer tools covered a missing
 repository, repeat, image-free, digest conflicts, corrupt input, access
 errors and upload failures. The full playbooks need the AAP collections,
 which were unavailable locally. Live transfer and retirement remain unverified.
+
+Runtime implementation `1f0c9ea` pairs with private implementation
+`2dc107a` in release commit `c32b91c`. A concurrent catalog change
+used private version 1.43.0 before publication of this change.
 
 ## Allow image layers on the registry path — 2026-12-20 22:38 CET
 
