@@ -34,8 +34,11 @@ Runtime 1.40.0 (private 1.41.0).
   hub (stages 60 and 70 with private 1.41.0) before the Base project
   syncs this runtime. Otherwise the Base project sync fails because the hub
   does not serve the new pin.
-- Validation: YAML parse and `ansible-playbook --syntax-check` where
-  possible. No live run.
+- Validation: YAML parse of the changed files; `ansible-playbook
+  --syntax-check` of `tasks/tra-dev-setup.yml` in a wrapper playbook. The
+  full playbooks could not be syntax-checked, because `ansible.controller`
+  is not installed locally. No live run.
+- Commits: runtime `bd3955b`, private `7fbe037`.
 
 ## Keep TRA-dev special cases in the use-case deployer for now — 2026-12-20 21:42 CET
 
