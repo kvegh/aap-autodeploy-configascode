@@ -1,5 +1,38 @@
 # Design decisions history
 
+## Move the TRA-dev CaC values into the shared secrets — 2026-12-21 00:10 CET
+
+User decision (2026-12-20 CET): remove the TRA-dev special case from the
+generic use-case deployer (review finding 13) and move the values that the
+TRA-dev use-case CaC reads into `credentials/all_creds.yml`, like other use
+cases. The user accepted that every job loading `all_creds.yml` can then read
+the TRA-dev Codex login; the later security review and credential rotation
+cover this (runtime `TODO.md`). The user supplied the Vault password files
+for this work on this host (outside Git).
+
+- New shared entries: `vaulted_tra_dev_vm_ip`, `vaulted_tra_dev_public_dns_zone`,
+  `vaulted_tra_dev_proxy_address` and `vaulted_tra_dev_codex_auth_json`
+  (moved from `credentials/tra-dev-codex.yml`, now deleted).
+- The TRA-dev profile refers to these entries, so each value exists once.
+  A checksum comparison showed identical rendered values before and after.
+- Not moved (Agent choice): the CCNG port stays the literal 4242 in the
+  profile and the CaC, because a reference changes its type on older
+  ansible-core. The SSH key already came from `vaulted_linux_login`; the
+  service user and workspace path come from the access settings; the CCNG
+  revision is the literal `main`; the host name is the literal `tra-dev`.
+- Runtime 1.39.0: the deployer loads the access settings for every use case
+  and no longer reads the TRA-dev profile or a separate Codex file; the
+  Codex binding and profile value checks are removed.
+- Risk: `filetree_read` can skip an object whose variable is undefined. The
+  removed profile check had caught a missing value up front.
+- Rollout note: the public commit reached main about two minutes before the
+  private commit because of an agent error; a TRA-dev deployer run in that
+  window would have failed on the undefined profile. No such run is known.
+- Validation: YAML parse; rendered-value checksum comparison. No AAP job ran.
+
+Runtime implementation commit: `be6418000843a2c64eecaf706de6e0e5e663eba4`.
+Private implementation commit: `f24beb15b9ef69ac9feb33ad2630f6243fe22ffe`.
+
 ## Define new VM choice lists and guest IPs in the CMDB — 2026-12-20 21:29 CET
 
 Requirements (2026-12-20, received through the coordinator as the user's
