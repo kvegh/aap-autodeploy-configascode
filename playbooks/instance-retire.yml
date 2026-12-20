@@ -11,7 +11,6 @@
 #
 # Input: vm_names, the AAP VMs' inventory hosts, for example aap27-v43
 # (survey, required). No launch limit. Sync the inventory source on launch.
-# Test template constants: autodeploy_test_retirement=true, retire_hypervisor.
 #
 # Credentials: the machine credential (hypervisors, guests), "AutoDeploy -
 # CaC repository" (counter_git_username, counter_git_token; read and write)
@@ -91,25 +90,6 @@
               {{ cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'contains', inventory_hostname)
                  | map(attribute='key') | list }}
 
-        - name: Verify the test guest against the latest private inventory and CMDB
-          when: autodeploy_test_retirement | default(false) | bool
-          block:
-            - name: Read the guest inventory file from the same branch
-              ansible.builtin.uri:
-                url: "{{ vm_file_api_url }}?ref={{ cac_repository_ref }}"
-              register: retire_inventory
-              check_mode: false
-              no_log: "{{ autodeploy_no_log | default(false) }}"
-
-            - name: Check ownership before removing the CMDB entry
-              ansible.builtin.import_tasks: tasks/retire-ownership.yml
-
-    # Keep the GitHub authentication defaults off the DNS calls.
-    - name: Verify the DNS destination before retiring the test guest
-      ansible.builtin.import_tasks: tasks/retire-dns-check.yml
-      when: autodeploy_test_retirement | default(false) | bool
-      delegate_to: localhost
-
     - name: Remove the selected CMDB entry
       delegate_to: localhost
       module_defaults: *github
@@ -170,11 +150,6 @@
     - name: Apply the vhost removal before cleaning external records
       ansible.builtin.meta: flush_handlers
 
-    - name: Recheck the test record immediately before DNS deletion
-      ansible.builtin.import_tasks: tasks/retire-dns-check.yml
-      when: autodeploy_test_retirement | default(false) | bool
-      delegate_to: localhost
-
     - name: Remove the DNS names
       delegate_to: localhost
       block:
@@ -187,14 +162,12 @@
             headers:
               Authorization: "Bearer {{ dns_godaddy_token }}"
             timeout: 30
-          when: not (autodeploy_test_retirement | default(false) | bool)
           register: zone_records
           failed_when: zone_records.status != 200 or zone_records.json.totalPages | default(1) | int > 1
           check_mode: false
           no_log: "{{ autodeploy_no_log | default(false) }}"
 
-        # Generic retirement also covers application names with a whole
-        # version label. Test retirement only removes the validated AAP name.
+        # Retirement also covers application names with a whole version label.
         - name: Delete only the selected A records
           ansible.builtin.uri:
             url: "{{ dns_api_base }}/v3/domains/zones/{{ hostvars[inventory_hostname].dns_zone | urlencode }}/dns-records/{{ item.recordId | urlencode }}"
@@ -204,8 +177,7 @@
             status_code: 204
             timeout: 30
           loop: >-
-            {{ dns_records.json['items'] if autodeploy_test_retirement | default(false) | bool
-               else zone_records.json['items'] | selectattr('name', 'search',
+            {{ zone_records.json['items'] | selectattr('name', 'search',
                '(^|[.])' ~ hostvars[inventory_hostname].aap_vm_version ~ '([.]|$)') | list }}
           loop_control:
             label: "{{ item.name }}"
@@ -248,12 +220,6 @@
           register: vm_file
           check_mode: false
           no_log: "{{ autodeploy_no_log | default(false) }}"
-
-        - name: Refuse to delete a replacement test VM definition
-          ansible.builtin.assert:
-            that: vm_file.json.sha == retire_inventory.json.sha
-            quiet: true
-          when: autodeploy_test_retirement | default(false) | bool
 
         - name: Delete the inventory file
           ansible.builtin.uri:

@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.43.0** uses the [stored Base image](#base-execution-image)
+Version **1.44.0** removes the unused primary-secondary test, the retirement
+DNS review and the test retirement mode.
+Version 1.43.0 uses the [stored Base image](#base-execution-image)
 from Google Drive. Use private AutoDeploy CaC 1.44.0 with this runtime.
 Version 1.42.0 allows registry uploads of up to 512 MiB per request
 on the [AAP proxy](#automation-hub-registry-uploads).
@@ -62,7 +64,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.43.0 runtime. Check the
+1. Use the private definitions for the 1.44.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -161,47 +163,6 @@ This is the acceptance scope. The authorized rebuild has started; the complete
 sequence has not passed. Exact
 targets, destructive authorization and execution state belong in protected
 project records. This plan adds no runtime workflow or address-management table.
-
-## Primary-secondary acceptance
-
-`playbooks/test-primary-secondary.yml` is a bounded native test entry after the
-primary AAP has passed Base. A fixed source-controller job supplies the existing
-repository and Vault credentials plus `acceptance_owner`, `acceptance_primary`
-and `acceptance_secondary`. Keep exact names, repository and branch in private
-CaC. No Machine credential, exported target token or new service is required.
-
-The primary controller executes all four stages: deploy `aap_autodeploy` to
-itself; create the secondary through **AutoDeploy - Deploy AAP VM through Base**;
-deploy `aap_autodeploy` to the secondary; then deploy `tra-dev` there. The source
-job only coordinates through certified native Controller launch/wait modules.
-It reads the primary's existing encrypted Gateway token with the attached Vault
-identity. GitHub Contents reads reuse the existing CMDB interface to check fresh
-allocation state; no custom helper or new credential source is introduced.
-
-Mandatory guards require one exact owner, consecutive AAP names, the expected
-next counter and no existing secondary inventory/assignment. Recheck immediately
-before allocation. These reads are not a reservation: preserve the existing
-single-allocator boundary until allocation finishes. Record each accepted native
-job/workflow ID before waiting.
-There is no automatic retry or cancellation. A timeout does not establish that
-the remote job stopped. Inspect its known ID before recovery. After secondary
-allocation this one-time entry refuses a full rerun; recover the known native
-child through its normal controls. Job-created private scratch is always removed.
-
-Live execution remains unverified until the fixed source job runs. Four
-successful automation stages still require separate actual TRA guest and
-CCNG functional acceptance.
-
-### Check a primary operation
-
-Use `playbooks/check-primary-secondary-progress.yml` from the source with the
-same fixed identities, private repository and credentials as the acceptance
-entry. Supply the primary operation type (`workflow_jobs` or `jobs`) and
-positive integer ID reported by the test. The playbook checks the root name
-and use-case selection where applicable. It reads a maximum of 30 nodes per
-workflow and one nested workflow level. It reports names, IDs, state and
-timestamps only. A missing child has no observed start. A failed read does
-not establish a deployment failure. Never repeat the launch to obtain status.
 
 ## What AutoDeploy provides
 
@@ -803,9 +764,7 @@ registration before starting.
   Both stages check the inventory and the VM owner before configuration.
   This workflow neither restores a snapshot nor provisions a new VM.
 - **AutoDeploy - Retire AAP** is a separate, destructive workflow.
-  Configure the test job with `autodeploy_test_retirement: true` and
-  `retire_hypervisor` fixed to the test host. Enter one exact AAP VM name.
-  The job checks the last allocation, guest ownership and DNS destination.
+  Enter one exact AAP VM name.
   It removes the CMDB entry, guest, associated files, web configuration,
   certificate, A record and guest credentials. It removes the inventory
   file last. The second node refreshes the inventory. Verify removal and
@@ -1109,34 +1068,6 @@ both inventories and their labels, the Git source settings, all nine Base
 templates and the VM definition, VM deployment, DNS and HTTPS surveys. It checks each job
 for the expected playbook, credentials and label. It does not launch a VM job,
 refresh the inventory or deploy an optional use case.
-
-## Retirement DNS review
-
-Before authorized generic AAP retirement, review the records that its version
-filter selects. `playbooks/aap-retirement-dns-plan.yml` is a read-only diagnostic.
-Supply the existing inventory, its DNS credential, one exact AAP name in
-`vm_names` and its inventory hypervisor in `retire_dns_expected_owner`.
-The play checks that ownership before any API access. It reads one page of zone
-A records, rejects pagination and applies the same complete-version-label filter
-as normal retirement. A selected record pointing to another owner stops the
-check. Visible output contains only selected names, count, version and an owner
-agreement boolean. It contains no token or destination address.
-
-The selected runtime has no suitable collection module for GoDaddy's v3 zone
-listing. The existing native `ansible.builtin.uri` pattern supplies the required
-GET operation with TLS checks and no redirects; no helper or new dependency is
-needed. The diagnostic makes no DNS, Git or VM changes, including in check mode.
-Its success does not authorize retirement or guarantee records cannot change
-after the read. Review the current result immediately before authorized cleanup.
-
-```sh
-ansible-playbook -i /protected/inventory/ playbooks/aap-retirement-dns-plan.yml \
-  -e @/protected/retirement-review.yml
-```
-
-Keep the token in the existing AAP credential or protected external variables,
-never a command argument or public inventory. Source checks do not prove
-a live DNS read or retirement; formal end-to-end acceptance remains pending.
 
 ## Functional tests
 

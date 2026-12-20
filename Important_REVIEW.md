@@ -13,6 +13,8 @@
 - Update 2026-12-20 CET: findings 1 and 2 are implemented (runtime 1.35.0,
   user approval of simplification 2a).
 - Update 2026-12-20 CET: finding 7 is implemented (runtime 1.36.0).
+- Update 2026-12-21 CET: findings 4, 5 and 9 are resolved by deletion (runtime
+  1.44.0): no current job used that code after the old source AAP was removed.
 - Update 2026-12-20 CET: finding 13 is implemented (runtime 1.39.0, private
   1.42.0): TRA-dev values moved to the shared secrets.
 - Update 2026-12-20 CET: finding 6 is implemented for the connection data
