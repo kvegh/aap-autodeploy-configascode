@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Verify the selected play host during peer rebuild — 2026-12-20 12:15 CET
+
+Workflow 93 limited the provider reinstall to ahva, and its child job received
+that limit. The job then failed before any Hetzner request because an old
+assertion required the shared hypervisors group to contain only ahva. Version
+1.30.0 verifies the selected Ansible play host and its exact limit instead.
+This keeps the peer inventory intact and preserves the provider identity gate.
+Implementation commit: `fa29380`.
+
 ## Verify provider identity through the private CMDB — 2026-12-20 09:28 CET
 
 The user required the production hypervisor reinstall to run from the other
