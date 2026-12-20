@@ -14,7 +14,7 @@ CMDB records the IP of each VM under `hypervisors.<hypervisor>.vms.<name>`.
   question): refresh the hypervisor and range lists when Base runs (stage 70) and after
   each VM deployment (**Deploy defined VMs**, after its CMDB registration).
   This replaces the first draft, which refreshed only at Base.
-- Implementation (runtime 1.36.0, private 1.39.0): the shared task
+- Implementation (runtime 1.38.0, private 1.40.0): the shared task
   `playbooks/tasks/vm-define-choices.yml` builds both lists. Stage 70 and a
   new last play of `vm-deploy.yml` use it; the latter applies the Base survey
   definition with `ansible.controller.job_template`, following
@@ -33,17 +33,19 @@ CMDB records the IP of each VM under `hypervisors.<hypervisor>.vms.<name>`.
   membership, memory and disk size format and limits, and the range name.
   Kept: the free-text name, CPU, IPv4 and MAC checks and the Windows
   "no disk size" rule.
-- Pending: TRA-dev passes `define_vm_memory_mib`, a plain range name and
-  text/integer type expectations. It needs a matching change; another
-  review stream owns those files.
+- TRA-dev adapted in `tasks/tra-dev-profile.yml` (runtime commit
+  `faa528c7aef9b412158835bfd7b7e1ba5b19d8c1`): it sends memory in GiB and the full range text,
+  built from the profile's `agentic_vm` and the owner's address ranges. No
+  Vault change is needed.
 - Validation: syntax checks with test-only stub collections (the review host
   lacks ansible.controller, community.libvirt and community.general), YAML
   parse, local rendering of all choice lists and offline runs of
   `vm-definition.yml` and `vm-cmdb-plan.yml` with sample answers. No AAP job
   ran; the live survey and the refresh are unverified.
 
-Runtime implementation commit: `e281488612b0dc4e8c956cefaf63e9730d722134`.
-Private implementation commit: `1a8e641c0fcf02c10830e9527a11db0b41ff2de9`.
+Runtime implementation commit: `7dce234dc4edc521a525cf580d0dc2625db49812`.
+Private implementation commit: `23154a5fedc2dfa4d09b17537a0812b1e6b4d67a`.
+
 ## Read the TRA-dev connections from the inventory — 2026-12-20 21:35 CET
 
 The user approved simplification 2b, review finding 6, on 2026-12-20:
