@@ -72,3 +72,18 @@ where. Findings from the review (key names are in the private CaC only):
   appears.
 - Keys created on a hypervisor itself are not in the CaC and are lost on a
   rebuild. Check whether any of them is still needed.
+
+## To do: security review and credential rotation for shared TRA-dev secrets
+
+User direction, 2026-12-20 CET: remove the TRA-dev special case from the
+generic use-case deployer (review finding 13). Move the TRA-dev values that
+its CaC reads into the shared `credentials/all_creds.yml` as `vaulted_*`
+entries, like the other use cases. The user accepts the security risk for now:
+
+- The TRA-dev Codex login then sits in `all_creds.yml`. Every job that loads
+  that file can read it, not only the CCNG job.
+- Cover this in the later security review. Decide there which jobs may read
+  which secrets, and rotate the affected credentials (at least the Codex login
+  and the TRA-dev SSH key).
+- The move itself waits for Vault access to the encrypted TRA-dev profile
+  (the user selects the access method).
