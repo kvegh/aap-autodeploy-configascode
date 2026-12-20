@@ -10,6 +10,8 @@
 - Update 2026-12-20 CET: findings 20, 22 and 23 are implemented (runtime
   1.34.0, private 1.38.1, user approval 2026-12-20). The other findings
   remain open.
+- Update 2026-12-20 CET: findings 1 and 2 are implemented (runtime 1.35.0,
+  user approval of simplification 2a).
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

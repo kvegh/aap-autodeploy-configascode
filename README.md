@@ -5,7 +5,8 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.34.0** removes the offline guard tests. Version 1.33.0 waits for
+Version **1.35.0** removes the unused TRA-dev CaC align and preflight jobs.
+Version 1.34.0 removes the offline guard tests. Version 1.33.0 waits for
 Automation Hub before platform configuration.
 The runtime retains the single `vms` map per hypervisor from 1.22.1.
 The [TRA-dev AAP connections](#tra-dev-aap-connections) use the same CMDB.
@@ -39,7 +40,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.34.0 runtime. Check the
+1. Use the private definitions for the 1.35.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile and trusted hypervisor connection.
@@ -139,49 +140,6 @@ sequence has not passed. Exact
 targets, destructive authorization and execution state belong in protected
 project records. This plan adds no runtime workflow or address-management table.
 
-## TRA-dev profile alignment
-
-`playbooks/tra-dev-cac-align.yml` maintains only encrypted
-`credentials/tra-dev.yml` in the selected private repository. Use a fixed normal
-AAP job with an empty inventory, the existing repository credential, native Vault
-credential and the verified project EE. Fix `cac_repository`,
-`cac_repository_ref` and `tra_align_owner` in private CaC. No controller API or
-SSH credential is required. This maintenance job does not deploy a guest.
-
-Check mode builds and validates a candidate without writing Git. A normal run
-commits only when the profile needs the approved changes: RHEL 9.9 image,
-selected owner's Base automation address/user/port, matching guest automation
-user/keys, and a literal reference to the existing Linux automation private key.
-For HTTPS, it also aligns the declared public IPv4 with that owner. It preserves
-VM name, fixed MAC/IP, resources, public FQDN, SSH arguments, host checking,
-persistent Git-key fields/references and every other setting. Shared credentials
-remain byte-identical. An incompatible unchanged setting still stops the job.
-
-The job pins the branch and profile blob, validates the existing shared Vault
-password against the encrypted profile, and parses raw data without expanding
-its references. `!unsafe`/`!vault` markers are refused before editing. A tiny
-public reference YAML file is read as data because a trusted Jinja constant
-could otherwise materialize the automation key. Only encrypted candidate and
-unchanged credential bytes enter mode-0600 scratch files. The actual deployment
-loader, shared VM/profile checks and existing Setup routing guards must pass.
-Setup-owned scratch references remain deferred; mapping-type and allowed-field
-checks inspect keys without rendering complete connection dictionaries.
-
-The native collections do not expose the atomic GitHub cross-file branch-head
-comparison needed here. The job reuses the existing GraphQL
-[`expectedHeadOid` operation](https://docs.github.com/en/graphql/reference/commits#createcommitonbranchinput)
-from Define new VM, adding only the ciphertext profile. A concurrent change
-fails without retry. Fresh branch and ciphertext readback are required after
-submission. A readback failure can follow a successful commit: inspect the
-private branch before retrying. An already aligned profile causes no Git write.
-All job-created scratch is removed on success or task failure; protected values
-and raw errors remain hidden.
-
-The fixed AAP maintenance job passed actual candidate validation and
-encrypted publication; its repeat Check reported no change, and the separate
-real-input preflight passed. A real concurrent GitHub CAS conflict remains
-unverified. Protected run details remain in the private configuration repository.
-
 ## Primary-secondary acceptance
 
 `playbooks/test-primary-secondary.yml` is a bounded native test entry after the
@@ -222,41 +180,6 @@ and use-case selection where applicable. It reads a maximum of 30 nodes per
 workflow and one nested workflow level. It reports names, IDs, state and
 timestamps only. A missing child has no observed start. A failed read does
 not establish a deployment failure. Never repeat the launch to obtain status.
-
-## Read-only TRA-dev input preflight
-
-`playbooks/tra-dev-preflight.yml` checks the real whole-file Vault profile and
-shared inventory on localhost before any guest deployment. Use a normal job
-template with an empty inventory, fixed `cac_repository`, `cac_repository_ref`
-and `tra_preflight_owner`, and the existing repository-read and Vault credentials.
-Do not attach API or SSH credentials. Disable launch overrides and surveys.
-The private companion versions the source diagnostic declaration.
-
-The job shares the deployment input loader and runs the actual profile and VM
-validators. The diagnostic also lists unsupported connection field names only
-when they match `ansible_[a-z0-9_]+`. Other names are suppressed and set a false
-name-validation flag. Transport values become only `default_ssh`, `ssh` or
-`other`. It does not remove fields or weaken the deployment validator.
-
-The native Vault file lookup reports conservative `!unsafe` and `!vault`
-marker-presence booleans. A marker inside quoted text also counts; these flags
-do not certify a future editing parser. The diagnostic never prints the source
-text. A rescued failure adds only `none`, `undefined_reference`,
-`validation_failure` or `other_failure`, plus identifier-validated missing
-variable/attribute names. It never forwards the native exception message.
-An undefined nested connection value can fail during loop evaluation even
-when all connection field names are supported; this is reported separately
-from an actual schema rejection. A separate boolean identifies the standard RHEL 9.9 image. The standing
-baseline is RHEL 9.9 for all RHEL guests except the Sniper test-server exception.
-No protected profile or guest changes are made by this diagnostic patch.
-
-It also reports compatibility booleans for owner, image, accounts,
-keys, network and ports, plus numeric resources and a fixed validation phase.
-It evaluates these categories before the first profile rejection. No raw
-profile values, addresses, account names or key details are printed. An
-incompatible or unreadable profile fails the job. The job removes its downloaded
-checkout on success and task failure. It does not write Git, configure AAP,
-connect to a guest or launch another job.
 
 ## What AutoDeploy provides
 
