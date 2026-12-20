@@ -1,6 +1,13 @@
 ---
 # The rebuild workflow is for one dedicated hypervisor. The shared VM job
-# normally creates every missing guest. Refuse stale or unrelated entries.
+# normally creates every missing guest. Refuse stale guests on this target,
+# but allow guests owned by the peer hypervisor.
+- name: Collect VMs owned by the selected rebuild hypervisor
+  ansible.builtin.set_fact:
+    selected_hypervisor_vms: "{{ selected_hypervisor_vms | default([]) + [item] }}"
+  loop: "{{ groups.get('vms', []) }}"
+  when: hostvars[item].vm_hypervisor == inventory_hostname
+
 - name: Verify the rebuild inventory for this stage
   ansible.builtin.assert:
     that:
@@ -8,8 +15,10 @@
       # play host, not a one-host inventory group.
       - ansible_play_hosts_all == [inventory_hostname]
       - ansible_limit | default('') == inventory_hostname
-      - groups.get('vms', []) == expected_guests
-      - groups.get('aap_vms', []) == expected_guests
+      - selected_hypervisor_vms | default([]) == expected_guests
+      - >-
+        groups.get('aap_vms', []) | select('in', selected_hypervisor_vms | default([])) | list
+        == expected_guests
       - rebuild_before_install or autodeploy_deployment_version is match('^v[0-9]{2}$')
       - rebuild_before_install or vm_names == 'aap' ~ aap_version_short ~ '-' ~ autodeploy_deployment_version
       - rebuild_before_install or vm_names in groups.get('rhel_vms', [])
