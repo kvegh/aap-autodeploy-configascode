@@ -16,7 +16,8 @@ Isolated Ansible checks covered first creation, empty and populated
 inventories, a repeat, template text and removal of old keys. Malformed
 YAML and a missing field on readback both failed as expected. The live
 Base check compares the stored variables with the merged definition.
-These local tests used simulated controller responses.
+These local tests used simulated controller responses. Runtime commit
+`add1d82` implements this change.
 
 ## Remove code that only the deleted source AAP used — 2026-12-21 CET
 
