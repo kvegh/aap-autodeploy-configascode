@@ -5,7 +5,7 @@
 The user approved simplification 2b, review finding 6, on 2026-12-20:
 "Read the hypervisor connection data from the inventory, not from a copy in
 the TRA-dev profile. This removes the checks that compare the copy with the
-original." Runtime 1.37.0 implements the connection part (private 1.39.1).
+original." Runtime 1.37.0 implements the connection part (private 1.39.0).
 
 - Owner: the hypervisor (`vm_hypervisor`) of the deploying AAP's inventory
   host, named from the Gateway (`aapNN.vNN.<zone>` is `aapNN-vNN`). It
@@ -56,7 +56,7 @@ TRA-dev now launches **Define new VM**, **Deploy defined VMs** and
 
 Implementation commit: `e779dfd`.
 
-Implementation commit: `3c25bf841ec401b554817fb5376189f3d7752bf3` (private `752b28a4792c4f66526a8f22568770894ce23b15`).
+Implementation commit: `f87eae35c5783684762c5e260c5d4e09c382f6a4` (private `752b28a4792c4f66526a8f22568770894ce23b15`).
 
 ## Remove the unused TRA-dev align and preflight jobs — 2026-12-20 22:10 CET
 
