@@ -10,6 +10,12 @@ archives with the `-legacy` suffix. Use the main names directly so clients
 do not depend on redirects. The runtime change is documentation only.
 This switch does not update existing AAP objects.
 
+Runtime documentation commit `f99e964` records the repository names.
+At 18:49 CET the user also required the main names for every AAP object.
+Private configuration commit `df60098` updates the source declarations and tests.
+The public runtime already uses the standard object names. The staging
+copies stay outside the standard import because two VM job names differ.
+
 ## Scope the rebuild VM check to the selected hypervisor — 2026-12-20 12:25 CET
 
 Workflow 100 selected ahva and passed the provider identity guard, but stopped
