@@ -11,6 +11,10 @@ inside the shared SSH transfer block. This keeps local tasks on their
 own interpreter and avoids installing another Python on the remote host.
 The approved package sources and image transfer method stay unchanged.
 
+Implementation `c4569a1` passed eleven isolated transfer cases and six
+inventory cases. The tests used simulated tools and an invalid runner
+Python path. They did not install a package or push to a real registry.
+
 ## Port the first-AAP setup playbook to main — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): "I dont want a feature branch. I want
