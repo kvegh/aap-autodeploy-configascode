@@ -93,6 +93,18 @@
       vars:
         base_cac: "{{ base_projects | selectattr('name', 'equalto', 'AutoDeploy CaC') | first }}"
 
+    - name: Verify that Base kept the synchronized and protected AutoDeploy variables
+      ansible.builtin.assert:
+        that: (deployed_inventory.variables | from_yaml) == expected_inventory.variables
+        quiet: true
+      vars:
+        deployed_inventory: "{{ base_inventories | selectattr('name', 'equalto', 'AutoDeploy') | first }}"
+        expected_inventory: >-
+          {{ controller_inventories | selectattr('organization', 'equalto', 'Default')
+             | selectattr('name', 'equalto', 'AutoDeploy') | first }}
+      when: controller_inventories is defined
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
     - name: Check both inventory labels after association
       ansible.builtin.assert:
         that: "'aap_base' in item.summary_fields.labels.results | map(attribute='name')"

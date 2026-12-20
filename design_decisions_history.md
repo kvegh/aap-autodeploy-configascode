@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Preserve the target AutoDeploy inventory during Base — 2026-12-20 23:09 CET
+
+The user requested a fix after a repeat Base run removed the SSH port.
+The inventory role writes the complete variables field. A project update
+alone cannot restore the synchronized settings.
+
+Agent choice — Runtime 1.45.0 reads the target inventory before dispatch.
+It preserves unmanaged values and replaces each declared field in full.
+A recursive merge could retain removed SSH keys. A forced source update
+could wait on the running job and would leave a gap before import.
+The source settings and the empty AAP Base inventory stay unchanged.
+
+Isolated Ansible checks covered first creation, empty and populated
+inventories, a repeat, template text and removal of old keys. Malformed
+YAML and a missing field on readback both failed as expected. The live
+Base check compares the stored variables with the merged definition.
+These local tests used simulated controller responses.
+
 ## Remove code that only the deleted source AAP used — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): remove this code "if no one else is

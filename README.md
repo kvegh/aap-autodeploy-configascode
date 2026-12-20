@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.44.0** removes the unused primary-secondary test, the retirement
+Version **1.45.0** keeps synchronized [inventory variables](#verify-deployed-base)
+when stage 70 reapplies Base. Use private AutoDeploy CaC 1.44.0.
+Version 1.44.0 removes the unused primary-secondary test, the retirement
 DNS review and the test retirement mode.
 Version 1.43.0 uses the [stored Base image](#base-execution-image)
 from Google Drive. Use private AutoDeploy CaC 1.44.0 with this runtime.
@@ -64,7 +66,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.44.0 runtime. Check the
+1. Use the private definitions for the 1.45.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -680,8 +682,10 @@ use case with the matching private configuration. Confirm that
 **70 AutoDeploy - AAP base content config** has **AutoDeploy - Hypervisor SSH** alongside
 the repository and Vault credentials. Sync **AutoDeploy Inventory from Git**
 to load `aap_base_ee`. A project sync alone does not attach credentials.
-After a Base refresh, sync the inventory before ad hoc work. Base replaces
-the inventory variables and the inventory source restores the Git values.
+Sync the inventory once before ad hoc work on a new target or one that
+lost its Git settings with older code. Stage 70 preserves existing Git
+values. It does not import missing ones. Keep inventory updates separate
+from the Base run so the two operations cannot overwrite each other.
 
 On a standard installation, stage 22 must already have configured rclone.
 Stage 70 installs `skopeo` from RHEL 9 x86_64 BaseOS and AppStream only.
@@ -1048,6 +1052,16 @@ Stage 70 verifies the deployed objects using the assigned AAP's existing
 Gateway token in memory. It verifies the update job and the installed
 selection survey against the catalog. The form must require a single
 choice and a target with no preselection. This check launches no use case.
+
+Stage 70 reads **AutoDeploy** in the target's **Default** organization.
+It keeps existing variables and replaces each protected field from the
+private definition in full. A new inventory starts with only the protected
+fields. The Git source supplies the other variables on its first sync.
+During stage 70 the test compares the saved inventory with the merged
+definition. To check a repeat run, sync **AutoDeploy Inventory from Git**
+first. Run Base again on the same authorized test target. Before another
+sync, check that `host_ssh_port`, `net_internal` and `aap_base_ee` remain
+available. The standalone test skips this comparison without the definition.
 
 To repeat only the read-only object checks, use the project's installed
 collections and a protected variables
