@@ -24,8 +24,6 @@
          'TRA-dev - Configure Linux MCP', 'TRA-dev - Configure Zabbix MCP']
     quiet: true
 
-- name: Verify the dedicated Codex login before any Hub or controller changes
-  ansible.builtin.import_tasks: tra-dev-codex-binding.yml
 
 - name: Supply Podman on the selected AAP before installing the template
   when: not ansible_check_mode

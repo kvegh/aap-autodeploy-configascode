@@ -85,5 +85,5 @@ entries, like the other use cases. The user accepts the security risk for now:
 - Cover this in the later security review. Decide there which jobs may read
   which secrets, and rotate the affected credentials (at least the Codex login
   and the TRA-dev SSH key).
-- The move itself waits for Vault access to the encrypted TRA-dev profile
-  (the user selects the access method).
+- The move is done (runtime 1.39.0, private 1.42.0). The security review and
+  rotation remain open.

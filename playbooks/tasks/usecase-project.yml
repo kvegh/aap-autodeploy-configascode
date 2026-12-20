@@ -84,46 +84,7 @@
   loop: "{{ usecase_variables | default({}) | select('match', '^vaulted_[a-zA-Z0-9_]+$') }}"
   no_log: true
 
-# Render TRA-dev's dedicated guest inventory and Machine credential from the
-# same protected profile that its VM preparation job validates again at launch.
-- name: Read the selected development profile for its prerequisite CaC
-  when: usecase_name == 'tra-dev'
-  no_log: true
-  block:
-    - name: Require the managed infrastructure stage before reading the profile
-      ansible.builtin.assert:
-        that:
-          - usecase_entry.repository == cac_repository
-          - usecase_entry.ref == cac_repository_ref
-          - usecase_stages == ['usecase-infra']
-        quiet: true
-
-    - name: Read the protected service owner for the selected TRA-dev import
-      ansible.builtin.import_tasks: access-inputs.yml
-
-    - name: Load the same protected settings as the VM deployment
-      ansible.builtin.import_tasks: tra-dev-profile-inputs.yml
-      vars:
-        tra_credentials: "{{ cac_scratch.path }}/credentials"
-
-    # filetree_read can skip an undefined file while keeping other objects.
-    # Require the profile values used by the dedicated guest CaC up front.
-    - name: Require the protected values used by the development CaC
-      ansible.builtin.assert:
-        that:
-          - tra_profile.agentic_target is string
-          - tra_profile.agentic_vm.ip is string
-          - tra_profile.agentic_ssh_private_key is string
-          - tra_profile.command_center_user is string
-          - tra_profile.command_center_revision == 'main'
-          - tra_profile.command_center_public_origin is string
-          - tra_profile.command_center_proxy_address is string
-          - tra_profile.command_center_shared_instructions_file is string
-        quiet: true
-
-    # This input belongs to the CCNG credential. The shared VM profile loader
-    # also runs inside other jobs, which must never receive the Codex login.
-    - name: Load only the selected deployment's Codex credential
-      ansible.builtin.import_tasks: tra-dev-codex-input.yml
-      vars:
-        tra_codex_file: "{{ cac_scratch.path | realpath }}/credentials/tra-dev-codex.yml"
+# Every use case's CaC may use the protected account names, for example
+# the service user of a guest it configures.
+- name: Read the protected account settings for the use case CaC
+  ansible.builtin.import_tasks: access-inputs.yml

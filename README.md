@@ -5,7 +5,8 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.38.0** offers choice lists in **Define new VM** and records
+Version **1.39.0** removes the TRA-dev special case from the use-case
+deployer. Version 1.38.0 offers choice lists in **Define new VM** and records
 guest IP addresses in the CMDB. Version 1.37.0 reads the TRA-dev hypervisor
 and guest connections from the inventory. Version 1.36.0 launches the Base
 VM jobs by name from TRA-dev. Version 1.35.0 removes the unused TRA-dev CaC
@@ -42,7 +43,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.38.0 runtime. Check the
+1. Use the private definitions for the 1.39.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -294,23 +295,23 @@ The prerequisite workflow runs two job templates in order.
 2. **Deploy Command Center NG for TRA-dev** uses CCNG's existing public
    `ansible/deploy_command_center.yml` on its `main` branch. It receives the
    dedicated **TRA-dev** inventory and Machine credential backed by the
-   same protected guest profile. It also receives **TRA-dev Codex login**
+   shared protected values. It also receives **TRA-dev Codex login**
    for that single guest. Only success of the first job enables
    this node. No temporary file or secret is passed as a workflow artifact.
 
-Use the paired private AutoDeploy CaC 1.22.1 with the unified VM map. Selecting TRA-dev
-loads `credentials/tra-dev-codex.yml` from that same revision. The file
-must contain only `vaulted_tra_dev_codex_auth_json`, an inline Vault-encrypted
-string containing a nonempty JSON object. Use the existing CaC Vault
-credential. Keep this value separate from the VM profile, shared settings
-and launch variables. Missing, plaintext or malformed input stops the import.
+Use the paired private AutoDeploy CaC 1.42.0. The TRA-dev use-case CaC reads
+its values like every other use case: the `vaulted_tra_dev_*` entries and
+`vaulted_linux_login` from `credentials/all_creds.yml`, and the protected
+account settings, which the deployer loads for every use case. The Codex login
+is `vaulted_tra_dev_codex_auth_json` in the same file. Every job that loads
+`all_creds.yml` can read it; the user accepted this until the security review
+in [TODO.md](TODO.md). The deployer has no TRA-dev special case (1.39.0).
 
 The existing configuration roles install the [AAP custom credential type](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/secure-assembly_controller_custom_credentials)
 before its credential. Both use the name **TRA-dev Codex login**.
 The required secret multiline field `auth_json` supplies the extra variable
 `command_center_codex_auth_json` only to **Deploy Command Center NG for
-TRA-dev**. AutoDeploy verifies the injector, the CCNG project, playbook,
-inventory, single-host limit and credential attachments before dispatch.
+TRA-dev**.
 On repeat deployment, `update_secrets: false` keeps the stored AAP login.
 Changing the Vault input alone does not rotate an existing credential.
 

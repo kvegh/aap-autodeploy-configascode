@@ -13,6 +13,8 @@
 - Update 2026-12-20 CET: findings 1 and 2 are implemented (runtime 1.35.0,
   user approval of simplification 2a).
 - Update 2026-12-20 CET: finding 7 is implemented (runtime 1.36.0).
+- Update 2026-12-20 CET: finding 13 is implemented (runtime 1.39.0, private
+  1.42.0): TRA-dev values moved to the shared secrets.
 - Update 2026-12-20 CET: finding 6 is implemented for the connection data
   (runtime 1.37.0, private 1.39.1, user approval 2026-12-20). The Define new
   VM re-check in the profile task remains.
