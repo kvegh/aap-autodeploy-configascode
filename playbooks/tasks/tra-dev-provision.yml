@@ -4,9 +4,26 @@
   vars:
     vm_login: "{{ tra_login }}"
 
-- name: Register a new guest only after validating all three launch forms
+# AAP drops a launch variable that its survey does not declare. Without
+# deploy_vm_name, Deploy defined VMs would create every missing VM, so
+# check this one survey field before anything changes. The other Base jobs
+# are launched by name; AAP itself rejects a missing template.
+- name: Require the VM name field in the Deploy defined VMs survey
+  ansible.builtin.assert:
+    that:
+      - tra_create_survey.spec | selectattr('variable', 'eq', 'deploy_vm_name') | list | length == 1
+    quiet: true
+  vars:
+    tra_create_survey: >-
+      {{ query('ansible.controller.controller_api', 'job_templates/' ~
+         (query('ansible.controller.controller_api', 'job_templates',
+                query_params={'organization__name': 'Default', 'name': 'Deploy defined VMs'},
+                expect_one=true, **tra_login) | first).id ~ '/survey_spec', **tra_login) | first }}
+  no_log: true
+
+- name: Register a new guest
   ansible.controller.job_launch:
-    name: "{{ tra_job_ids.define }}"
+    name: Define new VM
     extra_vars: "{{ tra_definition }}"
   register: tra_registration
   failed_when: tra_registration is failed or tra_registration.status | default('') != 'successful'
@@ -25,7 +42,7 @@
 
 - name: Create only the development VM
   ansible.controller.job_launch:
-    name: "{{ tra_job_ids.create }}"
+    name: Deploy defined VMs
     extra_vars:
       deploy_vm_name: "{{ tra_definition.define_vm_name }}"
   register: tra_creation
@@ -33,7 +50,7 @@
 
 - name: Complete RHEL preparation on the same VM
   ansible.controller.job_launch:
-    name: "{{ tra_job_ids.setup }}"
+    name: Configure RHEL OS
     extra_vars:
       vm_names: "{{ tra_definition.define_vm_name }}"
   register: tra_rhel

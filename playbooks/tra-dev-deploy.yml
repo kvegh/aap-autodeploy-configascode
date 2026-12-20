@@ -46,10 +46,6 @@
           - tra_optional_mcp is not defined or not (tra_linux_mcp | default(false) or tra_zabbix_mcp | default(false))
         quiet: true
 
-    - name: Check the shared jobs before any guest registration
-      ansible.builtin.include_tasks: tasks/tra-dev-jobs.yml
-      when: tra_optional_mcp is not defined
-
     - name: Prepare the development deployment and release its private files
       block:
         - name: Read the private inventory and encrypted profile at one revision

@@ -12,6 +12,7 @@
   remain open.
 - Update 2026-12-20 CET: findings 1 and 2 are implemented (runtime 1.35.0,
   user approval of simplification 2a).
+- Update 2026-12-20 CET: finding 7 is implemented (runtime 1.36.0).
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

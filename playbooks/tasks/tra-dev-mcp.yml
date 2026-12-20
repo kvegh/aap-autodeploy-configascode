@@ -1,6 +1,5 @@
 ---
-# Use the Gateway already authenticated by tra-dev-jobs.yml. Only render
-# the trusted CaC rules. Keep ansible-inventory output as data.
+# Use the local Gateway login of this job. Only render the trusted CaC rules. Keep ansible-inventory output as data.
 - name: Select the private MCP endpoint of the AAP running this job
   no_log: true
   vars:

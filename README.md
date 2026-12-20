@@ -5,7 +5,8 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.35.0** removes the unused TRA-dev CaC align and preflight jobs.
+Version **1.36.0** launches the Base VM jobs by name from TRA-dev.
+Version 1.35.0 removes the unused TRA-dev CaC align and preflight jobs.
 Version 1.34.0 removes the offline guard tests. Version 1.33.0 waits for
 Automation Hub before platform configuration.
 The runtime retains the single `vms` map per hypervisor from 1.22.1.
@@ -40,7 +41,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.35.0 runtime. Check the
+1. Use the private definitions for the 1.36.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile and trusted hypervisor connection.
@@ -278,6 +279,8 @@ only supplies the catalog choice; it never creates the development guest.
 The prerequisite workflow runs two job templates in order.
 
 1. **Deploy TRA-dev VM** uses **Define new VM** when registration is needed.
+   It launches the three Base VM jobs by name. It checks only that the
+   **Deploy defined VMs** form still has its VM name field.
    It verifies the inventory, runs **Deploy defined VMs** for that VM and
    runs **Configure RHEL OS**. Setup 0.11.0 prepares the guest and checks
    the [AAP MCP connections](#tra-dev-aap-connections). The caller sets `agentic_external_https: true`
