@@ -14,6 +14,16 @@ and push it to the target Hub without another AAP registry. The image
 can be downloaded before the push. The transfer method remains open.
 This template change does not replace the stage 70 sync.
 
+Implementation `67ab592`. Two test addresses produced repeatable
+renders. Removing the new location and its comment gave the original
+configuration byte for byte. NGINX was unavailable locally.
+
+The project pins `infra.aap_configuration` 4.11.1. Its Hub image role
+manages tags and its sync role needs a registry. The separate CoP EE
+Builder role runs a build before pushing. None accepts the extracted
+image directory as an upload input. Keep the existing CoP object
+configuration. Skopeo with digest preservation remains a proposal.
+
 ## Install the TRA-dev Podman collection through the Base project — 2026-12-20 21:42 CET
 
 The user approved simplification 2b, review finding 8, on 2026-12-20:
