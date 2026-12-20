@@ -1,5 +1,50 @@
 # Design decisions history
 
+## Define new VM choice lists and guest IPs in the CMDB — 2026-12-20 21:29 CET
+
+Requirements (2026-12-20, received through the coordinator as the user's
+request): the **Define new VM** survey offers single choices for the
+hypervisor (from the CMDB `hypervisors`), memory (2, 4, 8, 12, 16 or 20 GB;
+stored as `memory_mib`), the optional RHEL disk size (20, 40 or 60 GB) and
+the address range as `<name> - <start>-<end>` from
+`net_internal.address_ranges`. The IPv4 address stays a text input. The
+CMDB records the IP of each VM under `hypervisors.<hypervisor>.vms.<name>`.
+
+- Refresh timing (2026-12-20, relayed by the coordinator as a user-approved
+  requirement; this agent did not receive it from the user directly):
+  refresh the hypervisor and range lists when Base runs (stage 70) and after
+  each VM deployment (**Deploy defined VMs**, after its CMDB registration).
+  This replaces the first draft, which refreshed only at Base.
+- Implementation (runtime 1.36.0, private 1.39.0): the shared task
+  `playbooks/tasks/vm-define-choices.yml` builds both lists. Stage 70 and a
+  new last play of `vm-deploy.yml` use it; the latter applies the Base survey
+  definition with `ansible.controller.job_template`, following
+  `usecase-survey-update.yml`. **Deploy defined VMs** gets the existing
+  **AutoDeploy - AAP API** credential for this.
+- Agent choice: the memory variable is renamed from `define_vm_memory_mib`
+  to `define_vm_memory_gib`, because an AAP choice shows its stored value.
+  The playbook converts it with GiB × 1024. Labels use GiB, as the disk
+  size did.
+- Agent choice: deployment writes `ip` for generic guests in
+  `vm-cmdb-plan.yml` (RHEL `vm.ip`, Windows first NIC). Stage 30 writes it
+  for AAP reservations (`vm_address`), because that path owns AAP records.
+  Retirement already removes the whole entry. The existing CMDB entries were
+  backfilled from the VM definitions and the AAP address rule.
+- Removed checks that the choice lists make unnecessary: hypervisor
+  membership, memory and disk size format and limits, and the range name.
+  Kept: the free-text name, CPU, IPv4 and MAC checks and the Windows
+  "no disk size" rule.
+- Pending: TRA-dev passes `define_vm_memory_mib`, a plain range name and
+  text/integer type expectations. It needs a matching change; another
+  review stream owns those files.
+- Validation: syntax checks with test-only stub collections (the review host
+  lacks ansible.controller, community.libvirt and community.general), YAML
+  parse, local rendering of all choice lists and offline runs of
+  `vm-definition.yml` and `vm-cmdb-plan.yml` with sample answers. No AAP job
+  ran; the live survey and the refresh are unverified.
+
+Runtime implementation commit: `e281488612b0dc4e8c956cefaf63e9730d722134`.
+Private implementation commit: `1a8e641c0fcf02c10830e9527a11db0b41ff2de9`.
 ## Read the TRA-dev connections from the inventory — 2026-12-20 21:35 CET
 
 The user approved simplification 2b, review finding 6, on 2026-12-20:
