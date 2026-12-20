@@ -5,7 +5,10 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.45.0** keeps synchronized [inventory variables](#verify-deployed-base)
+Version **1.46.0** adds the [first-AAP setup](#set-up-the-first-aap-from-scratch)
+from the command line and shares the stage 40, 52, 60 and 70 tasks with it.
+Use private AutoDeploy CaC 1.45.0.
+Version 1.45.0 keeps synchronized [inventory variables](#verify-deployed-base)
 when stage 70 reapplies Base. Use private AutoDeploy CaC 1.44.0.
 Version 1.44.0 removes the unused primary-secondary test, the retirement
 DNS review and the test retirement mode.
@@ -66,7 +69,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.45.0 runtime. Check the
+1. Use the private definitions for the 1.46.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -709,7 +712,8 @@ for an assigned test guest with an empty Hub. Expect one upload, a
 matching digest and successful [Base checks](#verify-deployed-base).
 Repeat stage 70 for the same guest. Expect no download or upload.
 Check an authorized job that runs with the selected EE separately.
-Image-free bootstrap skips the entire transfer and keeps the vendor EE.
+For the [temporary first AAP](#set-up-the-first-aap-from-scratch) the
+runner downloads the archive and the play copies it to the AAP.
 
 The existing instance retirement removes that guest's Hub and proxy.
 It retains the shared hypervisor tools and Drive archive. Existing synced
@@ -1046,6 +1050,53 @@ The companion tests `check-install-bindings.yml`, `check-base-platform.yml`,
 `check-external-services.yml` and `check-vm-bindings.yml` use local sample
 data. They check configuration independently of the live installation.
 
+### Set up the first AAP from scratch
+
+`playbooks/configure-aap-from-scratch.yml` sets up the temporary first AAP
+when no source AAP exists. It runs from the command line on a supplied
+RHEL 9 host. With `aap_bootstrap_install=true` it registers the host with
+Red Hat when no BaseOS repository is enabled, prepares it as stage 40 does
+and runs the stage 52 installer without Lightspeed and MCP. It then applies
+stage 60, stage 70 and the AutoDeploy use case from their shared task
+files. This AAP gets no inventory, CMDB, DNS, proxy or creds file entry.
+It then deploys the managed AAPs through the normal workflows.
+
+The runner needs `ansible-playbook` with the collections of
+`collections/requirements.yml`, `rclone`, and access to GitHub, Google
+Drive and the host. The runner reaches the host by its name over SSH, as
+an account with sudo (add `-K` if sudo asks for a password), and over
+HTTPS. The installer signs the AAP certificates with the shared AutoDeploy
+CA. The runner must trust that CA, because all API calls verify TLS.
+
+Inputs:
+
+- `vm_fqdn`: host name of the AAP.
+- `cac_repository`, `cac_repository_ref`: private repository and ref, as
+  in the use case catalog.
+- `aap_bootstrap_git_file`: YAML file outside Git with
+  `counter_git_username` and `counter_git_token` (read access). Or
+  `cac_repository_path`, an existing private checkout.
+- `aap_bootstrap_install`: `true` to install first; the default
+  configures an AAP that is already installed.
+- Prompt: the Gateway administrator password. The installer sets it.
+  Use letters, digits and `-_.` only, because the installer inventory
+  is an INI file.
+- The Vault password through Ansible's usual source.
+
+```sh
+ansible-playbook -i localhost, playbooks/configure-aap-from-scratch.yml \
+  --vault-password-file /protected/vault-pass \
+  -e vm_fqdn=aap.example.com -e cac_repository=owner/private-repo \
+  -e cac_repository_ref=main -e aap_bootstrap_git_file=/protected/git.yml \
+  -e aap_bootstrap_install=true
+```
+
+The run ends with the Base checks of stage 70. Gateway shows tokens only
+once and nothing stores them, so the platform stage refuses a repeat on an
+AAP that has the two AutoDeploy tokens. To repeat, delete both tokens in the
+Gateway first. The last play removes the runner's temporary downloads.
+After a failure, remove the two reported temporary directories by hand.
+
 ### Verify deployed Base
 
 Stage 70 verifies the deployed objects using the assigned AAP's existing
@@ -1069,8 +1120,7 @@ file outside Git. Set `aap_hostname` to the explicit HTTPS Gateway URL
 and `aap_oauthtoken` to a Gateway token with read access to the controller
 objects and system settings. For a standard installation include the
 `aap_base_ee` mapping from the paired private inventory's
-`group_vars/all/images.yml`. For an image-free installation also supply
-`aap_bootstrap_image_free: true` and `aap_bootstrap_job_environment`.
+`group_vars/all/images.yml`.
 
 ```sh
 ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base-check.yml
@@ -1168,8 +1218,8 @@ Open steps (the step numbers are the ones the history uses):
 - [Deploy defined UseCases to AAP](#use-case-launcher) has a generic playbook and Base
   template. Base offers the two reviewed choices. The
   live use case test is pending.
-6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
-   2026-12-16; port open.
+6. Bootstrap port (`configure-aap-from-scratch.yml`): ported to main
+   2026-12-21 (user decision); live test on a supplied host pending.
 7. Use-case alignment: aiops and sniper move to the inventory model.
 8. Implement the [end-to-end test](#acceptance-tests) and finish the operator instructions.
 9. Swap of the repository names and end-to-end test.

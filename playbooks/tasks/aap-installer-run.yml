@@ -1,0 +1,63 @@
+---
+# Unpack the setup bundle and run the containerized installer with the
+# inventory rendered from this repository. Shared by 52-aap-install.yml and
+# configure-aap-from-scratch.yml; run with become on the AAP host after
+# tasks/aap-installer-host.yml. Rerunnable: the installer is designed to be
+# rerun.
+#
+# Required variables: aap_install_user, aap_installer_bundle,
+# aap_installer_sources_dir (holds the archive), aap_installer_dir,
+# aap_installer_timeout, the aap_installer_* values of the template,
+# vaulted_autodeploy_ca_key and vaulted_aap_installer.
+
+- name: Install AAP from the setup bundle
+  become: true
+  become_user: "{{ aap_install_user }}"
+  vars:
+    aap_installer_ca_cert: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
+    aap_installer_ca_key: "{{ aap_installer_dir }}/autodeploy-ca.key"
+  block:
+    # The bundle is unpacked once; a newer bundle comes with a new VM.
+    - name: Unpack the setup bundle
+      ansible.builtin.unarchive:
+        src: "{{ aap_installer_sources_dir }}/{{ aap_installer_bundle | basename }}"
+        dest: "{{ aap_installer_sources_dir }}"
+        remote_src: true
+        owner: "{{ aap_install_user }}"
+        group: "{{ aap_install_user }}"
+        creates: "{{ aap_installer_dir }}"
+      become_user: root
+
+    - name: Give the installer the shared AutoDeploy CA key
+      ansible.builtin.copy:
+        content: "{{ vaulted_autodeploy_ca_key }}"
+        dest: "{{ aap_installer_ca_key }}"
+        mode: "0600"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Write the installer inventory
+      ansible.builtin.template:
+        src: templates/aap-installer-inventory.j2
+        dest: "{{ aap_installer_dir }}/inventory"
+        mode: "0600"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    # The installer is an Ansible collection in the bundle; no module runs it.
+    # One automatic retry for vendor behaviour: on a rerun the installer can
+    # start recreated gateway containers outside systemd, which rejects the PID
+    # and aborts the installer although the services recover a second later.
+    # If it still fails after the retry, investigate deeper. no_log: the
+    # installer output can echo inventory secrets; its log is in the VM at
+    # <aap_installer_dir>/aap_install.log.
+    - name: Run the AAP installer
+      ansible.builtin.command:
+        argv: [ansible-playbook, -i, inventory, ansible.containerized_installer.install]
+        chdir: "{{ aap_installer_dir }}"
+      async: "{{ aap_installer_timeout }}"
+      poll: 30
+      register: _aap_installer_run
+      until: _aap_installer_run is succeeded
+      retries: 1
+      delay: 30
+      changed_when: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"

@@ -37,6 +37,10 @@
 [automationmetrics]
 {{ vm_fqdn }}
 
+{% if not aap_from_scratch | default(false) %}
+# The temporary first AAP (configure-aap-from-scratch.yml) gets only what
+# deploying the managed AAPs needs (user decision 2026-12-18): no Lightspeed,
+# no MCP server.
 # Ansible Lightspeed (intelligent assistant / chatbot). Golden image; its
 # settings match the intelligent assistant guide (extend guide p42;
 # AAP-advanced-features intelligent-assistant-setup.md).
@@ -49,6 +53,7 @@
 [ansiblemcp]
 {{ vm_fqdn }}
 
+{% endif %}
 # Installer-managed PostgreSQL on this host (history 2026-11-20;
 # install guide p37).
 [database]
@@ -84,8 +89,9 @@ ca_tls_key={{ aap_installer_ca_key }}
 
 # Gateway admin password: the installer sets the final password, no
 # rotation later (wf2-analysis 03-aap-install.md; private history
-# 2026-11-20 shared secret set); later stages log in with it.
-gateway_admin_password={{ vaulted_aap_installer.gateway_admin_password }}
+# 2026-11-20 shared secret set); later stages log in with it. The temporary
+# first AAP uses the password prompted by configure-aap-from-scratch.yml.
+gateway_admin_password={{ aap_base_password | default(vaulted_aap_installer.gateway_admin_password) }}
 # Gateway database on this host (all-in-one); password from the shared
 # secret set (install guide p111; private history 2026-11-20).
 gateway_pg_host={{ vm_fqdn }}
@@ -135,6 +141,7 @@ automationmetrics_pg_password={{ vaulted_aap_installer.automationmetrics_pg_pass
 automationmetrics_controller_read_pg_host={{ vm_fqdn }}
 automationmetrics_controller_read_pg_password={{ vaulted_aap_installer.automationmetrics_controller_read_pg_password }}
 
+{% if not aap_from_scratch | default(false) %}
 # MCP write operations (default false; extend guide p16-17). Golden image;
 # it was the AIOps demo's single write path, letting the AI client launch
 # job templates (AIOps archive docs/01-aap-mcp.md).
@@ -158,3 +165,4 @@ lightspeed_chatbot_model_api_key={{ vaulted_aap_installer.lightspeed_chatbot_mod
 # let the chatbot query and act on AAP (intelligent-assistant-setup.md).
 lightspeed_mcp_controller_enabled={{ aap_installer_lightspeed_mcp_controller_enabled | lower }}
 lightspeed_mcp_lightspeed_enabled={{ aap_installer_lightspeed_mcp_lightspeed_enabled | lower }}
+{% endif %}

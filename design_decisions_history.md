@@ -1,5 +1,55 @@
 # Design decisions history
 
+## Port the first-AAP setup playbook to main — 2026-12-21 CET
+
+User decision (2026-12-21, in chat): "I dont want a feature branch. I want
+that playbook to be able to set up AAP. In main I want it." This brings
+`configure-aap-from-scratch.yml` from the old branch `standalone-bootstrap-jpyi`
+onto main as a port, not a replay. The earlier user decisions of 2026-12-16
+and 2026-12-18 on that branch apply: temporary first AAP on a supplied RHEL
+host outside inventory, CMDB, DNS and proxy; direct SSH and HTTPS; local Git
+file and the existing Vault password file; prompted Gateway password; shared
+installer passwords and CA; registration only without package sources;
+explicit installation flag; Base image from Drive; no token rotation.
+
+Runtime 1.46.0:
+
+- The bodies of stages 40, 52 (installer run), 60 and 70 move into shared
+  task files (`aap-installer-host.yml`, `aap-installer-run.yml`,
+  `aap-platform-config.yml`, `aap-base-content-config.yml`). The stage
+  playbooks keep their target checks and the download. No task is copied.
+- The new playbook downloads the private repository once, optionally
+  installs AAP, then runs the shared stage 60 and 70 tasks and applies the
+  AutoDeploy use case with the existing use case tasks.
+- The installer inventory omits Lightspeed and MCP for the first AAP and
+  takes the prompted Gateway password.
+- Removed: the image-free mode of stage 70 and the Base check (replaced by
+  the Drive image), the `aap_cac_vault_secret` input and the local creds
+  file write of stage 60 (the first AAP stores no creds file).
+- Not ported from the branch: its 13 offline tests, its input and file
+  permission guards, its repository and clean-host checks, its token
+  preservation on repeat runs and its separate runner-side Skopeo upload.
+
+Agent choice — The runner downloads the installer and the Base image
+archive with rclone; the Drive configuration exists only during the
+download. The host runs the existing stage 70 Skopeo upload. Alternative:
+rclone from EPEL on the host, which changes the supplied host further.
+
+Agent choice — Stage 60 refuses a repeat on the first AAP when its two
+AutoDeploy tokens exist. Gateway shows tokens only once and nothing stores
+them; a repeat would add a second pair. Alternative (the branch): keep the
+stored credential inputs on a repeat, which needs conditional inputs in four
+private credential files. Pending user confirmation.
+
+Agent choice — Registration uses the certified `rhc` role, as for managed
+VMs, when no BaseOS repository is enabled.
+
+Validation: YAML parse of all files; `ansible-playbook --syntax-check` of the
+new playbook and stages 40, 52, 60 and 70 with local stub collections
+(names only, no module argument checks). ansible-lint and the real
+collections were not available. Not verified live: a run needs a supplied
+temporary RHEL host and separate approval. The managed stages were not rerun.
+
 ## Preserve the target AutoDeploy inventory during Base — 2026-12-20 23:09 CET
 
 The user requested a fix after a repeat Base run removed the SSH port.

@@ -1,0 +1,56 @@
+---
+# Prepare a RHEL host for the AAP installer: trust the shared AutoDeploy CA,
+# install the installer's packages, create the installer account with
+# passwordless sudo and lingering. Shared by 40-aap-vm-os-config.yml and
+# configure-aap-from-scratch.yml; run with become on the AAP host.
+# Rerunnable: every step converges.
+#
+# Required variables: autodeploy_ca_cert, vm_packages, aap_install_user.
+
+- name: Trust the shared AutoDeploy CA
+  ansible.builtin.copy:
+    content: "{{ autodeploy_ca_cert }}"
+    dest: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
+    owner: root
+    group: root
+    mode: "0644"
+  register: aap_installer_ca_anchor
+
+# No module rebuilds the RHEL trust store. Run it here, not in a handler,
+# so both callers have the new trust before the installer runs.
+- name: Rebuild the trust store
+  ansible.builtin.command:
+    argv: [update-ca-trust]
+  changed_when: true
+  when: aap_installer_ca_anchor is changed
+
+- name: Install the installer's packages
+  ansible.builtin.dnf:
+    name: "{{ vm_packages }}"
+    state: present
+
+# The installer's prerequisite: a dedicated non-root account with sudo
+# (install guide, "Prepare the Red Hat Enterprise Linux host"); it is
+# also the service account of the AAP containers.
+- name: Create the installer account
+  ansible.builtin.user:
+    name: "{{ aap_install_user }}"
+
+- name: Allow the installer account passwordless sudo
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/{{ aap_install_user }}"
+    owner: root
+    group: root
+    mode: "0440"
+    content: |
+      # Managed by aap-autodeploy-configascode
+      {{ aap_install_user }} ALL=(ALL) NOPASSWD: ALL
+    validate: /usr/sbin/visudo -cf %s
+
+# The installer runs through become_user, without a login session; with
+# lingering the account's systemd user instance (rootless podman, the
+# AAP container units) runs without one. No module enables lingering.
+- name: Let the installer account's services run without a login
+  ansible.builtin.command:
+    argv: [loginctl, enable-linger, "{{ aap_install_user }}"]
+    creates: "/var/lib/systemd/linger/{{ aap_install_user }}"

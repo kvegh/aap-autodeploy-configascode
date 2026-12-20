@@ -1,6 +1,7 @@
 ---
-# Only this block uses the selected hypervisor. Stage 22 already configured
-# rclone there. CoP has no upload for an existing image directory. See
+# Only this block uses the play host over SSH: the selected hypervisor, where
+# stage 22 already configured rclone, or the temporary first AAP itself.
+# CoP has no upload for an existing image directory. See
 # ../../README.md#base-execution-image for the command and digest requirements.
 - name: Ensure the target Hub has the pinned Base execution image
   connection: ssh
@@ -68,7 +69,17 @@
               - "{{ aap_base_ee.remote }}"
               - "{{ ee_work.path }}/image.tar"
           changed_when: true
+          when: not aap_from_scratch | default(false)
           no_log: "{{ autodeploy_no_log | default(false) }}"
+
+        # The temporary first AAP has no Drive access of its own;
+        # configure-aap-from-scratch.yml downloaded the archive on the runner.
+        - name: Copy the archive from the runner to the temporary first AAP
+          ansible.builtin.copy:
+            src: "{{ bootstrap_ee_archive }}"
+            dest: "{{ ee_work.path }}/image.tar"
+            mode: "0600"
+          when: aap_from_scratch | default(false)
 
         - name: Compute the archive checksum before extraction
           ansible.builtin.stat:

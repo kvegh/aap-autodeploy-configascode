@@ -22,9 +22,6 @@
 # types are applied. The download stays in the execution environment's
 # scratch directory, which goes away with the job.
 #
-# With aap_bootstrap_image_free true (bootstrap from scratch), the stage
-# skips the image transfer and leaves the existing default EE in place.
-#
 # Rerunnable: everything converges.
 #
 # Credentials: "AutoDeploy - CaC repository" (counter_git_username,
@@ -48,175 +45,20 @@
 # From credentials/: vaulted_aap_installer.gateway_admin_password, this AAP's
 # tokens (credentials/<vm_name>-creds.yml) and the secrets the trees refer to.
 # Given to the trees: aap_base_tokens (mcp).
+# The tasks are in tasks/aap-base-content-config.yml, shared with
+# configure-aap-from-scratch.yml.
 
 - name: Configure the base content of the new AAP
   hosts: hypervisors
   connection: local
   gather_facts: false
   become: false
-  vars:
-    # Base owns the shared jobs; optional AutoDeploy keeps its own label.
-    project_label: aap_base
-    aap_hostname: "https://{{ vm_fqdn }}"
-    aap_username: "{{ autodeploy_access.aap_base_user }}"
-    aap_password: "{{ aap_base_password | default(vaulted_aap_installer.gateway_admin_password) }}"
-    aap_validate_certs: true
-    aap_configuration_secure_logging: "{{ autodeploy_no_log | default(false) }}"
-    aap_configuration_async_dir: /tmp/.ansible_async  # empty default broke async_status ("could not find job") on ansible-core 2.20
-    controller_configuration_filetree_read_layout: create
-    dir_orgs_vars: "{{ cac_scratch.path }}/{{ aap_content_cac_dir }}"
-    aap_base_token_prefix: "vaulted_{{ vm_name | replace('-', '_') }}"
-    aap_base_tokens: >-
-      {{ aap_platform_current_tokens if aap_platform_current_tokens is defined
-         else {'hub': lookup('ansible.builtin.vars', aap_base_token_prefix ~ '_hub_token'),
-               'mcp': lookup('ansible.builtin.vars', aap_base_token_prefix ~ '_mcp_token')} }}
-  module_defaults:
-    # Defaults cover direct calls only; CoP roles supply their own login.
-    ansible.controller.execution_environment: &aap_login
-      aap_hostname: "{{ aap_hostname }}"
-      aap_username: "{{ aap_username }}"
-      aap_password: "{{ aap_password }}"
-      aap_validate_certs: "{{ aap_validate_certs }}"
-    ansible.controller.settings: *aap_login
-    group/ansible.hub.hub: *aap_login
-    # Without it, ansible.platform's action plugins (organization Default)
-    # read the login from the raw, untemplated play variables.
-    group/ansible.platform.gateway: *aap_login
   tasks:
     - name: Verify the assigned guest before accessing the public Gateway
       ansible.builtin.import_tasks: tasks/aap-config-target.yml
-      when: cac_repository_path is not defined
 
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
 
-    - name: Load account settings before resolving the Base login and inventory
-      ansible.builtin.import_tasks: tasks/access-inputs.yml
-
-    - name: Load the shared secrets and this AAP's tokens
-      ansible.builtin.include_vars:
-        file: "{{ cac_scratch.path }}/credentials/{{ item }}"
-      loop:
-        - all_creds.yml
-        - "{{ vm_name }}-creds.yml"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Read the base content tree
-      ansible.builtin.include_role:
-        name: infra.aap_configuration_extended.filetree_read
-
-    - name: Require image-free base data without custom image definitions
-      ansible.builtin.assert:
-        that:
-          - controller_execution_environments | default([]) | length == 0
-          - controller_credentials | selectattr('name', 'equalto', 'Automation Hub registry') | list | length == 0
-        fail_msg: Image-free bootstrap requires the matching private CaC without custom image or registry credential definitions.
-        quiet: true
-      when: aap_bootstrap_image_free | default(false) | bool
-
-    - name: Prepare the Base execution image before applying the controller definition
-      ansible.builtin.import_tasks: tasks/aap-base-ee.yml
-      when: not (aap_bootstrap_image_free | default(false) | bool)
-
-    - name: Apply the base content tree
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.dispatch
-
-    # The tree's only EE is the default; the setting takes its id.
-    - name: Look up the default EE
-      when: not (aap_bootstrap_image_free | default(false) | bool)
-      ansible.controller.execution_environment:
-        name: "{{ controller_execution_environments[0].name }}"
-        state: exists
-      register: aap_base_content_default_ee
-
-    - name: Make it the global default EE
-      when: not (aap_bootstrap_image_free | default(false) | bool)
-      ansible.controller.settings:
-        name: DEFAULT_EXECUTION_ENVIRONMENT
-        value: "{{ aap_base_content_default_ee.id }}"
-
-    # What the deployer project's sync needs; the CoP sync role would stop
-    # waiting after about 50 s here too.
-    - name: Sync the collection repositories from their remotes
-      ansible.hub.collection_repository_sync:
-        name: "{{ item.name }}"
-        wait: true
-        timeout: "{{ item.timeout }}"
-      loop: "{{ hub_collection_repositories }}"
-      loop_control:
-        label: "{{ item.name }}"
-
-    - name: Load the reviewed use cases for the Base selection form
-      ansible.builtin.include_vars:
-        file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
-        name: aap_base_cmdb
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Build the Define new VM choices from the CMDB and the internal network
-      ansible.builtin.import_tasks: tasks/vm-define-choices.yml
-
-    - name: Read the use case deployer tree
-      ansible.builtin.include_role:
-        name: infra.aap_configuration_extended.filetree_read
-      vars:
-        dir_orgs_vars: "{{ cac_scratch.path }}/{{ aap_deployer_cac_dir }}"
-
-    - name: Require image-free deployer bindings to use the selected existing environment
-      ansible.builtin.assert:
-        that:
-          - controller_projects | map(attribute='default_environment') | unique | list == [aap_bootstrap_job_environment]
-          - controller_templates | map(attribute='execution_environment') | unique | list == [aap_bootstrap_job_environment]
-        fail_msg: Image-free bootstrap requires project and job bindings to the explicitly selected existing vendor EE.
-        quiet: true
-      when: aap_bootstrap_image_free | default(false) | bool
-
-    - name: Add the project label to the deployer's objects
-      ansible.builtin.import_tasks: tasks/project-label-add.yml
-
-    # CoP replaces the full variable map. Keep the target's Git inputs and
-    # replace each protected field as a whole, including removed SSH keys.
-    - name: Preserve synchronized variables on the target AutoDeploy inventory
-      ansible.builtin.set_fact:
-        controller_inventories: >-
-          {{ controller_inventories | reject('equalto', managed_inventory) | list
-             + [managed_inventory | combine({'variables': current_vars | combine(managed_inventory.variables)})] }}
-      vars:
-        managed_inventory: >-
-          {{ controller_inventories | selectattr('organization', 'equalto', 'Default')
-             | selectattr('name', 'equalto', 'AutoDeploy') | first }}
-        current_vars: >-
-          {{ query('ansible.controller.controller_api', 'inventories',
-                   query_params={'organization__name': managed_inventory.organization, 'name': managed_inventory.name},
-                   host=aap_hostname, aap_token=aap_base_tokens.mcp, verify_ssl=true)
-             | map(attribute='variables') | first | default('{}', true) | from_yaml }}
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    # The project's first sync installs its collections (about 6 min on v30,
-    # 14 min on v31); the CoP wait (50 polls) at 30 s per poll covers 1500 s.
-    - name: Apply the use case deployer tree
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.dispatch
-      vars:
-        controller_configuration_projects_async_delay: 30
-        aap_configuration_dispatcher_roles:
-          - {role: controller_labels, var: controller_labels, tags: labels}
-          - {role: controller_inventories, var: controller_inventories, tags: inventories}
-          - {role: controller_projects, var: controller_projects, tags: projects}
-          - {role: controller_inventory_sources, var: controller_inventory_sources, tags: inventory_sources}
-          - {role: controller_job_templates, var: controller_templates, tags: job_templates}
-          - {role: controller_workflow_job_templates, var: controller_workflows, tags: workflow_job_templates}
-
-    - name: Associate the project label with the deployer's inventories
-      ansible.builtin.import_tasks: tasks/project-label-inventories.yml
-      vars:
-        project_label_token: "{{ aap_base_tokens.mcp }}"
-
-    - name: Verify the deployed Base objects with the new platform token
-      ansible.builtin.import_tasks: ../tests/tasks/check-deployed-base.yml
-      vars:
-        aap_oauthtoken: "{{ aap_base_tokens.mcp }}"
-
-    - name: Verify the launcher on a new AAP without selecting an optional use case
-      ansible.builtin.import_tasks: ../tests/tasks/check-empty-launch.yml
-      when: aap_base_cmdb.usecase_catalog == {}
+    - name: Apply the shared base content configuration
+      ansible.builtin.import_tasks: tasks/aap-base-content-config.yml

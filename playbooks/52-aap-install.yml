@@ -2,8 +2,10 @@
 # Install AAP on the prepared VM of a deployment version and publish it
 # through the hypervisor's nginx: unpack the setup bundle (copied in by vm-deploy
 # through vm.copy_in), run the containerized installer with an inventory rendered from this
-# repository, add the inference model registration the installer omits, write
-# the AAP vhost on the hypervisor and prove the public URL answers.
+# repository (tasks/aap-installer-run.yml, shared with
+# configure-aap-from-scratch.yml), add the inference model registration the
+# installer omits, write the AAP vhost on the hypervisor and prove the public
+# URL answers.
 #
 # The installer secrets come from the private repository's
 # credentials/all_creds.yml, downloaded into the execution environment's scratch directory at run time
@@ -124,9 +126,6 @@
   become: true
   become_user: "{{ aap_install_user }}"
   gather_facts: false
-  vars:
-    aap_installer_ca_cert: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
-    aap_installer_ca_key: "{{ aap_installer_dir }}/autodeploy-ca.key"
   handlers:
     - name: Restart repaired Lightspeed chatbot
       ansible.builtin.systemd_service:
@@ -141,51 +140,8 @@
         file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
-    # The bundle is unpacked once; a newer bundle comes with a new VM.
-    - name: Unpack the setup bundle
-      ansible.builtin.unarchive:
-        src: "{{ aap_installer_sources_dir }}/{{ aap_installer_bundle | basename }}"
-        dest: "{{ aap_installer_sources_dir }}"
-        remote_src: true
-        owner: "{{ aap_install_user }}"
-        group: "{{ aap_install_user }}"
-        creates: "{{ aap_installer_dir }}"
-      become: true
-      become_user: root
-
-    - name: Give the installer the shared AutoDeploy CA key
-      ansible.builtin.copy:
-        content: "{{ vaulted_autodeploy_ca_key }}"
-        dest: "{{ aap_installer_ca_key }}"
-        mode: "0600"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Write the installer inventory
-      ansible.builtin.template:
-        src: templates/aap-installer-inventory.j2
-        dest: "{{ aap_installer_dir }}/inventory"
-        mode: "0600"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    # The installer is an Ansible collection in the bundle; no module runs it.
-    # One automatic retry for vendor behaviour: on a rerun the installer can
-    # start recreated gateway containers outside systemd, which rejects the PID
-    # and aborts the installer although the services recover a second later.
-    # If it still fails after the retry, investigate deeper. no_log: the
-    # installer output can echo inventory secrets; its log is in the VM at
-    # <aap_installer_dir>/aap_install.log.
-    - name: Run the AAP installer
-      ansible.builtin.command:
-        argv: [ansible-playbook, -i, inventory, ansible.containerized_installer.install]
-        chdir: "{{ aap_installer_dir }}"
-      async: "{{ aap_installer_timeout }}"
-      poll: 30
-      register: _aap_installer_run
-      until: _aap_installer_run is succeeded
-      retries: 1
-      delay: 30
-      changed_when: true
-      no_log: "{{ autodeploy_no_log | default(false) }}"
+    - name: Install AAP from the staged bundle
+      ansible.builtin.import_tasks: tasks/aap-installer-run.yml
 
     - name: Add the inference model registration the installer omits
       when: aap_installer_lightspeed_chatbot_default_provider in ['openai', 'azure']

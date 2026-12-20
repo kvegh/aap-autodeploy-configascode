@@ -31,172 +31,20 @@
 # vaulted_redhat_subscription_client_id and _secret, vaulted_cac_vault_password
 # (to encrypt the tokens) and the secrets the tree refers to.
 # Given to the tree: aap_base_tokens (hub), cac_scratch (the download).
-# Optional, for the image-free bootstrap from scratch: aap_base_password and
-# aap_cac_vault_secret (replace the vault values above).
+# The tasks are in tasks/aap-platform-config.yml, shared with
+# configure-aap-from-scratch.yml.
 
 - name: Configure the platform of the new AAP
   hosts: hypervisors
   connection: local
   gather_facts: false
   become: false
-  vars:
-    aap_hostname: "https://{{ vm_fqdn }}"
-    aap_username: "{{ autodeploy_access.aap_base_user }}"
-    aap_password: "{{ aap_base_password | default(vaulted_aap_installer.gateway_admin_password) }}"
-    aap_validate_certs: true
-    # The token module also sets the fact aap_token, which the CoP roles would
-    # take as their login. This play variable outranks the fact and keeps the
-    # password login.
-    aap_token: ""
-    aap_configuration_secure_logging: "{{ autodeploy_no_log | default(false) }}"
-    aap_configuration_async_dir: /tmp/.ansible_async  # empty default broke async_status ("could not find job") on ansible-core 2.20
-    controller_configuration_filetree_read_layout: create
-    dir_orgs_vars: "{{ cac_scratch.path }}/{{ aap_config_cac_dir }}"
-    redhat_subscription_client_id: "{{ vaulted_redhat_subscription_client_id }}"
-    redhat_subscription_client_secret: "{{ vaulted_redhat_subscription_client_secret }}"
-    aap_platform_vault_secret: "{{ aap_cac_vault_secret | default(vaulted_cac_vault_password) }}"
-    aap_platform_creds_path: "credentials/{{ vm_name }}-creds.yml"
-    aap_platform_token_prefix: "vaulted_{{ vm_name | replace('-', '_') }}"
-    aap_base_tokens: >-
-      {{ {'hub': aap_platform_hub_token.token, 'mcp': aap_platform_mcp_token.token}
-         if aap_platform_hub_token is changed
-         else {'hub': lookup('ansible.builtin.vars', aap_platform_token_prefix ~ '_hub_token'),
-               'mcp': lookup('ansible.builtin.vars', aap_platform_token_prefix ~ '_mcp_token')} }}
-  module_defaults:
-    # CoP controller roles pass their login explicitly. Limit defaults to
-    # this play's Gateway calls; the broad controller group loads old RBAC.
-    group/ansible.platform.gateway:
-      aap_hostname: "{{ aap_hostname }}"
-      aap_username: "{{ aap_username }}"
-      aap_password: "{{ aap_password }}"
-      aap_validate_certs: "{{ aap_validate_certs }}"
   tasks:
     - name: Verify the assigned guest before accessing the public Gateway
       ansible.builtin.import_tasks: tasks/aap-config-target.yml
-      when: cac_repository_path is not defined
-
-    # Gateway login can succeed while Hub still returns 503 after reboot.
-    # The Hub collection manages objects but does not check this public route.
-    - name: Wait for Automation Hub through the public Gateway
-      ansible.builtin.uri:
-        url: "{{ aap_hostname }}/api/galaxy/status/healthz"
-        use_netrc: false
-        follow_redirects: none
-        validate_certs: "{{ aap_validate_certs }}"
-        timeout: 10
-      register: aap_hub_health
-      until: aap_hub_health.status | default(-1) == 200
-      retries: "{{ aap_public_ping_retries | default(60) }}"
-      delay: 10
 
     - name: Download the private repository
       ansible.builtin.import_tasks: tasks/private-repository-download.yml
 
-    - name: Load the protected login before creating the first Gateway tokens
-      ansible.builtin.import_tasks: tasks/access-inputs.yml
-
-    - name: Load the shared secrets
-      ansible.builtin.include_vars:
-        file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Look for this AAP's creds file
-      ansible.builtin.stat:
-        path: "{{ cac_scratch.path }}/{{ aap_platform_creds_path }}"
-      register: aap_platform_creds_file
-
-    - name: Load this AAP's existing tokens
-      ansible.builtin.include_vars:
-        file: "{{ cac_scratch.path }}/{{ aap_platform_creds_path }}"
-      when: aap_platform_creds_file.stat.exists
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Create this AAP's tokens and store them in its creds file
-      when: not aap_platform_creds_file.stat.exists
-      block:
-        - name: Create the Gateway token for this AAP's own hub
-          ansible.platform.token:
-            description: Galaxy and registry credentials for this AAP's own hub
-            scope: read
-          register: aap_platform_hub_token
-          no_log: "{{ autodeploy_no_log | default(false) }}"
-
-        - name: Create the Gateway token for MCP clients
-          ansible.platform.token:
-            description: MCP clients
-            scope: write
-          register: aap_platform_mcp_token
-          no_log: "{{ autodeploy_no_log | default(false) }}"
-
-        # "| string": ansible-core 2.16 does not take an inline vault value as
-        # the filter's secret.
-        - name: Build the creds file with the encrypted tokens
-          ansible.builtin.set_fact:
-            aap_platform_creds_content: |
-              ---
-              # Secrets of {{ vm_name }}: its Gateway tokens, created by stage 60.
-              {{ aap_platform_token_prefix }}_hub_token: !vault |
-                {{ aap_platform_hub_token.token | ansible.builtin.vault(aap_platform_vault_secret | string, vault_id='cac') | trim | indent(2) }}
-              {{ aap_platform_token_prefix }}_mcp_token: !vault |
-                {{ aap_platform_mcp_token.token | ansible.builtin.vault(aap_platform_vault_secret | string, vault_id='cac') | trim | indent(2) }}
-          no_log: "{{ autodeploy_no_log | default(false) }}"
-
-        # Token creation is not idempotent: a failed write must be visible
-        # with its HTTP status, without exposing the request.
-        - name: Create the creds file in the private repository
-          ansible.builtin.uri:
-            url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ aap_platform_creds_path }}"
-            method: PUT
-            url_username: "{{ counter_git_username }}"
-            url_password: "{{ counter_git_token }}"
-            force_basic_auth: true
-            headers:
-              Accept: application/vnd.github+json
-              X-GitHub-Api-Version: "2022-11-28"
-            body_format: json
-            body:
-              message: "Store the tokens of {{ vm_name }}"
-              branch: "{{ cac_repository_ref }}"
-              content: "{{ aap_platform_creds_content | b64encode }}"
-            timeout: 30
-          register: aap_platform_creds_save
-          changed_when: true
-          failed_when: false
-          no_log: "{{ autodeploy_no_log | default(false) }}"
-
-        - name: Require the creds file to be created
-          ansible.builtin.assert:
-            that: aap_platform_creds_save.status | default(-1) | int == 201
-            fail_msg: >-
-              The creds file was not created (HTTP {{ aap_platform_creds_save.status | default(-1) }}).
-              Check the private repository and this AAP's Gateway tokens before retrying.
-            quiet: true
-
-        - name: Write the creds file into the selected local path too
-          ansible.builtin.copy:
-            content: "{{ aap_platform_creds_content }}"
-            dest: "{{ cac_scratch.path }}/{{ aap_platform_creds_path }}"
-            mode: "0600"
-          when: cac_repository_path is defined
-          no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Retain this run's tokens for the following standalone base stage
-      ansible.builtin.set_fact:
-        aap_platform_current_tokens: "{{ aap_base_tokens }}"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Load the subscription settings of the platform tree
-      ansible.builtin.include_vars:
-        file: "{{ dir_orgs_vars }}/controller_license.yaml"
-
-    - name: Attach the AAP subscription
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.controller_license
-
-    - name: Read the platform tree
-      ansible.builtin.include_role:
-        name: infra.aap_configuration_extended.filetree_read
-
-    - name: Apply the platform tree
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.dispatch
+    - name: Apply the shared platform configuration
+      ansible.builtin.import_tasks: tasks/aap-platform-config.yml

@@ -1,0 +1,273 @@
+---
+# Set up the temporary first AAP from the command line, when no source AAP
+# exists (user decisions 2026-12-16 and 2026-12-18): optionally install AAP
+# on a supplied RHEL 9 host, then apply the same platform configuration
+# (stage 60), Base content (stage 70) and the AutoDeploy use case as on a
+# managed AAP. The stages run from their shared task files. Nothing about
+# this AAP is stored: no CaC inventory, CMDB, DNS, proxy or creds file entry.
+# It then deploys the managed AAPs through the normal workflows.
+#
+# Not idempotent as a whole: Gateway shows its tokens only once and nothing
+# stores them, so stage 60 refuses a repeat (see tasks/aap-platform-config.yml).
+# Check mode is not supported.
+#
+# Run it on a computer with rclone, access to GitHub, Google Drive and the
+# host. Usage and inputs: README.md, "Set up the first AAP from scratch".
+#
+# Extra variables:
+#   vm_fqdn                  name of the host; the runner reaches it by this
+#                            name over SSH (account with sudo) and HTTPS
+#   cac_repository, cac_repository_ref
+#                            private repository and ref, as in the catalog
+#   aap_bootstrap_git_file   YAML file outside Git with counter_git_username
+#                            and counter_git_token (read access); not needed
+#                            with cac_repository_path (an existing checkout)
+#   aap_bootstrap_install    true: register the host when BaseOS is missing
+#                            and install AAP first; default false configures
+#                            an existing AAP
+# Prompted: aap_base_password, the Gateway administrator password.
+# Vault password: Ansible's own source (--vault-password-file or ansible.cfg).
+
+- name: Prepare the run on the runner
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_prompt:
+    - name: aap_base_password
+      prompt: Gateway administrator password of the AAP
+      private: true
+      unsafe: true
+  tasks:
+    - name: Mark the run and keep the password for the following plays
+      ansible.builtin.set_fact:
+        aap_from_scratch: true
+        aap_base_password: "{{ aap_base_password }}"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Read the Git login for the private repository download
+      ansible.builtin.include_vars:
+        file: "{{ aap_bootstrap_git_file }}"
+      when: cac_repository_path is not defined
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Download the private repository
+      ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+    - name: Create a private work directory for the Drive downloads
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .bootstrap
+      register: bootstrap_work
+
+    - name: Add the supplied host for the following plays
+      ansible.builtin.add_host:
+        name: "{{ vm_fqdn }}"
+        groups: bootstrap_aap
+        aap_from_scratch: true
+        aap_base_password: "{{ aap_base_password }}"
+        cac_scratch: "{{ cac_scratch }}"
+        bootstrap_ee_archive: "{{ bootstrap_work.path }}/ee-image.tar"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+# include_vars outranks play and block variables. Skip project.yml: its
+# AutoDeploy label must not replace Base's label in the shared stage 70 tasks.
+- name: Load the private inventory values and secrets
+  hosts: localhost:bootstrap_aap
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Load the shared inventory values
+      ansible.builtin.include_vars:
+        dir: "{{ cac_scratch.path }}/inventory/group_vars/all"
+        ignore_files: [project.yml]
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Load the shared secrets
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Load the protected account settings
+      ansible.builtin.import_tasks: tasks/access-inputs.yml
+
+# The host has no Drive access of its own. The Drive login exists on the
+# runner only during the downloads.
+- name: Download the installer and the Base image on the runner
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    bootstrap_rclone_conf: "{{ bootstrap_work.path }}/rclone.conf"
+    bootstrap_bundle: "{{ images_download | selectattr('dest', 'equalto', aap_installer_bundle) | first }}"
+    bootstrap_downloads: >-
+      {{ [{'remote': aap_base_ee.remote, 'dest': bootstrap_work.path ~ '/ee-image.tar'}]
+         + ([{'remote': bootstrap_bundle.remote, 'dest': bootstrap_work.path ~ '/' ~ aap_installer_bundle | basename}]
+            if aap_bootstrap_install | default(false) | bool else []) }}
+  tasks:
+    - name: Download with the existing Drive configuration
+      block:
+        - name: Stage the Drive configuration
+          ansible.builtin.copy:
+            content: "{{ vaulted_controller_credentials_google_drive_rclone_conf }}"
+            dest: "{{ bootstrap_rclone_conf }}"
+            mode: "0600"
+          no_log: "{{ autodeploy_no_log | default(false) }}"
+          diff: false
+
+        # No rclone module exists.
+        - name: Download each archive
+          ansible.builtin.command:
+            argv: [rclone, --config, "{{ bootstrap_rclone_conf }}", copyto, "{{ item.remote }}", "{{ item.dest }}"]
+            creates: "{{ item.dest }}"
+          loop: "{{ bootstrap_downloads }}"
+          loop_control:
+            label: "{{ item.dest | basename }}"
+      always:
+        - name: Remove the Drive configuration
+          ansible.builtin.file:
+            path: "{{ bootstrap_rclone_conf }}"
+            state: absent
+
+    # Stage 70 checks the Base image archive on the host before the upload.
+    - name: Compute the installer checksum
+      ansible.builtin.stat:
+        path: "{{ bootstrap_work.path }}/{{ aap_installer_bundle | basename }}"
+        checksum_algorithm: sha256
+      register: bootstrap_bundle_file
+      when: aap_bootstrap_install | default(false) | bool
+
+    - name: Require the pinned installer
+      ansible.builtin.assert:
+        that: bootstrap_bundle_file.stat.checksum == bootstrap_bundle.sha256 | lower
+        fail_msg: The downloaded installer does not match its pinned SHA-256.
+        quiet: true
+      when: aap_bootstrap_install | default(false) | bool
+
+- name: Install AAP on the supplied host
+  hosts: bootstrap_aap
+  become: true
+  gather_facts: false
+  vars:
+    aap_install_user: "{{ autodeploy_access.aap_install_user }}"
+    aap_installer_postgresql_admin_username: "{{ autodeploy_access.aap_installer_postgresql_admin_username }}"
+  tasks:
+    - name: Install only when selected
+      when: aap_bootstrap_install | default(false) | bool
+      block:
+        - name: List the enabled package repositories
+          ansible.builtin.command:
+            argv: [dnf, -q, repolist, --enabled]
+          register: bootstrap_repolist
+          changed_when: false
+
+        # Register only a host without package sources (user decision
+        # 2026-12-18); the same certified role as the managed VMs.
+        - name: Register the host with Red Hat
+          ansible.builtin.include_role:
+            name: redhat.rhel_system_roles.rhc
+          vars:
+            rhc_organization: "{{ vaulted_controller_credentials_red_hat_subscription_org_id }}"
+            rhc_auth:
+              activation_keys:
+                keys:
+                  - "{{ vaulted_controller_credentials_red_hat_subscription_activation_key }}"
+          when: bootstrap_repolist.stdout is not search('baseos')
+          no_log: "{{ autodeploy_no_log | default(false) }}"
+
+        - name: Prepare the host for the installer
+          ansible.builtin.import_tasks: tasks/aap-installer-host.yml
+
+        - name: Create the installer source directory
+          ansible.builtin.file:
+            path: "{{ aap_installer_sources_dir }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Copy the verified installer to the host
+          ansible.builtin.copy:
+            src: "{{ hostvars.localhost.bootstrap_work.path }}/{{ aap_installer_bundle | basename }}"
+            dest: "{{ aap_installer_sources_dir }}/{{ aap_installer_bundle | basename }}"
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Run the installer
+          ansible.builtin.import_tasks: tasks/aap-installer-run.yml
+
+- name: Configure the platform of the AAP
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    aap_config_cac_dir: aap-config
+  tasks:
+    - name: Apply the shared platform configuration
+      ansible.builtin.import_tasks: tasks/aap-platform-config.yml
+
+# The play host is the AAP itself: the Base image upload runs on it over
+# SSH, everything else locally. A separate host keeps the facts of the
+# platform play out of the CoP reader.
+- name: Configure the base content and AutoDeploy on the AAP
+  hosts: bootstrap_aap
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    aap_content_cac_dir: aap-content/base
+    aap_deployer_cac_dir: aap-content/usecase-deployer
+    aap_platform_current_tokens: "{{ hostvars.localhost.aap_platform_current_tokens }}"
+    aap_configuration_async_dir: /tmp/.ansible_async
+    controller_configuration_filetree_read_layout: create
+  tasks:
+    - name: Apply the shared base content configuration
+      ansible.builtin.import_tasks: tasks/aap-base-content-config.yml
+
+    # As the use case launcher does, without a CMDB assignment: this AAP
+    # has no record. AutoDeploy has only an aap-content stage.
+    - name: Load the secrets for the use case CaC
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
+        name: usecase_secrets
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    # usecase_resources: usecase-apply.yml clears these Base objects first.
+    - name: Bind AutoDeploy to this AAP and its new write token
+      ansible.builtin.set_fact:
+        usecase_name: aap_autodeploy
+        usecase_entry: "{{ aap_base_cmdb.usecase_catalog.aap_autodeploy }}"
+        usecase_resources: >-
+          {{ controller_configuration_filetree_read_tasks | map(attribute='var')
+             | intersect(query('ansible.builtin.varnames', '.')) }}
+        aap_hostname: "https://{{ vm_fqdn }}"
+        aap_token: "{{ aap_platform_current_tokens.mcp }}"
+        hub_token: "{{ aap_platform_current_tokens.mcp }}"
+        aap_validate_certs: true
+        aap_configuration_secure_logging: "{{ autodeploy_no_log | default(false) }}"
+        project_label: "{{ aap_base_cmdb.usecase_catalog.aap_autodeploy.project_label }}"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Read the AutoDeploy project
+      ansible.builtin.import_tasks: tasks/usecase-project.yml
+
+    - name: Apply the AutoDeploy stages
+      ansible.builtin.include_tasks: tasks/usecase-apply.yml
+      vars:
+        dir_orgs_vars: "{{ usecase_root }}/{{ usecase_stage }}"
+      loop: "{{ usecase_stages }}"
+      loop_control:
+        loop_var: usecase_stage
+
+# Runs only after success. After a failure, remove the two directories the
+# run reports (private repository download and Drive downloads) by hand.
+- name: Remove the run's temporary files on the runner
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Remove the downloads
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ [bootstrap_work.path] + ([cac_downloaded_scratch.path] if cac_downloaded_scratch.path is defined else []) }}"

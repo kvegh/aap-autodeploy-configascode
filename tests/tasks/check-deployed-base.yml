@@ -5,7 +5,7 @@
       host: "{{ aap_hostname }}"
       aap_token: "{{ aap_oauthtoken }}"
       verify_ssl: true
-    base_ee_name: "{{ aap_bootstrap_job_environment if aap_bootstrap_image_free | default(false) | bool else 'ee-proj-aap-cac' }}"
+    base_ee_name: ee-proj-aap-cac
     base_jobs:
       Deploy defined UseCases to AAP:
         playbook: playbooks/usecase-deploy.yml
@@ -112,14 +112,13 @@
       loop: "{{ base_inventories }}"
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
-    - name: Verify the target Hub image and global default for a standard installation
+    - name: Verify the target Hub image and global default
       ansible.builtin.assert:
         that:
           - base_ee.image == (aap_hostname | urlsplit('hostname')) ~ '/' ~ aap_base_ee.repository ~ '@' ~ aap_base_ee.digest
           - >-
             (query('ansible.controller.controller_api', 'settings/system', **base_login) | first).DEFAULT_EXECUTION_ENVIRONMENT == base_ee.id
         quiet: true
-      when: not (aap_bootstrap_image_free | default(false) | bool)
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Verify each job template's playbook, inventory, credentials and label

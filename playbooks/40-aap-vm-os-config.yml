@@ -3,7 +3,8 @@
 # AAP installer: trust the shared AutoDeploy CA, resolve the VM's name locally,
 # create the installer account with passwordless sudo and lingering, install
 # the packages the installer needs. Registration, root growth and the package
-# update happened before, in vm-setup-rhel.yml. Rerunnable: every step
+# update happened before, in vm-setup-rhel.yml. The host preparation is
+# shared with configure-aap-from-scratch.yml. Rerunnable: every step
 # converges.
 #
 # The AAP VM is a host of the CaC inventory (file inventory/vms/<vm_name>.yml,
@@ -24,22 +25,7 @@
   hosts: "{{ vm_names }}"
   become: true
   gather_facts: false
-  handlers:
-    # No module rebuilds the RHEL trust store.
-    - name: Rebuild the trust store
-      ansible.builtin.command:
-        argv: [update-ca-trust]
-      changed_when: true
   tasks:
-    - name: Trust the shared AutoDeploy CA
-      ansible.builtin.copy:
-        content: "{{ autodeploy_ca_cert }}"
-        dest: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
-        owner: root
-        group: root
-        mode: "0644"
-      notify: Rebuild the trust store
-
     # Public DNS points the VM's name at the hypervisor; on the VM it must
     # resolve to the VM itself.
     - name: Resolve the VM's name to the VM
@@ -47,33 +33,5 @@
         path: /etc/hosts
         line: "{{ ansible_host }} {{ vm_fqdn }} {{ vm_name }}"
 
-    - name: Install the installer's packages
-      ansible.builtin.dnf:
-        name: "{{ vm_packages }}"
-        state: present
-
-    # The installer's prerequisite: a dedicated non-root account with sudo
-    # (install guide, "Prepare the Red Hat Enterprise Linux host"); it is
-    # also the service account of the AAP containers.
-    - name: Create the installer account
-      ansible.builtin.user:
-        name: "{{ aap_install_user }}"
-
-    - name: Allow the installer account passwordless sudo
-      ansible.builtin.copy:
-        dest: "/etc/sudoers.d/{{ aap_install_user }}"
-        owner: root
-        group: root
-        mode: "0440"
-        content: |
-          # Managed by aap-autodeploy-configascode
-          {{ aap_install_user }} ALL=(ALL) NOPASSWD: ALL
-        validate: /usr/sbin/visudo -cf %s
-
-    # The installer runs through become_user, without a login session; with
-    # lingering the account's systemd user instance (rootless podman, the
-    # AAP container units) runs without one. No module enables lingering.
-    - name: Let the installer account's services run without a login
-      ansible.builtin.command:
-        argv: [loginctl, enable-linger, "{{ aap_install_user }}"]
-        creates: "/var/lib/systemd/linger/{{ aap_install_user }}"
+    - name: Prepare the host for the installer
+      ansible.builtin.import_tasks: tasks/aap-installer-host.yml
