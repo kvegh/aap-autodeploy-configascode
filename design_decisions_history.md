@@ -10,6 +10,12 @@ existing public retry count and ten-second delay. A fixed sleep would
 delay healthy installations and could end before Hub is ready.
 Keep the probe after the guest check in the normal configuration workflow.
 
+Implementation `ce73692` passed two read-only runs against a running Hub
+with zero changes. In isolation, a 503 followed by a 200 passed. Persistent
+503 responses stopped the task at the configured retry limit. The local
+Ansible installation lacked the Gateway collection for the full play.
+The deployment that prompted this change ran the previous revision.
+
 ## Promote the active AutoDeploy repositories — 2026-12-20 18:46 CET
 
 The user approved the switch described on 14 December. The active runtime
