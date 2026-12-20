@@ -96,12 +96,15 @@
           define_vm_name: "{{ tra_vm_name }}"
           define_vm_hypervisor: "{{ tra_owner_name }}"
           define_vm_os: "{{ tra_images[agentic_vm.image] }}"
-          define_vm_range: dev_tra_misc
+          # Define new VM offers "<name> - <start>-<end>" choices; send the same text.
+          define_vm_range: >-
+            dev_tra_misc - {{ tra_owner.net_internal.address_ranges.dev_tra_misc.start }}-{{
+            tra_owner.net_internal.address_ranges.dev_tra_misc.end }}
           define_vm_address: "{{ agentic_vm.ip }}"
           define_vm_mac: "{{ agentic_vm.mac }}"
           define_vm_vcpus: "{{ agentic_vm.vcpus }}"
-          define_vm_memory_mib: "{{ agentic_vm.memory_mib }}"
-          define_vm_disk_gib: "{{ agentic_vm.disk_size[:-1] | int }}"
+          define_vm_memory_gib: "{{ (agentic_vm.memory_mib // 1024) | string }}"
+          define_vm_disk_gib: "{{ agentic_vm.disk_size[:-1] }}"
 
     - name: Apply the same range, resource, image and collision checks as Define new VM
       ansible.builtin.import_tasks: vm-definition.yml
@@ -114,7 +117,7 @@
         define_vm_address: "{{ tra_request.define_vm_address }}"
         define_vm_mac: "{{ tra_request.define_vm_mac }}"
         define_vm_vcpus: "{{ tra_request.define_vm_vcpus }}"
-        define_vm_memory_mib: "{{ tra_request.define_vm_memory_mib }}"
+        define_vm_memory_gib: "{{ tra_request.define_vm_memory_gib }}"
         define_vm_disk_gib: "{{ tra_request.define_vm_disk_gib }}"
 
     - name: Refuse implicit guest changes including a different saved MAC
