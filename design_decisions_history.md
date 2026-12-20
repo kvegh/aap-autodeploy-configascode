@@ -1,5 +1,34 @@
 # Design decisions history
 
+## Remove the offline guard tests — 2026-12-20 21:00 CET
+
+The user approved simplification 1 from the 2026-12-20 review of both
+repositories, based on findings 20, 22 and 23 in `Important_REVIEW.md`.
+The offline tests only exercised the guard code with synthetic data, so
+each guard change also needed a test change. They did not test the
+deployed software.
+
+- Runtime 1.34.0 removes 55 files under `tests/`, including the fixtures
+  and the RHEL key script. The README test instructions are replaced by one
+  "Functional tests" section.
+- Kept: `tests/check-deployed-base.yml`, `tests/check-deployed-tra-dev.yml`,
+  `tests/tasks/check-deployed-base.yml` and `tests/tasks/check-empty-launch.yml`.
+  They read the deployed AAP, and stage 70 imports two of them.
+- Private configuration 1.38.0 removes its `tests/` directory (finding 20).
+- Finding 23 is held. The private `source-staging/` files declare job
+  templates and workflows on the production source AAP, not only test data.
+  Their removal needs its own user decision.
+- Alternative considered: keep the tests and remove them later with their
+  guards (simplification 2). Rejected by the user in favour of removal now.
+- Tradeoff: the remaining guard code has no offline regression checks until
+  simplification 2 removes most of it.
+- Validation: syntax check of the two kept test playbooks passed. Stage 70
+  syntax could not be checked locally because `ansible.controller` is not
+  installed on the review host. No live job ran.
+
+Implementation commit: `3342574886fe1677bfb60162f5a0f21f98e246d4`.
+Private companion commit: `be5c71de48ad01d57d4504485aaa1e1bbc67a721`.
+
 ## Wait for Automation Hub before stage 60 — 2026-12-20 CET
 
 The user requested a readiness check after a cold start. Administrator
