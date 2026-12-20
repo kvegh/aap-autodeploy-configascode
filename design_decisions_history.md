@@ -56,6 +56,8 @@ TRA-dev now launches **Define new VM**, **Deploy defined VMs** and
 
 Implementation commit: `e779dfd`.
 
+Implementation commit: `3c25bf841ec401b554817fb5376189f3d7752bf3` (private `752b28a4792c4f66526a8f22568770894ce23b15`).
+
 ## Remove the unused TRA-dev align and preflight jobs — 2026-12-20 22:10 CET
 
 The user approved simplification 2a (review findings 1 and 2). Runtime 1.35.0
