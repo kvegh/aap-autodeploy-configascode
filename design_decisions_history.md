@@ -1,5 +1,31 @@
 # Design decisions history
 
+## Show all task output by default during development — 2026-12-20 CET
+
+User decision (2026-12-20, in chat): during development, every job template
+and playbook must show its full output, so that logs and data are available.
+
+- Runtime 1.40.0 replaces all 158 fixed `no_log: true` lines in 71 playbook,
+  role and test files, and the three `aap_configuration_secure_logging: true`
+  settings (stages 60 and 70 and the use-case deployer), with
+  `"{{ autodeploy_no_log | default(false) }}"`.
+- Chosen by the user: one switch instead of deleting the lines. The switch
+  keeps the record of which tasks handle secrets. For production, set
+  `autodeploy_no_log: true` once as an extra variable or in the private
+  inventory; extra variables have the highest precedence.
+- Rejected by the user: a higher job template verbosity. Job templates have
+  no `no_log` setting, and verbosity cannot override a fixed `no_log: true`.
+- Accepted risk: AAP job output now contains secrets. `TODO.md` records the
+  credential rotation and the production switch.
+- The shared environment rule in Setup-Agentic-Dev-Environment `AGENTS.md`
+  is updated in the same work, so that agents do not restore fixed `no_log`.
+- Validation: YAML parse of all changed files passed. `ansible-playbook
+  --syntax-check` gave the same results before and after the change; 24
+  playbooks fail before and after only because collections are not
+  installed on the review host. No AAP job ran.
+
+Implementation commit: `59a5d838503d737c53a6950d5986e20e79c524f2`.
+
 ## Move the TRA-dev CaC values into the shared secrets — 2026-12-21 00:10 CET
 
 User decision (2026-12-20 CET): remove the TRA-dev special case from the
