@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Remove the unused aap_hypervisor_ssh_public_keys — 2026-12-21 CET
+
+User decision (2026-12-21, answer to the open part of review finding 25):
+remove `aap_hypervisor_ssh_public_keys` "if it is truly unused". Evidence: the
+key was defined in the private `credentials/access.yml`, listed in the exact
+field set of `tasks/access-inputs.yml` and copied into the variables of the
+AAP inventory "AutoDeploy"; no playbook, template or other local project
+reads it. Runtime 1.61.0 drops it from the field set. The private CaC drops it
+from the inventory variables and from the re-encrypted `access.yml` (other
+content verified unchanged). Both repositories must be updated together,
+because the field set must match the file exactly.
+
 ## Keep full decision entries in each affected repository — 2026-12-21 CET
 
 User decision (2026-12-21, answer to review finding 21): "no, each repo has

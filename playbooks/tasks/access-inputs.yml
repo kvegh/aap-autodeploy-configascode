@@ -18,7 +18,6 @@
       - aap_installer_postgresql_admin_username
       - aap_base_user
       - robot_ssh_keys
-      - aap_hypervisor_ssh_public_keys
       - host_certbot_email
   block:
     - name: Require a regular file inside the selected credentials directory

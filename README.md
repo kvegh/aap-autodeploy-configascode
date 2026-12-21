@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.60.0** keeps one snapshot switch, `aap_checkpoint_before_base`,
+Version **1.61.0** drops the unused `aap_hypervisor_ssh_public_keys` from the
+access field set; use private AutoDeploy CaC 1.54.0.
+Version 1.60.0 keeps one snapshot switch, `aap_checkpoint_before_base`,
 removes the stage 52 resume mode (`resume_rebuild_version`) and runs the
 "no other guests" rebuild check only where the guest is created.
 Version 1.59.0 reduces stage 21 to the port-22-closed and root-refused
@@ -111,7 +113,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.60.0 runtime. Check the
+1. Use the private definitions for the 1.61.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.

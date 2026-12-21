@@ -57,6 +57,8 @@
   is removed and the rebuild inventory check no longer runs in stage 52.
 - Update 2026-12-21 CET: finding 21 is rejected by the user: each repository
   keeps full entries for its own impacts.
+- Update 2026-12-21 CET: finding 25 is complete: `aap_hypervisor_ssh_public_keys`
+  is removed (runtime 1.61.0, private 1.54.0).
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 
