@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Reduce the stage 21 reboot checks — 2026-12-21 CET
+
+User decision (2026-12-21, answer to review finding 15): after the hypervisor
+reboot, stage 21 keeps only the checks that port 22 is closed and that a root
+login is refused. The re-reads of SELinux, services, timers, libvirt networks,
+storage pools, sysctls and KSM are removed (about 100 lines). Tradeoff: the
+file header noted that a service start race was once found by these checks;
+such a race would now show up only in later stages. Runtime 1.59.0.
+Validation: YAML parse; no live run.
+
 ## Remove unused secrets and launch-prompt defaults — 2026-12-21 CET
 
 User approval (2026-12-21, relayed by the coordinator): implement finding 25

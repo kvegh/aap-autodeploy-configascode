@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.58.0** reads the Define new VM image catalog from the private
+Version **1.59.0** reduces stage 21 to the port-22-closed and root-refused
+checks after the reboot.
+Version 1.58.0 reads the Define new VM image catalog from the private
 inventory (`vm_os_images`, private CaC 1.51.0).
 Version 1.57.1 removes the unused `windows_vm_created` fact and group
 from the `windows_vm` role.
@@ -106,7 +108,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.58.0 runtime. Check the
+1. Use the private definitions for the 1.59.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
