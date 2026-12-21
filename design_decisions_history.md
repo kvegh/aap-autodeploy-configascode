@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Install skopeo on hypervisors and RHEL VMs — 2026-12-21 CET
+
+User decision (2026-12-21, in chat): "Add installing skopeo to the Configure
+RHEL OS job", then "For both hypervisor setup job as well as the VM setup
+job". Runtime 1.52.0: the Configure RHEL OS role installs `skopeo` next to
+`dnf-plugins-core`. Private CaC 1.50.0: `host_base_packages` includes
+`skopeo`. Stage 70 keeps its own `skopeo` install on the AAP host (Agent
+choice), because a bootstrap host from `configure-aap-from-scratch.yml` does
+not run Configure RHEL OS. Validation: YAML parse; no live run.
+
+Runtime commit: `e3bc2b52eac05c1e6b9d281633e7ad0d5d6c89f6`. Private commit: `388efafaa310d19f8295ccd266c891193208ffda`.
+
 ## Command-line bootstrap test fixes — 2026-12-21 CET
 
 User-approved command-line test of `configure-aap-from-scratch.yml` inside
