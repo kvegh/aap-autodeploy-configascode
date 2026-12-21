@@ -1,20 +1,14 @@
 ---
-# The job uses the empty Base inventory. It can therefore wait for the
-# AutoDeploy inventory sync without holding that same inventory open.
-- name: Register one VM in private Git and verify the imported host
+# Validate one VM against the private inventory and commit its definition.
+# Deploy defined VMs imports it: its AutoDeploy inventory syncs on launch.
+- name: Register one VM in private Git
   hosts: localhost
   connection: local
   gather_facts: false
   become: false
   no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
-    vm_login:
-      host: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
-      aap_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
-      verify_ssl: true
     vm_inventory_file: "inventory/vms/{{ define_vm_name }}.yml"
-    vm_group: "{{ 'rhel_vms' if define_vm_os.startswith('rhel-') else 'windows_vms' }}"
-    vm_expected_host: "{{ vm_definition.all.children[vm_group].hosts[define_vm_name] }}"
   module_defaults:
     ansible.builtin.uri:
       headers:
@@ -26,11 +20,7 @@
   tasks:
     - name: Require a local inventory only for offline checks
       ansible.builtin.assert:
-        that:
-          - ansible_check_mode == (cac_repository_path is defined)
-          - ansible_check_mode or (vm_login.host.startswith('https://') and vm_login.aap_token | length > 0)
-          - ansible_check_mode or cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$')
-          - ansible_check_mode or cac_repository_ref is match('^[a-zA-Z0-9_.-]+$')
+        that: ansible_check_mode == (cac_repository_path is defined)
         quiet: true
 
     - name: Identify the exact private branch revision to validate
@@ -86,9 +76,6 @@
       ansible.builtin.meta: end_play
       when: ansible_check_mode
 
-    - name: Verify the source before committing the new definition
-      ansible.builtin.import_tasks: tasks/vm-inventory-source.yml
-
     # A GitHub Contents PUT checks just one file. Checking the branch head
     # also covers a concurrent reservation of the same IP in a different file.
     - name: Commit only if the entire validated inventory is still current
@@ -119,10 +106,7 @@
         vm_commit.json.data.createCommitOnBranch.commit.oid is not defined
       changed_when: vm_commit.json.data.createCommitOnBranch.commit.oid is defined
 
-    - name: Synchronize and verify the imported guest
-      ansible.builtin.import_tasks: tasks/vm-inventory-sync.yml
-
     - name: Confirm registration without provisioning
       ansible.builtin.debug:
-        msg: "The inventory contains the verified VM definition. Run Deploy defined VMs with the exact name to provision it."
+        msg: "Git contains the verified VM definition. Run Deploy defined VMs with the exact name to provision it."
       no_log: false  # Constant text only.

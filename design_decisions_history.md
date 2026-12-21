@@ -1,5 +1,30 @@
 # Design decisions history
 
+## Define new VM drops its AAP re-checks — 2026-12-21 CET
+
+User approval (2026-12-21, relayed by the coordinator): implement finding 11
+of `Important_REVIEW.md`. Runtime 1.55.0.
+
+- `vm-define.yml` no longer re-checks the AAP inventory source and project
+  settings (stage 70 applies them from the same CaC values as the job's
+  repository and branch), no longer syncs the AutoDeploy inventory and no
+  longer reads the imported host back. **Deploy defined VMs** imports the
+  definition, because its inventory syncs from Git on launch. The input
+  regex checks on the CaC-supplied repository and branch are removed.
+- Kept: the offline-mode check, the validation in `tasks/vm-definition.yml`,
+  the existing-file refusal and the branch-head check of the commit.
+- Deploy TRA-dev VM (`tasks/tra-dev-provision.yml`) now always refreshes the
+  inventory after registration, because Define new VM no longer does. The
+  `vm_refresh_required` switch in `tasks/vm-inventory-refresh.yml` is gone.
+- Re-check against current main: the size and range asserts that the review
+  cited in `vm-definition.yml` were already replaced by survey choice lists
+  (1.38.0). The remaining address checks also serve the TRA-dev profile
+  path, which calls `vm-definition.yml` without the survey, so they stay.
+- Follow-up, not done: the private job template still attaches
+  **AutoDeploy - AAP API** to Define new VM; the playbook no longer uses it.
+
+Validation: YAML parse; no live run.
+
 ## Deployed Base check reads its expectations from the CaC — 2026-12-21 CET
 
 User approval (2026-12-21, relayed by the coordinator): implement finding 12

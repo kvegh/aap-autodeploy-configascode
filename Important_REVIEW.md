@@ -35,6 +35,8 @@
 - Update 2026-12-21 CET: finding 12 is implemented (runtime 1.54.0): the
   deployed Base check reads its expectations from the CaC facts; stage 70
   keeps running it.
+- Update 2026-12-21 CET: finding 11 is implemented (runtime 1.55.0): Define
+  new VM commits the definition only; Deploy defined VMs imports it.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

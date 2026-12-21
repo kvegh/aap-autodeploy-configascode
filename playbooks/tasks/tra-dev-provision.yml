@@ -29,13 +29,11 @@
   failed_when: tra_registration is failed or tra_registration.status | default('') != 'successful'
   when: not tra_defined
 
-# Define new VM already refreshed new entries. On a retry the prior
-# run may have committed the definition but failed before import.
-- name: Recover an incomplete import and check the exact guest
+# Define new VM only commits the definition; import it and check the guest.
+- name: Import the definition and check the exact guest
   ansible.builtin.import_tasks: vm-inventory-sync.yml
   vars:
     vm_login: "{{ tra_login }}"
-    vm_refresh_required: "{{ tra_defined }}"
     define_vm_name: "{{ tra_definition.define_vm_name }}"
     vm_expected_host: "{{ tra_expected_host }}"
     vm_group: rhel_vms

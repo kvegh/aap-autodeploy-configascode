@@ -1,6 +1,5 @@
 ---
 - name: Refresh the local AutoDeploy inventory from Git
-  when: vm_refresh_required | default(true) | bool
   ansible.controller.inventory_source_update:
     aap_hostname: "{{ vm_login.host }}"
     aap_token: "{{ vm_login.aap_token }}"

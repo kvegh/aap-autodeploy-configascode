@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.54.0** makes the deployed Base check compare the deployed
+Version **1.55.0** removes the AAP source re-check and the post-sync
+readback from **Define new VM**; **Deploy defined VMs** imports the definition.
+Version 1.54.0 makes the deployed Base check compare the deployed
 objects with the private CaC instead of names in public code.
 Version 1.53.0 simplifies the cold snapshot in stage 52 and
 fixes the bug that blocked it after a successful installer retry.
@@ -96,7 +98,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.54.0 runtime. Check the
+1. Use the private definitions for the 1.55.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -888,10 +890,10 @@ use case entry. Reserve AAP names and addresses for stage 30.
    empty to keep the stable MAC derived from the hypervisor and VM name.
    Invalid, multicast, all-zero, gateway and known guest MACs are rejected
    before a Git write.
-4. Check that the job succeeded. It creates `inventory/vms/<name>.yml`,
-   syncs **AutoDeploy Inventory from Git** and checks the enabled host,
-   owner, OS group and VM settings in **AutoDeploy**. It needs no SSH
-   access and creates no disk, DNS record, DHCP reservation or running VM.
+4. Check that the job succeeded. It commits `inventory/vms/<name>.yml`.
+   **Deploy defined VMs** imports it, because its **AutoDeploy** inventory
+   syncs from Git on launch. The job needs no SSH access and creates no
+   disk, DNS record, DHCP reservation or running VM.
 5. To provision, start **Deploy defined VMs** with exactly that name.
    **Leaving the name blank in the form creates all missing VMs.**
    An API caller must omit `deploy_vm_name` for that behavior. A supplied
@@ -957,7 +959,7 @@ vm:                           # role entry of rhel_vm or windows_vm, without nam
 
 | Playbook | Runs on | Input | Does |
 | --- | --- | --- | --- |
-| `vm-define.yml` | localhost | Define new VM form | registers one new guest and verifies the inventory |
+| `vm-define.yml` | localhost | Define new VM form | registers one new guest in private Git |
 | `vm-deploy.yml` | `hypervisors` | optional `deploy_vm_name` | creates one named guest or all missing guests |
 | `vm-setup-rhel.yml` | the named VMs | `vm_names` | registers, grows and updates new RHEL VMs (after an inventory sync) |
 | `vm-shutdown.yml` | the named VMs, delegated to their hypervisor | `vm_names` | shuts down: guest, ACPI, power off (role `libvirt_vm`) |
@@ -1046,7 +1048,8 @@ Base supplies the Linux and local Windows pairs before optional AutoDeploy
 is installed. The Active Directory pair belongs to its use case. Stage 70
 applies the shared credentials from `aap-content/base/`. The second tree,
 `aap-content/usecase-deployer/`, defines the Git inventory source and the
-five VM job templates. Define new VM uses the repository and AAP API credentials.
+five VM job templates. Define new VM uses the repository credential; its
+AAP API credential is no longer used by the playbook.
 The other four use AutoDeploy - Hypervisor SSH.
 
 | VM job | Additional credential | Selection |
