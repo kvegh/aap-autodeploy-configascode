@@ -4,9 +4,9 @@
 
 User decision (2026-12-21, in chat): `configure-aap-from-scratch.yml` sets up
 only a minimal first AAP, as a tool to deploy the first managed AAP. Users do
-not use it; they deploy AAPs with a managed AAP. Features that are not a
-prerequisite may go. The user left the details to the agent ("do as you
-think best").
+not use it; they deploy AAPs with a managed AAP. The user proposed to
+remove features that are not a prerequisite. The choices below are the
+agent's proposals; the user has not confirmed them yet.
 
 - The bootstrap AAP gets no inventory file, CMDB entry, DNS name or proxy
   entry. This answers the open question about full registration.
