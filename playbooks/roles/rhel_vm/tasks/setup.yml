@@ -69,9 +69,10 @@
         state: latest  # noqa package-latest
         update_cache: true
 
-    - name: Install dnf needs-restarting
+    # skopeo on every RHEL guest (user decision 2026-12-21).
+    - name: Install dnf needs-restarting and skopeo
       ansible.builtin.dnf:
-        name: dnf-plugins-core
+        name: [dnf-plugins-core, skopeo]
         state: present
 
     # No module reports whether a reboot is needed; rc 1 means it is.
