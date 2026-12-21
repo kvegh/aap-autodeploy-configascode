@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Install Python 3.12 on all new RHEL installs — 2026-12-21 CET
+
+User decision (2026-12-21, in chat): every new RHEL install, hypervisors and
+RHEL VMs, gets `python3.12`, because `ansible-core` 2.20 (the version in the
+AAP execution environment) needs Python 3.12 or newer. RHEL 9.9 has Python
+3.9 as the system Python and offers `python3.12` in AppStream. The RHEL 9.9
+repositories offer only `ansible-core` 2.14.
+
+- Runtime 1.49.0: the shared Configure RHEL OS role installs `python3.12`
+  next to `dnf-plugins-core` on every new RHEL guest, including AAP VMs.
+- Private CaC 1.48.0: `host_base_packages` includes `python3.12` for new
+  hypervisors.
+- Existing hosts get it at their next run of these stages; no live run yet.
+
+Runtime commit: `16c2ab3bace856b250d6ba93ce08a2fa771c809d`. Private commit: `c523bf066663304aa1421614c87b3c8d5b25907c`.
+
 ## Stable alias in the shared DNS job — 2026-12-21 CET
 
 - **Decision (user, 2026-12-20 and 2026-12-21):** implement the stable AIOps
