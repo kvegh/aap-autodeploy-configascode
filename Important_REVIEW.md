@@ -55,6 +55,8 @@
   private 1.53.0, user decision "one snapshot switch is enough"):
   `aap_checkpoint_before_base` alone requests the snapshot, the resume mode
   is removed and the rebuild inventory check no longer runs in stage 52.
+- Update 2026-12-21 CET: finding 21 is rejected by the user: each repository
+  keeps full entries for its own impacts.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Keep full decision entries in each affected repository — 2026-12-21 CET
+
+User decision (2026-12-21, answer to review finding 21): "no, each repo has
+full of its impacts". Cross-repository decisions keep a full entry in every
+affected repository, covering that repository's impacts. Short pointers to
+the other repository are not used, and the existing entries stay as they are.
+No code change.
+
 ## One snapshot switch for stage 52 — 2026-12-21 CET
 
 User decision (2026-12-21, answer to review finding 10): "one snapshot switch
