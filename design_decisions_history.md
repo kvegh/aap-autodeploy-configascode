@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Keep the bootstrap AAP out of the CaC — 2026-12-21 CET
+
+User decisions (2026-12-21, in chat): no public DNS for the bootstrap AAP
+("Public DNS for Bootstrap: nah"), and "Make sure it doesn't show up in CaC
+either". This supersedes the token storage in `credentials/<vm_name>-creds.yml`
+from 1.47.0 for the bootstrap AAP.
+
+- Runtime 1.50.0: stage 60 writes the bootstrap AAP's Vault-encrypted tokens
+  to `aap_bootstrap_creds_file` on the runner, outside Git (Agent choice for
+  the location; repeat runs still reuse them). Managed AAPs keep their creds
+  file in the private repository.
+- The Git login needs read access only again and is optional with
+  `cac_repository_path`.
+- Access to the bootstrap host is the user's own task.
+- Validation: YAML parse. No live run.
+
+Implementation commit: `214145a8ec8cec5dce17688749cddfbe0251d15b`.
+
 ## Install Python 3.12 on all new RHEL installs — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): every new RHEL install, hypervisors and
