@@ -1,5 +1,13 @@
 # Design decisions history
 
+## SSH host certificates recorded as future work — 2026-12-21 CET
+
+- **Decision (user, 2026-12-21 09:09 CET):** use an SSH certificate authority for host-key
+  verification later. Recorded as a future to do in `TODO.md`; nothing changes now.
+- **Alternatives discussed:** saved host keys per host (TRA-dev method) and
+  fixed host keys from the vault.
+- **Change:** documentation only; no version change.
+
 ## The first AAP is a minimal bootstrap tool — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): `configure-aap-from-scratch.yml` sets up

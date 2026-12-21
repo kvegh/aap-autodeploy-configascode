@@ -56,6 +56,21 @@ use is calculated when removal runs; an additional stored shared_by table is
 not an approved requirement. Historical code-size estimates are unverified.
 No removal implementation or live operation is resumed.
 
+## Future to do: SSH host certificates for host-key verification
+
+User decision, 2026-12-21 09:09 CET: future work, not now. Several SSH connections still
+disable host-key verification (`StrictHostKeyChecking=no`,
+`UserKnownHostsFile=/dev/null`): the shared VM connection settings in the
+private CaC (`inventory/group_vars/vms/connection.yml`), the hypervisor
+reboot check (`playbooks/21-hypervisor-reboot-verify.yml`) and AIOps's
+hypervisor connections. Planned method: an SSH certificate authority. One
+signing key signs every host key; the jobs trust that signing key.
+
+- Keep the signing key in the vault; sign hypervisor keys at stage 12 and
+  guest keys during the shared VM setup.
+- Then enable strict checks everywhere and remove the disabled settings.
+- Until then, TRA-dev's saved `known_hosts` method is the only strict path.
+
 ## To do: clean up SSH key access
 
 User direction, 2026-12-19 CET: review and clean up which SSH keys may log in
