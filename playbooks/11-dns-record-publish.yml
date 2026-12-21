@@ -42,8 +42,16 @@
       check_mode: false
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
+    # The query already filters by type and name. The development publisher
+    # preflights A, AAAA and CNAME; recheck its own A answer before a replace,
+    # in case ownership changed.
     - name: Refuse conflicting development records before writing
-      ansible.builtin.import_tasks: tasks/dns-publication-target.yml
+      ansible.builtin.assert:
+        that:
+          - dns_existing.json['items'] | length <= 1
+          - not dns_existing.json['items'] or dns_existing.json['items'][0].data == dns_host_ipv4
+        quiet: true
+        fail_msg: DNS changed or returned an ambiguous answer. Inspect the selected record before publication.
       when: dns_require_matching_address | default(false) | bool
 
     - name: Create or update the A record when it differs

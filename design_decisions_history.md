@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Simpler DNS publication check — 2026-12-21 CET
+
+User approval (2026-12-21, relayed by the coordinator): implement finding 16
+of `Important_REVIEW.md`. Runtime 1.57.0.
+
+- The nine-condition assert in `tasks/dns-publication-target.yml` is
+  replaced by two conditions inline in `11-dns-record-publish.yml`: at most
+  one A record, and an existing record must already point to the selected
+  address. The GoDaddy query already filters by type and name, so the type,
+  name, pagination and record ID conditions re-checked the API.
+- Agent choice: the review suggested only the address condition; the
+  at-most-one condition stays because the replace targets the first record.
+
+Validation: YAML parse; no live run.
+
 ## Survey updater relies on the job_template module — 2026-12-21 CET
 
 User approval (2026-12-21, relayed by the coordinator): implement finding 14
