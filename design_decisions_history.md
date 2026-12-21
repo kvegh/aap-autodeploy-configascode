@@ -15,7 +15,16 @@ the Base execution image with podman on a hypervisor (2026-12-21).
   the installation play failed over SSH. The play now pins the remote RHEL
   system Python, as the Base image transfer does.
 
-Implementation commit: `4d437f1755f2d16ef53b5f673a74b6d5858a339d`.
+- Fix 1.51.2 (routine bug, Agent choice for the fix): the AutoDeploy
+  binding needed the filetree reader's resource type list, but the shared
+  stage 70 reads keep the reader's defaults private. The bootstrap now
+  reads the deployer tree once more publicly, as `usecase-apply.yml` does,
+  without changing the shared stage 70 tasks.
+- Outcome: the full run passed, including the stage 70 Base checks; the
+  Gateway admin login works over verified HTTPS.
+
+Implementation commits: 1.51.1 `4d437f1755f2d16ef53b5f673a74b6d5858a339d`,
+1.51.2 `e28e45604a6efacbd57dc971169b3a05bec9ffb9`.
 
 ## Withdraw the Python 3.12 install — 2026-12-21 CET
 
