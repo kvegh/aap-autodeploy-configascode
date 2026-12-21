@@ -1059,15 +1059,18 @@ data. They check configuration independently of the live installation.
 
 ### Set up the first AAP from scratch
 
-`playbooks/configure-aap-from-scratch.yml` sets up the first AAP
-when no source AAP exists. It runs from the command line on a supplied
-RHEL 9 host. With `aap_bootstrap_install=true` it registers the host with
+`playbooks/configure-aap-from-scratch.yml` is a bootstrap tool, not a user
+procedure. It sets up a minimal first AAP when no AAP exists yet, only to
+deploy the first managed AAP with **AutoDeploy - Deploy AAP VM through Base**.
+Managed AAPs then deploy all further AAPs. Remove the bootstrap AAP after the
+first managed AAP works. The playbook runs from the command line against a
+supplied RHEL 9 host. With `aap_bootstrap_install=true` it registers the host with
 Red Hat when no BaseOS repository is enabled, prepares it as stage 40 does
 and runs the stage 52 installer without Lightspeed and MCP. It then applies
 stage 60, stage 70 and the AutoDeploy use case from their shared task
 files. Stage 60 stores its Gateway tokens in `credentials/<vm_name>-creds.yml`,
-like for a managed AAP. It gets no inventory, CMDB, DNS or proxy entry yet.
-It then deploys the managed AAPs through the normal workflows.
+like for a managed AAP, so a failed first attempt can be repeated. It gets no
+inventory, CMDB, DNS or proxy entry.
 
 The runner needs `ansible-playbook` with the collections of
 `collections/requirements.yml`, `rclone`, and access to GitHub, Google

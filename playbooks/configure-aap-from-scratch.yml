@@ -1,13 +1,14 @@
 ---
-# Set up the first AAP from the command line, when no source AAP
+# Bootstrap tool, not for users: set up the first AAP from the command line, when no source AAP
 # exists (user decisions 2026-12-16 and 2026-12-18): optionally install AAP
 # on a supplied RHEL 9 host, then apply the same platform configuration
 # (stage 60), Base content (stage 70) and the AutoDeploy use case as on a
 # managed AAP. The stages run from their shared task files. Stage 60 stores
 # the AAP's Gateway tokens in credentials/<vm_name>-creds.yml (user decision
-# 2026-12-21: the first AAP is no longer temporary). It gets no CaC
-# inventory, CMDB, DNS or proxy entry (pending decision).
-# It then deploys the managed AAPs through the normal workflows.
+# 2026-12-21), so a failed first attempt can be repeated. It gets no CaC
+# inventory, CMDB, DNS or proxy entry (user decision 2026-12-21: minimal
+# bootstrap). Use it only to deploy the first managed AAP through the normal
+# workflows; managed AAPs deploy all further AAPs. Remove it afterwards.
 #
 # A repeat run reuses the stored tokens. Check mode is not supported.
 #

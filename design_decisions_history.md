@@ -1,5 +1,27 @@
 # Design decisions history
 
+## The first AAP is a minimal bootstrap tool — 2026-12-21 CET
+
+User decision (2026-12-21, in chat): `configure-aap-from-scratch.yml` sets up
+only a minimal first AAP, as a tool to deploy the first managed AAP. Users do
+not use it; they deploy AAPs with a managed AAP. Features that are not a
+prerequisite may go. The user left the details to the agent ("do as you
+think best").
+
+- The bootstrap AAP gets no inventory file, CMDB entry, DNS name or proxy
+  entry. This answers the open question about full registration.
+- Kept (Agent choice): stage 60 token storage from 1.47.0, so a failed first
+  attempt can be repeated; remove the bootstrap AAP after the first managed
+  AAP works.
+- Kept (Agent choice): the full shared stage 60 and Base trees. The playbook
+  itself already contains only prerequisites (install, platform, Base for the
+  VM jobs, the AutoDeploy use case for the workflow; no Lightspeed, MCP
+  service or TRA-dev). Leaving out further objects such as the publication
+  jobs or the MCP token would need exclusions in the shared task files, which
+  adds code instead of removing it.
+- Change: README and playbook header describe the bootstrap purpose. Comment
+  and documentation change only; no version change.
+
 ## The first AAP is no longer temporary; store its tokens — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): the first AAP that
