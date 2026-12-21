@@ -18,7 +18,7 @@
   assert and write conditions evaluated against mocked answers (create, move,
   no-op, TTL, two conflicts) and the input validation against seven samples, all
   passed. No GoDaddy call, AAP call or live run.
-- **Commit:** see the next entry update.
+- **Commit:** implementation `bc8d729`.
 
 ## SSH host certificates recorded as future work — 2026-12-21 CET
 
