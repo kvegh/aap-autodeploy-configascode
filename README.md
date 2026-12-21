@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.46.1** uses the remote RHEL system Python during the
+Version **1.47.0** stores the Gateway tokens of the first AAP, so repeat
+runs of `configure-aap-from-scratch.yml` work.
+Version 1.46.1 uses the remote RHEL system Python during the
 [Base image transfer](#base-execution-image). Use private AutoDeploy CaC 1.45.0.
 Version 1.46.0 adds the [first-AAP setup](#set-up-the-first-aap-from-scratch)
 from the command line and shares the stage 40, 52, 60 and 70 tasks with it.
@@ -71,7 +73,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.46.1 runtime. Check the
+1. Use the private definitions for the 1.47.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -1057,13 +1059,14 @@ data. They check configuration independently of the live installation.
 
 ### Set up the first AAP from scratch
 
-`playbooks/configure-aap-from-scratch.yml` sets up the temporary first AAP
+`playbooks/configure-aap-from-scratch.yml` sets up the first AAP
 when no source AAP exists. It runs from the command line on a supplied
 RHEL 9 host. With `aap_bootstrap_install=true` it registers the host with
 Red Hat when no BaseOS repository is enabled, prepares it as stage 40 does
 and runs the stage 52 installer without Lightspeed and MCP. It then applies
 stage 60, stage 70 and the AutoDeploy use case from their shared task
-files. This AAP gets no inventory, CMDB, DNS, proxy or creds file entry.
+files. Stage 60 stores its Gateway tokens in `credentials/<vm_name>-creds.yml`,
+like for a managed AAP. It gets no inventory, CMDB, DNS or proxy entry yet.
 It then deploys the managed AAPs through the normal workflows.
 
 The runner needs `ansible-playbook` with the collections of
@@ -1076,11 +1079,13 @@ CA. The runner must trust that CA, because all API calls verify TLS.
 Inputs:
 
 - `vm_fqdn`: host name of the AAP.
+- `vm_name`: name of the AAP, for example `aap27-v01`. It names the creds file.
 - `cac_repository`, `cac_repository_ref`: private repository and ref, as
   in the use case catalog.
 - `aap_bootstrap_git_file`: YAML file outside Git with
-  `counter_git_username` and `counter_git_token` (read access). Or
-  `cac_repository_path`, an existing private checkout.
+  `counter_git_username` and `counter_git_token` (read and write access,
+  because stage 60 stores the tokens). Optional: `cac_repository_path`, an
+  existing private checkout instead of the download.
 - `aap_bootstrap_install`: `true` to install first; the default
   configures an AAP that is already installed.
 - Prompt: the Gateway administrator password. The installer sets it.
@@ -1091,15 +1096,13 @@ Inputs:
 ```sh
 ansible-playbook -i localhost, playbooks/configure-aap-from-scratch.yml \
   --vault-password-file /protected/vault-pass \
-  -e vm_fqdn=aap.example.com -e cac_repository=owner/private-repo \
+  -e vm_fqdn=aap.example.com -e vm_name=aap27-v01 -e cac_repository=owner/private-repo \
   -e cac_repository_ref=main -e aap_bootstrap_git_file=/protected/git.yml \
   -e aap_bootstrap_install=true
 ```
 
-The run ends with the Base checks of stage 70. Gateway shows tokens only
-once and nothing stores them, so the platform stage refuses a repeat on an
-AAP that has the two AutoDeploy tokens. To repeat, delete both tokens in the
-Gateway first. The last play removes the runner's temporary downloads.
+The run ends with the Base checks of stage 70. A repeat run reads the stored
+tokens from the creds file and creates no new ones. The last play removes the runner's temporary downloads.
 After a failure, remove the two reported temporary directories by hand.
 
 ### Verify deployed Base

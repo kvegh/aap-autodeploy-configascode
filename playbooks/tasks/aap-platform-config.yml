@@ -1,13 +1,13 @@
 ---
 # Platform configuration of a freshly installed AAP, shared by
 # 60-aap-platform-config.yml (managed AAP) and configure-aap-from-scratch.yml
-# (temporary first AAP, aap_from_scratch true). Run locally after the private
+# (first AAP, aap_from_scratch true). Run locally after the private
 # repository download (cac_scratch). See stage 60 for the inputs.
 #
-# Tokens: a managed AAP stores its two Gateway tokens in
-# credentials/<vm_name>-creds.yml; an existing file means the AAP has them.
-# The temporary first AAP stores nothing (user decision 2026-12-16); its
-# tokens live only in its own credentials and in this run.
+# Tokens: every AAP, including the first one, stores its two Gateway tokens
+# in credentials/<vm_name>-creds.yml; an existing file means the AAP has
+# them, so a repeat run reuses them (user decision 2026-12-21: the first AAP
+# is no longer temporary).
 
 - name: Apply the platform configuration
   vars:
@@ -70,33 +70,15 @@
       ansible.builtin.stat:
         path: "{{ cac_scratch.path }}/{{ aap_platform_creds_path }}"
       register: aap_platform_creds_file
-      when: not aap_from_scratch | default(false)
 
     - name: Load this AAP's existing tokens
       ansible.builtin.include_vars:
         file: "{{ cac_scratch.path }}/{{ aap_platform_creds_path }}"
-      when: aap_platform_creds_file.stat.exists | default(false)
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    # Gateway shows a token only once and the temporary first AAP stores
-    # none, so a repeat could only add a second token pair. Not idempotent
-    # by design: a repeat stops here and changes nothing.
-    - name: Refuse a repeat on the temporary first AAP
-      ansible.builtin.assert:
-        that: >-
-          query('ansible.platform.gateway_api', 'tokens', return_all=true,
-                host=aap_hostname, username=aap_username, password=aap_password, verify_ssl=true)
-          | selectattr('description', 'in', aap_platform_token_descriptions.values() | list) | list | length == 0
-        fail_msg: >-
-          This AAP already has the AutoDeploy Gateway tokens. To run the
-          configuration again, delete the tokens named in
-          aap_platform_token_descriptions in the Gateway first.
-        quiet: true
-      when: aap_from_scratch | default(false)
+      when: aap_platform_creds_file.stat.exists
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Create this AAP's tokens
-      when: aap_from_scratch | default(false) or not aap_platform_creds_file.stat.exists
+      when: not aap_platform_creds_file.stat.exists
       block:
         - name: Create the Gateway token for this AAP's own hub
           ansible.platform.token:
@@ -112,8 +94,8 @@
           register: aap_platform_mcp_token
           no_log: "{{ autodeploy_no_log | default(false) }}"
 
-    - name: Store the new tokens of a managed AAP in its creds file
-      when: not aap_from_scratch | default(false) and aap_platform_hub_token is changed
+    - name: Store the new tokens in this AAP's creds file
+      when: aap_platform_hub_token is changed
       block:
         # "| string": ansible-core 2.16 does not take an inline vault value as
         # the filter's secret.

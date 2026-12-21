@@ -1,15 +1,15 @@
 ---
-# Set up the temporary first AAP from the command line, when no source AAP
+# Set up the first AAP from the command line, when no source AAP
 # exists (user decisions 2026-12-16 and 2026-12-18): optionally install AAP
 # on a supplied RHEL 9 host, then apply the same platform configuration
 # (stage 60), Base content (stage 70) and the AutoDeploy use case as on a
-# managed AAP. The stages run from their shared task files. Nothing about
-# this AAP is stored: no CaC inventory, CMDB, DNS, proxy or creds file entry.
+# managed AAP. The stages run from their shared task files. Stage 60 stores
+# the AAP's Gateway tokens in credentials/<vm_name>-creds.yml (user decision
+# 2026-12-21: the first AAP is no longer temporary). It gets no CaC
+# inventory, CMDB, DNS or proxy entry (pending decision).
 # It then deploys the managed AAPs through the normal workflows.
 #
-# Not idempotent as a whole: Gateway shows its tokens only once and nothing
-# stores them, so stage 60 refuses a repeat (see tasks/aap-platform-config.yml).
-# Check mode is not supported.
+# A repeat run reuses the stored tokens. Check mode is not supported.
 #
 # Run it on a computer with rclone, access to GitHub, Google Drive and the
 # host. Usage and inputs: README.md, "Set up the first AAP from scratch".
@@ -17,11 +17,14 @@
 # Extra variables:
 #   vm_fqdn                  name of the host; the runner reaches it by this
 #                            name over SSH (account with sudo) and HTTPS
+#   vm_name                  name of the AAP, for example aap27-v01; names
+#                            its creds file credentials/<vm_name>-creds.yml
 #   cac_repository, cac_repository_ref
 #                            private repository and ref, as in the catalog
 #   aap_bootstrap_git_file   YAML file outside Git with counter_git_username
-#                            and counter_git_token (read access); not needed
-#                            with cac_repository_path (an existing checkout)
+#                            and counter_git_token (read and write: stage 60
+#                            stores the tokens); also needed with
+#                            cac_repository_path (an existing checkout)
 #   aap_bootstrap_install    true: register the host when BaseOS is missing
 #                            and install AAP first; default false configures
 #                            an existing AAP
@@ -47,7 +50,6 @@
     - name: Read the Git login for the private repository download
       ansible.builtin.include_vars:
         file: "{{ aap_bootstrap_git_file }}"
-      when: cac_repository_path is not defined
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Download the private repository
