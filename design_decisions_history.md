@@ -1,5 +1,26 @@
 # Design decisions history
 
+## The first AAP is no longer temporary; store its tokens — 2026-12-21 CET
+
+User decision (2026-12-21, in chat): the first AAP that
+`configure-aap-from-scratch.yml` sets up is no longer temporary. This
+supersedes the 2026-12-16 and 2026-12-18 decisions that it stores nothing.
+The user also wanted repeat runs to continue past the existing tokens; the
+agent advised against `ignore_errors` (it would leave a forgotten second
+token pair and hide real errors) and the user agreed to token storage.
+
+- Runtime 1.47.0: stage 60 stores the first AAP's two Gateway tokens in
+  `credentials/<vm_name>-creds.yml`, like for a managed AAP, and a repeat
+  run reuses them. The stop on existing tokens is removed. The managed
+  stage 60 path is unchanged.
+- New input `vm_name`; the Git login file is now always required and needs
+  write access.
+- Pending user decision (Beads ccng-wd-xjk): whether the first AAP also
+  gets an inventory file, a CMDB entry, DNS and a certificate.
+- Validation: YAML parse. No live run of the playbook.
+
+Implementation commit: `d8d568d7922d4c1b4cab4725c8a4f66e04aba100`.
+
 ## Use the remote system Python for the Base image — 2026-12-21 00:08 CET
 
 The fresh deployment failed before DNF could install Skopeo. Local
