@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Withdraw the Python 3.12 install — 2026-12-21 CET
+
+User decision (2026-12-21, in chat): "remove the python change". This
+withdraws the decision "Install Python 3.12 on all new RHEL installs" of the
+same day. Reason: the AAP jobs and the command-line bootstrap run inside the
+execution environment, which brings its own Python and `ansible-core` 2.20;
+the managed hosts are only targets, and the RHEL 9 system Python 3.9 serves
+them. Runtime 1.51.0 and private CaC 1.49.0 remove the package again. Hosts
+that already got `python3.12` keep it; nothing removes it.
+
+Runtime commit: `56803cbdd3a15252dfa3aaba5f2239ee1e1c0afc`. Private commit: `0aff6b52512cf6dde1d501380cbe10fe08a185cf`.
+
 ## Keep the bootstrap AAP out of the CaC — 2026-12-21 CET
 
 User decisions (2026-12-21, in chat): no public DNS for the bootstrap AAP
