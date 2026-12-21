@@ -240,6 +240,18 @@
         name: usecase_secrets
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
+    # The shared stage 70 reads keep the reader's defaults private, so its
+    # resource type list is undefined here. Read the deployer tree again
+    # publicly, as usecase-apply.yml does; the next task clears its objects.
+    - name: Expose the CoP reader's resource types
+      ansible.builtin.include_role:
+        name: infra.aap_configuration_extended.filetree_read
+        public: true
+        apply:
+          no_log: "{{ autodeploy_no_log | default(false) }}"
+      vars:
+        dir_orgs_vars: "{{ cac_scratch.path }}/{{ aap_deployer_cac_dir }}"
+
     # usecase_resources: usecase-apply.yml clears these Base objects first.
     - name: Bind AutoDeploy to this AAP and its new write token
       ansible.builtin.set_fact:

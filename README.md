@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.51.1** makes `configure-aap-from-scratch.yml` use the
+Version **1.51.2** lets `configure-aap-from-scratch.yml` read the use case
+reader's resource types before it applies AutoDeploy.
+Version 1.51.1 makes `configure-aap-from-scratch.yml` use the
 remote RHEL system Python for the installation on the host, and documents
 the offline collections for an execution image as the runner.
 Version 1.51.0 removes the `python3.12` install from Configure RHEL OS
@@ -86,7 +88,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.51.1 runtime. Check the
+1. Use the private definitions for the 1.51.2 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
