@@ -20,19 +20,8 @@
     vm_define_mac: >-
       {{ vm_define_requested_mac | lower if vm_define_requested_mac != '' else
          '52:54:00' | community.general.random_mac(seed=define_vm_hypervisor ~ define_vm_name) }}
-    vm_define_images:
-      rhel-9.9:
-        image: /opt/images/rhel-9.9-x86_64-kvm.qcow2
-      rhel-9.4:
-        image: /opt/images/rhel-9.4-x86_64-kvm.qcow2
-      windows-2022:
-        image: /opt/images/windows-server-2022.qcow2
-        osinfo: win2k22
-        uefi: false
-      windows-2025:
-        image: /opt/images/windows-server-2025.qcow2
-        osinfo: win2k25
-        uefi: true
+    # Private catalog: group_vars/all/images.yml of the CaC inventory.
+    vm_define_images: "{{ vm_define_owner.vm_os_images }}"
   block:
     - name: Require a supported image on the hypervisor's download list
       ansible.builtin.assert:

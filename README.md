@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.57.1** removes the unused `windows_vm_created` fact and group
+Version **1.58.0** reads the Define new VM image catalog from the private
+inventory (`vm_os_images`, private CaC 1.51.0).
+Version 1.57.1 removes the unused `windows_vm_created` fact and group
 from the `windows_vm` role.
 Version 1.57.0 reduces the development DNS publication check to two
 conditions.
@@ -104,7 +106,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.57.1 runtime. Check the
+1. Use the private definitions for the 1.58.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -886,7 +888,9 @@ use case entry. Reserve AAP names and addresses for stage 30.
    range. Enter a new lowercase DNS label and the IPv4 address. Use up to
    63 characters for RHEL. For Windows, use up to 15 and include a letter.
    Avoid group names and special names.
-3. Choose `rhel-9.9`, `rhel-9.4`, `windows-2022` or `windows-2025`. Set the
+3. Choose an operating system. The private `vm_os_images` map in
+   `inventory/group_vars/all/images.yml` maps each survey choice to its
+   image; the image must be on the hypervisor's `images_download` list. Set the
    virtual CPU count. Select 2, 4, 8, 12, 16 or 20 GiB of memory. The
    definition stores it as `memory_mib`. For RHEL, leave the disk field
    empty to keep the image size, or select 20, 40 or 60 GiB. Windows uses

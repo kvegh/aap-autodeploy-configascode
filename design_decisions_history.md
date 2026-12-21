@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Move the VM image catalog to the private inventory — 2026-12-21 CET
+
+User approval (2026-12-21, relayed by the coordinator): implement finding 17
+of `Important_REVIEW.md`. Runtime 1.58.0, private CaC 1.51.0.
+
+- The Define new VM image catalog (operating system choice, image path and
+  Windows libvirt settings) moved from `playbooks/tasks/vm-definition.yml`
+  to `vm_os_images` in the private `inventory/group_vars/all/images.yml`.
+  `vm-definition.yml` reads it from the selected hypervisor's host variables
+  of the same validated revision. Public code keeps no image paths.
+- Agent choice: the name `vm_os_images` and its place next to
+  `images_download`, which lists the same image paths.
+- Order: publish the private change first; runtime 1.58.0 fails on Define
+  new VM without it.
+
+Validation: YAML parse of both repositories; no live run.
+
 ## Remove the unused windows_vm_created fact and group — 2026-12-21 CET
 
 User approval (2026-12-21, relayed by the coordinator): implement finding 26
