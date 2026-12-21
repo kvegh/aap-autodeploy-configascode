@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.52.0** installs `skopeo` on every new RHEL guest (Configure RHEL
+Version **1.52.1** makes the Define new VM refresh in **Deploy defined VMs**
+use the execution environment's Python.
+Version 1.52.0 installs `skopeo` on every new RHEL guest (Configure RHEL
 OS); private CaC 1.50.0 adds it to the hypervisor base packages.
 Version 1.51.2 lets `configure-aap-from-scratch.yml` read the use case
 reader's resource types before it applies AutoDeploy.
@@ -90,7 +92,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.52.0 runtime. Check the
+1. Use the private definitions for the 1.52.1 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.

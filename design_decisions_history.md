@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Local Define new VM refresh uses the runner's Python — 2026-12-21 18:10 CET
+
+Finding (live, bootstrap AAP, v55 deployment): **Deploy defined VMs** created
+the VM, then failed in its last play "Refresh the Define new VM choices on
+this AAP" with "The module interpreter '/usr/bin/python3.9' was not found".
+The play runs with `connection: local` on the hypervisor host, so it reused
+the Python that the first play had discovered on the hypervisor.
+Fix (Agent choice, routine bug fix): that play sets
+`ansible_python_interpreter` to `ansible_playbook_python`, the same pattern
+as the other mixed local and remote plays. Runtime 1.52.1. Validation: YAML
+parse; the local syntax check lacks `community.libvirt`; live rerun pending.
+
 ## Reach the bootstrap AAP through an SSH tunnel — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): "SSH tunnel is a good idea. Let's stick

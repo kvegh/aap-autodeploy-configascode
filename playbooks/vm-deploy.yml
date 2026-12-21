@@ -124,6 +124,10 @@
   gather_facts: false
   run_once: true
   no_log: "{{ autodeploy_no_log | default(false) }}"
+  vars:
+    # The first play discovered the hypervisor's Python on this same inventory
+    # host. These local tasks run in the execution environment.
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
   tasks:
     - name: Refresh the survey from one private checkout
       when: not ansible_check_mode
