@@ -12,6 +12,8 @@ Fix (Agent choice, routine bug fix): that play sets
 as the other mixed local and remote plays. Runtime 1.52.1. Validation: YAML
 parse; the local syntax check lacks `community.libvirt`; live rerun pending.
 
+Runtime commit: `23cbcd03add6c117a28e6d1b0771070ad597b87c`.
+
 ## Reach the bootstrap AAP through an SSH tunnel — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): "SSH tunnel is a good idea. Let's stick
