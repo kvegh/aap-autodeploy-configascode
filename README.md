@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.50.0** keeps the bootstrap AAP out of the CaC: its tokens go to
+Version **1.51.0** removes the `python3.12` install from Configure RHEL OS
+again: the execution environment brings its own Python.
+Version 1.50.0 keeps the bootstrap AAP out of the CaC: its tokens go to
 `aap_bootstrap_creds_file` on the runner.
 Version 1.49.0 installs `python3.12` on every new RHEL guest (Configure
 RHEL OS); private CaC 1.48.0 adds it to the hypervisor base packages.
@@ -81,7 +83,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.50.0 runtime. Check the
+1. Use the private definitions for the 1.51.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
