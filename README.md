@@ -5,7 +5,10 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.59.0** reduces stage 21 to the port-22-closed and root-refused
+Version **1.60.0** keeps one snapshot switch, `aap_checkpoint_before_base`,
+removes the stage 52 resume mode (`resume_rebuild_version`) and runs the
+"no other guests" rebuild check only where the guest is created.
+Version 1.59.0 reduces stage 21 to the port-22-closed and root-refused
 checks after the reboot.
 Version 1.58.0 reads the Define new VM image catalog from the private
 inventory (`vm_os_images`, private CaC 1.51.0).
@@ -108,7 +111,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.59.0 runtime. Check the
+1. Use the private definitions for the 1.60.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -803,10 +806,10 @@ registration before starting.
   It requires one hypervisor and no inventory guests before reinstall.
   Stage 30 requires an empty AAP assignment and allocates the next number.
   Its results supply the VM name and deployment version. After inventory
-  sync, the VM job requires exactly that guest on the same hypervisor.
-  Stage 52 saves the cold installation described below and verifies
-  administrator access again. The final node calls the VM-through-Base
-  workflow below. Verify every node in all three workflows, including the
+  sync, the VM job requires exactly that guest on the same hypervisor;
+  this is the only check that the hypervisor owns no other guests.
+  The final node calls the VM-through-Base workflow below, which requests
+  the cold checkpoint. Verify every node in all three workflows, including the
   stage 70 deployed check.
 - **AutoDeploy - Deploy AAP VM through Base** starts with a prepared
   hypervisor, allocates a new AAP assignment and runs the shared VM creation
@@ -815,9 +818,9 @@ registration before starting.
   checkpoint, then calls the configuration workflow. It does not erase the
   hypervisor or retire existing guests; another assigned AAP can remain there.
   The full rebuild workflow also calls this middle workflow after preparing
-  its dedicated hypervisor. Both paths save the same cold checkpoint after
-  first installation and administrator verification. Ordinary standalone
-  installer reruns do not request that checkpoint.
+  its dedicated hypervisor. Its fixed `aap_checkpoint_before_base: true` is
+  the only snapshot switch, so both paths save the same cold checkpoint.
+  Standalone stage 52 runs do not request it.
 - **AutoDeploy - Configure AAP through Base** runs stages 60 and 70.
   For a standalone launch enter the version assigned to the installed
   VM, including the `v` prefix. A nested launch inherits it from stage 30.
@@ -838,19 +841,15 @@ successful test installation for configuration and use case tests.
 
 If a rebuild stops **before the first installation**, verify the assigned
 VM, successful prerequisite jobs and absence of an earlier install.
-Continue at the failed step. For a direct stage 52 launch, enter the exact
-VM name and the original stage 30 version in **Resume a fresh dedicated
-rebuild**. This requests the same guarded shutdown and cold snapshot.
-Leave that field blank on ordinary standalone runs. Never use it to
-repeat a completed installation. After the snapshot succeeds and the
-VM runs again, start **AutoDeploy - Configure AAP through Base** with the same
-version. Recovery does not prove an uninterrupted full workflow.
+Continue at the failed step. A direct stage 52 launch installs without the
+cold snapshot. Then start **AutoDeploy - Configure AAP through Base** with
+the same version. Recovery does not prove an uninterrupted full workflow.
 
 ### Cold checkpoint before configuration
 
-The rebuild path in `playbooks/52-aap-install.yml` runs after a
-successful installation (the installer may retry once) and requires no
-generated platform credentials. Use a dedicated RHEL 9.4 or newer
+When `aap_checkpoint_before_base` is true, `playbooks/52-aap-install.yml`
+takes this checkpoint after a successful installation (the installer may
+retry once) and requires no generated platform credentials. Use a dedicated RHEL 9.4 or newer
 hypervisor and one file-backed qcow2 disk. The play requests a graceful
 shutdown, waits for `shut off` and creates the atomic
 [external disk snapshot](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/configuring_and_managing_virtualization/creating-virtual-machine-snapshots_configuring-and-managing-virtualization)

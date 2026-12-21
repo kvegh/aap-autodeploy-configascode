@@ -14,11 +14,9 @@
 # through its hypervisor; the vhost tasks run on that hypervisor
 # (vm_hypervisor). No launch limit. Rerunnable: the installer is designed to
 # be rerun.
-# For a fresh guest after an interrupted rebuild, also supply
-# resume_rebuild_version (the existing stage 30 assignment, e.g. v43).
-# The VM-through-Base workflow requests the same checkpoint with
-# aap_checkpoint_before_base. A normal standalone rerun omits both inputs
-# to avoid a shutdown.
+# aap_checkpoint_before_base requests the cold before_aap_config snapshot.
+# Only the VM-through-Base workflow sets it (the rebuild workflow nests that
+# workflow). A standalone rerun omits it and so causes no shutdown.
 #
 # Credentials: the machine credential (automation account, both
 # SSH hops), "AutoDeploy - CaC repository" (counter_git_username,
@@ -62,35 +60,9 @@
         fail_msg: Supply the exact name of one assigned AAP VM.
         quiet: true
 
-    - name: Require an unambiguous recovery of the existing stage 30 version
-      ansible.builtin.assert:
-        that:
-          - not (autodeploy_rebuild | default(false) | bool)
-          - resume_rebuild_version is string
-          - resume_rebuild_version is match('^v[0-9]{2}\Z')
-          - autodeploy_deployment_version is not defined or autodeploy_deployment_version == resume_rebuild_version
-        fail_msg: Supply the original deployment version only when resuming an interrupted rebuild.
-        quiet: true
-      when: resume_rebuild_version is defined
-
-    - name: Supply the missing stage 30 result to the hypervisor during recovery
-      ansible.builtin.set_fact:
-        autodeploy_deployment_version: "{{ resume_rebuild_version }}"
-      when: resume_rebuild_version is defined
-
-    - name: Validate the assignment before a fresh installation
-      when: &checkpoint_requested >-
-        autodeploy_rebuild | default(false) | bool or resume_rebuild_version is defined or
-        aap_checkpoint_before_base | default(false) | bool
-      block:
-        - name: Check the synchronized inventory against the stage 30 assignment
-          ansible.builtin.import_tasks: tasks/rebuild-inventory.yml
-          vars:
-            rebuild_before_install: false
-          when: autodeploy_rebuild | default(false) | bool or resume_rebuild_version is defined
-
-        - name: Require the same installed AAP as the configuration workflow
-          ansible.builtin.import_tasks: tasks/aap-config-target.yml
+    - name: Require the same installed AAP as the configuration workflow
+      ansible.builtin.import_tasks: tasks/aap-config-target.yml
+      when: &checkpoint_requested aap_checkpoint_before_base | default(false) | bool
 
 # Never pass a pattern to hosts, including during --list-hosts.
 - name: Download the private repository

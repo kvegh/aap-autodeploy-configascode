@@ -1,5 +1,22 @@
 # Design decisions history
 
+## One snapshot switch for stage 52 — 2026-12-21 CET
+
+User decision (2026-12-21, answer to review finding 10): "one snapshot switch
+is enough". `aap_checkpoint_before_base` is the only input that requests the
+cold `before_aap_config` snapshot in stage 52. The VM-through-Base workflow
+sets it; the rebuild workflow reaches stage 52 only through that nested
+workflow. The `resume_rebuild_version` mode (survey field, recovery asserts,
+README procedure) is removed: a direct stage 52 launch now installs without a
+snapshot. Stage 52 no longer imports `tasks/rebuild-inventory.yml`; the strict
+"hypervisor owns no other guests" check runs once in the rebuild path, in
+`vm-deploy.yml` where the guest is created (stage 10 keeps its
+empty-inventory check before the reinstall). `autodeploy_rebuild` remains
+for stages 10 and 30 and the VM job. Tradeoff: an interrupted rebuild can no
+longer take the cold snapshot from a standalone stage 52 run. Runtime 1.60.0,
+private CaC 1.53.0. Validation: YAML parse; `ansible-playbook
+--syntax-check` stops at the missing local `community.libvirt`; no live run.
+
 ## Reduce the stage 21 reboot checks — 2026-12-21 CET
 
 User decision (2026-12-21, answer to review finding 15): after the hypervisor

@@ -14,8 +14,7 @@
       # The inventory contains both peer hypervisors. Require the selected
       # play host, not a one-host inventory group.
       - ansible_play_hosts_all == [inventory_hostname]
-      # AAP installation also needs its assigned VM in the limit. The selected
-      # hypervisor must still be the only member of the hypervisors group.
+      # The selected hypervisor must be the only hypervisor in the limit.
       - inventory_hostname in (ansible_limit | default('')).split(':')
       - >-
         (ansible_limit | default('')).split(':') | intersect(groups['hypervisors'])

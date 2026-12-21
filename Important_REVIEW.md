@@ -51,6 +51,10 @@
   approved re-encryption of the private access file.
 - Update 2026-12-21 CET: finding 15 is implemented (runtime 1.59.0, user
   decision): stage 21 keeps only the port-22-closed and root-refused checks.
+- Update 2026-12-21 CET: finding 10 is implemented (runtime 1.60.0,
+  private 1.53.0, user decision "one snapshot switch is enough"):
+  `aap_checkpoint_before_base` alone requests the snapshot, the resume mode
+  is removed and the rebuild inventory check no longer runs in stage 52.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 
