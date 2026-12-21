@@ -1152,6 +1152,20 @@ The run ends with the Base checks of stage 70. A repeat run reads the stored
 tokens from `aap_bootstrap_creds_file` and creates no new ones. The last play removes the runner's temporary downloads.
 After a failure, remove the two reported temporary directories by hand.
 
+#### Access the bootstrap AAP
+
+The bootstrap AAP has no public DNS name and no proxy entry. Reach its web UI
+or API through an SSH tunnel over its hypervisor:
+
+```sh
+sudo ssh -L 443:<bootstrap internal IP>:443 -p <hypervisor SSH port> <user>@<hypervisor>
+# local hosts entry: 127.0.0.1 <bootstrap FQDN>
+```
+
+Then open `https://<bootstrap FQDN>` in the browser, or point an MCP client at
+that URL. The certificate is signed by the AutoDeploy CA; trust that CA or
+accept the warning. Log in as `admin` with the password given to the playbook.
+
 ### Verify deployed Base
 
 Stage 70 verifies the deployed objects using the assigned AAP's existing

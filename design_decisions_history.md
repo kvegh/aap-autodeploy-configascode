@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Reach the bootstrap AAP through an SSH tunnel — 2026-12-21 CET
+
+User decision (2026-12-21, in chat): "SSH tunnel is a good idea. Let's stick
+to that. Lets avoid complexity and effort." The bootstrap AAP keeps no public
+DNS name, no CMDB entry and no nginx vhost. This withdraws the same day's
+proposal to register `aap27.bootstrap.supercorp.at`, a CMDB entry and a vhost,
+which would have needed a new installation and changes to the AAP name checks.
+The README describes the tunnel. Documentation change only; no version change.
+
 ## Install skopeo on hypervisors and RHEL VMs — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): "Add installing skopeo to the Configure
