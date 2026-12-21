@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Stable alias in the shared DNS job — 2026-12-21 CET
+
+- **Decision (user, 2026-12-20 and 2026-12-21):** implement the stable AIOps
+  website alias `redhat.<zone>` in the shared Base job **Publish DNS A record**.
+  It points to the vXY being deployed and moves if it already exists. The user
+  explicitly approved this implementation on 2026-12-21.
+- **Change (1.48.0):** optional input `dns_alias_name`. After the A record, the
+  job creates, moves or keeps the CNAME `<alias>.<zone>` -> `<dns_record_name>.<zone>`
+  and waits for the public answer. An A or AAAA record on the alias name stops
+  the job. Without the input, behavior is unchanged. The deployed Base check
+  expects the new optional survey field.
+- **Agent choice:** check A and AAAA on the alias name explicitly and rely on the
+  provider to reject a CNAME beside rarer record types. Compare targets without a
+  trailing dot and in lowercase, because the v3 answer format is not verified.
+- **Verification (2026-12-21 09:12 CET):** syntax check on core 2.14; the task file's actual
+  assert and write conditions evaluated against mocked answers (create, move,
+  no-op, TTL, two conflicts) and the input validation against seven samples, all
+  passed. No GoDaddy call, AAP call or live run.
+- **Commit:** see the next entry update.
+
 ## SSH host certificates recorded as future work — 2026-12-21 CET
 
 - **Decision (user, 2026-12-21 09:09 CET):** use an SSH certificate authority for host-key

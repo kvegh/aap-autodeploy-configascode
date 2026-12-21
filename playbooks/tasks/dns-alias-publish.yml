@@ -1,0 +1,85 @@
+---
+# Point the CNAME dns_alias_name at dns_record_name in the same zone. The
+# alias belongs to the latest deployment: an existing CNAME with another
+# target is replaced (moved), a matching one is kept. A and AAAA records on
+# the alias name stop the job; DNS forbids a CNAME beside other data, and the
+# provider rejects such a write for the remaining types.
+# Agent choice: check A and AAAA explicitly, like the A-record preflight
+# checks AAAA and CNAME; rely on the provider for the rarer record types.
+- name: Name the alias target
+  ansible.builtin.set_fact:
+    dns_alias_target: "{{ dns_record_name }}.{{ dns_zone }}"
+
+- name: Read the records on the alias name
+  ansible.builtin.uri:
+    url: >-
+      https://api.godaddy.com/v3/domains/zones/{{ dns_zone | urlencode }}/dns-records?type={{
+      item }}&name={{ dns_alias_name | urlencode }}&page=1&pageSize=100&totalRequired=true
+    headers:
+      Authorization: "Bearer {{ dns_godaddy_token }}"
+    follow_redirects: none
+    unredirected_headers: [Authorization]
+    use_netrc: false
+    return_content: true
+    status_code: 200
+    timeout: 30
+  loop: [A, AAAA, CNAME]
+  register: dns_alias_records
+  check_mode: false
+
+- name: Keep the existing alias records
+  ansible.builtin.set_fact:
+    dns_alias_cnames: "{{ dns_alias_records.results[2].json['items'] }}"
+
+- name: Require a complete answer with no address and at most one alias
+  ansible.builtin.assert:
+    that:
+      - dns_alias_records.results | map(attribute='item') | list == ['A', 'AAAA', 'CNAME']
+      - dns_alias_records.results[0].json['items'] == []
+      - dns_alias_records.results[1].json['items'] == []
+      - dns_alias_cnames | length <= 1
+      - dns_alias_records.results | map(attribute='json') | map(attribute='totalPages', default=1) | reject('in', [0, 1]) | list == []
+      - dns_alias_records.results | map(attribute='json') | map(attribute='links', default=[]) | flatten | selectattr('rel', 'equalto', 'next') | list == []
+      - not dns_alias_cnames or dns_alias_cnames[0].recordId is match('^[a-zA-Z0-9_-]+$')
+    quiet: true
+    fail_msg: The alias name has an address record, several aliases or an incomplete answer. It was not changed.
+
+- name: Create or move the alias when its target differs
+  ansible.builtin.uri:
+    url: >-
+      https://api.godaddy.com/v3/domains/zones/{{ dns_zone | urlencode }}/dns-records{{
+      '/' ~ (dns_alias_cnames[0].recordId | urlencode) if dns_alias_cnames else '' }}
+    method: "{{ 'PUT' if dns_alias_cnames else 'POST' }}"
+    headers:
+      Authorization: "Bearer {{ dns_godaddy_token }}"
+    follow_redirects: none
+    unredirected_headers: [Authorization]
+    use_netrc: false
+    body_format: json
+    body:
+      name: "{{ dns_alias_name }}"
+      type: CNAME
+      data: "{{ dns_alias_target }}"
+      ttl: "{{ dns_ttl | int }}"
+    status_code: "{{ 200 if dns_alias_cnames else 201 }}"
+    timeout: 30
+  when: >-
+    dns_alias_cnames | map(attribute='data') | map('lower') | map('regex_replace', '[.]$', '') | list != [dns_alias_target]
+    or dns_alias_cnames | map(attribute='ttl') | map('int') | list != [dns_ttl | int]
+  changed_when: true
+
+# Certificates for the alias need the public answer, as for the A record.
+- name: Wait until public DNS returns the alias target
+  ansible.builtin.uri:
+    url: "https://dns.google/resolve?name={{ (dns_alias_name ~ '.' ~ dns_zone) | urlencode }}&type=CNAME"
+    return_content: true
+    status_code: 200
+    timeout: 30
+  register: dns_alias_public
+  when: not ansible_check_mode
+  until: >-
+    dns_alias_public.json.Answer | default([]) | selectattr('type', 'equalto', 5)
+    | map(attribute='data') | map('lower') | map('regex_replace', '[.]$', '') | list == [dns_alias_target]
+  retries: 180
+  delay: 5
+  check_mode: false

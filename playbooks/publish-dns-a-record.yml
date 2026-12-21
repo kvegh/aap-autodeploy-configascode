@@ -23,6 +23,13 @@
           - dns_host_ipv4.split('.') | map('int') | max <= 255
           - 600 <= dns_ttl | int <= 86400
           - dns_godaddy_token is string and dns_godaddy_token | trim | length > 0
+          # Optional stable alias: a CNAME to this record, moved on each run.
+          - dns_alias_name | default('') is string
+          - dns_alias_name | default('') == '' or (
+              dns_alias_name != dns_record_name
+              and dns_alias_name != dns_zone and not dns_alias_name.endswith('.' ~ dns_zone)
+              and (dns_alias_name ~ '.' ~ dns_zone) | length <= 253
+              and (dns_alias_name ~ '.' ~ dns_zone).split('.') | reject('match', dns_label) | list == [])
         quiet: true
       vars:
         dns_label: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z'
@@ -53,3 +60,15 @@
     host_dns_record: "{{ dns_record_name }}"
     host_fqdn: "{{ dns_record_name }}.{{ dns_zone }}"
     dns_require_matching_address: true
+
+# The alias follows the latest deployment: an existing CNAME is repointed.
+- name: Point the optional stable alias at this record
+  hosts: hypervisors
+  connection: local
+  gather_facts: false
+  become: false
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+  tasks:
+    - name: Create, move or keep the alias CNAME
+      ansible.builtin.include_tasks: tasks/dns-alias-publish.yml
+      when: dns_alias_name | default('') != ''

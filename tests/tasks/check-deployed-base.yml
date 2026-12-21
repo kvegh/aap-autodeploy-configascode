@@ -160,8 +160,8 @@
         form: "{{ query('ansible.controller.controller_api', 'job_templates/' ~ job.id ~ '/survey_spec', **base_login) | first }}"
       loop:
         - name: Publish DNS A record
-          inputs: [dns_record_name]
-          optional: []
+          inputs: [dns_record_name, dns_alias_name]
+          optional: [dns_alias_name]
           limit: true
         - name: Publish HTTPS reverse proxy
           inputs: [dns_record_name, proxy_guest, proxy_port]

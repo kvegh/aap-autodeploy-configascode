@@ -5,7 +5,11 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.47.0** stores the Gateway tokens of the first AAP, so repeat
+Version **1.48.0** adds an optional stable alias to
+[Publish DNS A record](#publish-dns-a-record): `dns_alias_name` becomes a
+CNAME to the published record and moves to each new deployment.
+Use private AutoDeploy CaC 1.47.0.
+Version 1.47.0 stores the Gateway tokens of the first AAP, so repeat
 runs of `configure-aap-from-scratch.yml` work.
 Version 1.46.1 uses the remote RHEL system Python during the
 [Base image transfer](#base-execution-image). Use private AutoDeploy CaC 1.45.0.
@@ -217,9 +221,19 @@ record or reconcile the TTL of a matching address. It waits for the public
 A answer before returning success. Avoid concurrent edits to the same name.
 The provider read and write are separate operations.
 
+Optional `dns_alias_name` (relative, for example `redhat`) adds a stable
+alias. After the A record, the job points the CNAME `<alias>.<zone>` at
+`<dns_record_name>.<zone>`. It creates a missing alias, replaces an alias
+with another target and keeps a matching one. The alias therefore always
+follows the latest deployment; the previous target loses it. An A or AAAA
+record on the alias name stops the job without a change. The job waits for
+the public CNAME answer. A certificate for the alias needs that answer,
+because the alias then resolves to this hypervisor. Omit the input to
+publish only the A record.
+
 The project collections do not cover the GoDaddy v3 zone record queries
 and updates used here. `ansible.builtin.uri` checks the three record types
-and uses the provider record ID for updates. A public resolver verifies
+and uses the provider record ID for updates, also for the alias CNAME. A public resolver verifies
 the result independently of the provider.
 
 ### Publish HTTPS reverse proxy
