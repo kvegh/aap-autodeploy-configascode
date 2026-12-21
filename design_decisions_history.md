@@ -1,5 +1,41 @@
 # Design decisions history
 
+## Rewrite the README without historical noise — 2026-12-21 CET
+
+User decision (2026-12-21): rewrite the READMEs of both AutoDeploy
+repositories — "make sure no really important information gets lost.
+Historical noise can go from the readme". The decision histories stay
+complete; only this entry is added.
+
+- The README is restructured into purpose, quick start, design overview,
+  repository layout, entry points, procedures, testing, and current state
+  and open work, with one current-version line (about 1,320 to about 790
+  lines).
+- Removed as historical noise: the per-version change chain, the dated
+  rewrite status diary, superseded switch instructions (configuration 1.29.0
+  with Setup 0.12.0, Setup 0.11.0 availability before AutoDeploy 1.26.0, CMDB
+  `aap_vms` to `vms` migration steps) and repeated text.
+- Kept in the README in short form: all operating procedures (bootstrap
+  including the podman runner with offline collections and the SSH tunnel,
+  rebuild, configure, retire, cold checkpoint, Define new VM, DNS and HTTPS
+  publication, use cases, TRA-dev deployment and retirement), inputs and
+  credential names, functional and acceptance tests, verified and unverified
+  state, open work and next steps.
+- Agent choice: the example hypervisor name in the data layout examples is
+  replaced by the placeholder `hv1`, and the example IP by `192.0.2.80`, to
+  keep the public README free of environment names. Agent choice: an HTML
+  anchor `hypervisor-access-to-new-rhel-guests` is added, because
+  `playbooks/roles/rhel_vm/README.md` links to it and the old README had no
+  such heading.
+- Removed content remains in the Git history of `README.md` (last long
+  version at commit `332b218`) and in this decision history.
+- Documentation only; no version change (Agent choice, consistent with
+  earlier documentation-only commits).
+
+Merged on 2026-12-22 with the later main changes (1.62.0 hypervisor peer
+access and custom website, 1.63.0 RHEL base tools), which the rewritten
+README now includes. User go-ahead 2026-12-22.
+
 ## Install unzip, wget, vim and tmux on RHEL guests — 2026-12-22 CET
 
 User request (2026-12-22, in chat): add `unzip`, `wget`, vim and `tmux` to the
