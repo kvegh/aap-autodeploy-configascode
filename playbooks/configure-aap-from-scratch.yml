@@ -153,6 +153,9 @@
   become: true
   gather_facts: false
   vars:
+    # The local plays before discover the runner's Python on this same
+    # inventory host. The remote RHEL system Python serves the host.
+    ansible_python_interpreter: /usr/bin/python3
     aap_install_user: "{{ autodeploy_access.aap_install_user }}"
     aap_installer_postgresql_admin_username: "{{ autodeploy_access.aap_installer_postgresql_admin_username }}"
   tasks:
