@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.49.0** installs `python3.12` on every new RHEL guest (Configure
+Version **1.50.0** keeps the bootstrap AAP out of the CaC: its tokens go to
+`aap_bootstrap_creds_file` on the runner.
+Version 1.49.0 installs `python3.12` on every new RHEL guest (Configure
 RHEL OS); private CaC 1.48.0 adds it to the hypervisor base packages.
 Version 1.48.0 adds an optional stable alias to
 [Publish DNS A record](#publish-dns-a-record): `dns_alias_name` becomes a
@@ -79,7 +81,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.49.0 runtime. Check the
+1. Use the private definitions for the 1.50.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -1084,8 +1086,9 @@ supplied RHEL 9 host. With `aap_bootstrap_install=true` it registers the host wi
 Red Hat when no BaseOS repository is enabled, prepares it as stage 40 does
 and runs the stage 52 installer without Lightspeed and MCP. It then applies
 stage 60, stage 70 and the AutoDeploy use case from their shared task
-files. Stage 60 stores its Gateway tokens in `credentials/<vm_name>-creds.yml`,
-like for a managed AAP, so a failed first attempt can be repeated. It gets no
+files. Stage 60 stores its Gateway tokens Vault-encrypted in
+`aap_bootstrap_creds_file` on the runner, so a failed first attempt can be
+repeated. Nothing about the bootstrap AAP goes into the CaC: no creds file,
 inventory, CMDB, DNS or proxy entry.
 
 The runner needs `ansible-playbook` with the collections of
@@ -1098,13 +1101,15 @@ CA. The runner must trust that CA, because all API calls verify TLS.
 Inputs:
 
 - `vm_fqdn`: host name of the AAP.
-- `vm_name`: name of the AAP, for example `aap27-v01`. It names the creds file.
+- `vm_name`: name of the AAP, for example `aap27-bootstrap`. It prefixes the
+  token variable names.
+- `aap_bootstrap_creds_file`: path on the runner, outside Git, for the
+  Vault-encrypted tokens. The first run creates it; a repeat reads it.
 - `cac_repository`, `cac_repository_ref`: private repository and ref, as
   in the use case catalog.
 - `aap_bootstrap_git_file`: YAML file outside Git with
-  `counter_git_username` and `counter_git_token` (read and write access,
-  because stage 60 stores the tokens). Optional: `cac_repository_path`, an
-  existing private checkout instead of the download.
+  `counter_git_username` and `counter_git_token` (read access). Or
+  `cac_repository_path`, an existing private checkout.
 - `aap_bootstrap_install`: `true` to install first; the default
   configures an AAP that is already installed.
 - Prompt: the Gateway administrator password. The installer sets it.
@@ -1115,13 +1120,15 @@ Inputs:
 ```sh
 ansible-playbook -i localhost, playbooks/configure-aap-from-scratch.yml \
   --vault-password-file /protected/vault-pass \
-  -e vm_fqdn=aap.example.com -e vm_name=aap27-v01 -e cac_repository=owner/private-repo \
+  -e vm_fqdn=aap.example.com -e vm_name=aap27-bootstrap \
+  -e aap_bootstrap_creds_file=/protected/bootstrap-creds.yml \
+  -e cac_repository=owner/private-repo \
   -e cac_repository_ref=main -e aap_bootstrap_git_file=/protected/git.yml \
   -e aap_bootstrap_install=true
 ```
 
 The run ends with the Base checks of stage 70. A repeat run reads the stored
-tokens from the creds file and creates no new ones. The last play removes the runner's temporary downloads.
+tokens from `aap_bootstrap_creds_file` and creates no new ones. The last play removes the runner's temporary downloads.
 After a failure, remove the two reported temporary directories by hand.
 
 ### Verify deployed Base
