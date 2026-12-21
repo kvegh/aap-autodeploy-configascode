@@ -29,6 +29,9 @@
   `credentials/tra-dev.yml`, whose keys are not `vaulted_*`. Moving them
   to the general mechanism needs the decrypted profile. The TRA-dev profile
   block in `usecase-project.yml` and the Codex binding check remain.
+- Update 2026-12-21 CET: finding 3 is implemented (runtime 1.53.0): the
+  cold snapshot is shutdown, atomic disk-only snapshot and start; a
+  successful installer retry no longer blocks it.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

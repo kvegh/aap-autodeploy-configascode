@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.52.1** makes the Define new VM refresh in **Deploy defined VMs**
+Version **1.53.0** simplifies the cold snapshot in stage 52 and
+fixes the bug that blocked it after a successful installer retry.
+Version 1.52.1 makes the Define new VM refresh in **Deploy defined VMs**
 use the execution environment's Python.
 Version 1.52.0 installs `skopeo` on every new RHEL guest (Configure RHEL
 OS); private CaC 1.50.0 adds it to the hypervisor base packages.
@@ -92,7 +94,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.52.1 runtime. Check the
+1. Use the private definitions for the 1.53.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -826,21 +828,21 @@ Continue at the failed step. For a direct stage 52 launch, enter the exact
 VM name and the original stage 30 version in **Resume a fresh dedicated
 rebuild**. This requests the same guarded shutdown and cold snapshot.
 Leave that field blank on ordinary standalone runs. Never use it to
-repeat a completed installation. After the snapshot and second login
-succeed, start **AutoDeploy - Configure AAP through Base** with the same
+repeat a completed installation. After the snapshot succeeds and the
+VM runs again, start **AutoDeploy - Configure AAP through Base** with the same
 version. Recovery does not prove an uninterrupted full workflow.
 
 ### Cold checkpoint before configuration
 
-The rebuild path in `playbooks/52-aap-install.yml` requires a successful
-first installer attempt, no generated platform credentials and an
-authenticated Gateway administrator. Use a dedicated RHEL 9.4 or newer
-hypervisor and one file-backed qcow2 disk with space for its overlay.
-The play requests a graceful shutdown, waits for `shut off` and creates
-the [external disk snapshot](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/configuring_and_managing_virtualization/creating-virtual-machine-snapshots_configuring-and-managing-virtualization)
-`before_aap_config`. It checks the guest UUID, saved power state, absence
-of RAM, external disk, backing file and next boot disk. It starts the
-guest and checks the administrator again. A failure blocks stage 60.
+The rebuild path in `playbooks/52-aap-install.yml` runs after a
+successful installation (the installer may retry once) and requires no
+generated platform credentials. Use a dedicated RHEL 9.4 or newer
+hypervisor and one file-backed qcow2 disk. The play requests a graceful
+shutdown, waits for `shut off` and creates the atomic
+[external disk snapshot](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/configuring_and_managing_virtualization/creating-virtual-machine-snapshots_configuring-and-managing-virtualization)
+`before_aap_config` without RAM. It always starts the guest again. virsh
+refuses an existing snapshot name or overlay file. A failure blocks
+stage 60, which waits for the Gateway and Hub after the restart.
 If the shutdown state is uncertain, inspect it before starting the VM.
 Never overwrite an existing checkpoint or force off the guest.
 
@@ -855,8 +857,8 @@ Preserve the inventory, counter and desired assignments. Launch the
 configuration workflow with the existing version. Reapply selected use
 cases after Base passes. No automatic revert occurs.
 
-After a live rebuild check the named external snapshot and both login
-results from stage 52, then the deployed Base test in stage 70.
+After a live rebuild check the named external snapshot from stage 52,
+then the deployed Base test in stage 70.
 
 ## Generic VM jobs
 

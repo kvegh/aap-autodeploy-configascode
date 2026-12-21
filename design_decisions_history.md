@@ -1,5 +1,28 @@
 # Design decisions history
 
+## Simplify the cold snapshot in stage 52 — 2026-12-21 CET
+
+User approval (2026-12-21, relayed by the coordinator): implement the remaining
+`Important_REVIEW.md` findings, finding 3 first. Runtime 1.53.0.
+
+- Bug fix: the installer may retry once (`tasks/aap-installer-run.yml`), but
+  the checkpoint asserted `attempts == 1`, so a successful retry blocked the
+  snapshot. The assert is removed: an installer failure already stops the
+  earlier play.
+- The checkpoint is now: graceful shutdown, wait for `shut off`,
+  `virsh snapshot-create-as --disk-only --atomic` with an external overlay,
+  and start the VM again in `always`.
+- Removed: about 20 asserts before and after the snapshot, the two
+  administrator logins and the files `aap-cold-snapshot.yml`,
+  `aap-snapshot-check.yml` and `aap-admin-login.yml`. virsh refuses an
+  existing snapshot name or overlay file; `--atomic` leaves the guest
+  unchanged on failure; stage 60 already waits for the Gateway and Hub.
+- Agent choice: `--diskspec` names the disk by its source path instead of
+  the target read from `domblklist`; libvirt accepts either. No post-start
+  login: stage 60 waits and fails clearly on a wrong password.
+
+Validation: YAML parse; no live run. The next rebuild through Base verifies it.
+
 ## Local Define new VM refresh uses the runner's Python — 2026-12-21 18:10 CET
 
 Finding (live, bootstrap AAP, v55 deployment): **Deploy defined VMs** created
