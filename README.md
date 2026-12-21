@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.53.0** simplifies the cold snapshot in stage 52 and
+Version **1.54.0** makes the deployed Base check compare the deployed
+objects with the private CaC instead of names in public code.
+Version 1.53.0 simplifies the cold snapshot in stage 52 and
 fixes the bug that blocked it after a successful installer retry.
 Version 1.52.1 makes the Define new VM refresh in **Deploy defined VMs**
 use the execution environment's Python.
@@ -94,7 +96,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.53.0 runtime. Check the
+1. Use the private definitions for the 1.54.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -1181,39 +1183,42 @@ Stage 70 reads **AutoDeploy** in the target's **Default** organization.
 It keeps existing variables and replaces each protected field from the
 private definition in full. A new inventory starts with only the protected
 fields. The Git source supplies the other variables on its first sync.
-During stage 70 the test compares the saved inventory with the merged
-definition. To check a repeat run, sync **AutoDeploy Inventory from Git**
-first. Run Base again on the same authorized test target. Before another
-sync, check that `host_ssh_port`, `net_internal` and `aap_base_ee` remain
-available. The standalone test skips this comparison without the definition.
+The test compares the deployed objects with the private CaC that
+filetree_read loaded, so the public code names no CaC object. Every CaC
+inventory variable must be saved with its CaC value. To check a repeat run,
+sync **AutoDeploy Inventory from Git** first, then run Base again on the
+same authorized test target.
 
-To repeat only the read-only object checks, use the project's installed
-collections and a protected variables
-file outside Git. Set `aap_hostname` to the explicit HTTPS Gateway URL
-and `aap_oauthtoken` to a Gateway token with read access to the controller
-objects and system settings. For a standard installation include the
-`aap_base_ee` mapping from the paired private inventory's
-`group_vars/all/images.yml`.
+To repeat only the read-only checks, use the project's installed
+collections, a local checkout of the private repository with its Vault ID
+and a protected variables file outside Git. Set `aap_hostname` to the
+explicit HTTPS Gateway URL, `aap_oauthtoken` to a Gateway token with read
+access to the controller objects and system settings, and
+`cac_repository_path` to the private checkout.
 
 ```sh
-ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base-check.yml
+ansible-playbook -i <private-checkout>/inventory tests/check-deployed-base.yml \
+  --vault-id cac@<vault-password-file> \
+  -e cac_repository_path=<private-checkout> -e @/protected/base-check.yml
 ```
 
-Expect exit code zero and no failed tasks. The check verifies project
-sync results, the target Hub image reference and default EE for standard installs,
-both inventories and their labels, the Git source settings, all nine Base
-templates and the VM definition, VM deployment, DNS and HTTPS surveys. It checks each job
-for the expected playbook, credentials and label. It does not launch a VM job,
-refresh the inventory or deploy an optional use case.
+Expect exit code zero and no failed tasks. For each CaC project, inventory,
+inventory source and job template, the check verifies that it exists, the
+project sync result, the source settings, the inventory variables and
+labels, the target Hub image and default EE, and each job's project,
+inventory, playbook, credentials, label, launch prompts and survey inputs.
+It does not launch a VM job, refresh the inventory or deploy an optional
+use case.
 
 ## Functional tests
 
 These tests read the deployed AAP through its API. They launch no jobs and
 change nothing. Supply `aap_hostname` and `aap_oauthtoken` from a protected
-variables file outside Git. Each command must exit with zero.
+variables file outside Git. Each command must exit with zero. The Base
+check also needs the private checkout; see
+[Verify deployed Base](#verify-deployed-base).
 
 ```sh
-ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base-check.yml
 ansible-playbook -i localhost, tests/check-deployed-tra-dev.yml -e @/private/controller.yml
 ```
 

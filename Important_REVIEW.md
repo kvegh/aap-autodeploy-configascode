@@ -32,6 +32,9 @@
 - Update 2026-12-21 CET: finding 3 is implemented (runtime 1.53.0): the
   cold snapshot is shutdown, atomic disk-only snapshot and start; a
   successful installer retry no longer blocks it.
+- Update 2026-12-21 CET: finding 12 is implemented (runtime 1.54.0): the
+  deployed Base check reads its expectations from the CaC facts; stage 70
+  keeps running it.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

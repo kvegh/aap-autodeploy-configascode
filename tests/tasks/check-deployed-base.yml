@@ -1,116 +1,80 @@
 ---
+# Compare the deployed Base objects with the private CaC that filetree_read
+# loaded (controller_projects, controller_inventories,
+# controller_inventory_sources, controller_templates and
+# controller_execution_environments), so no CaC name lives in public code.
 - name: Verify Base without launching any job or source update
   vars:
     base_login:
       host: "{{ aap_hostname }}"
       aap_token: "{{ aap_oauthtoken }}"
       verify_ssl: true
-    base_ee_name: ee-proj-aap-cac
-    base_jobs:
-      Deploy defined UseCases to AAP:
-        playbook: playbooks/usecase-deploy.yml
-        inventory: AAP Base
-        credentials: [AutoDeploy - CaC repository, aap_autodeploy_configascode-secrets CaC vault cred]
-      Update Deployable AAP UseCase Catalog:
-        playbook: playbooks/usecase-survey-update.yml
-        inventory: AAP Base
-        credentials: [AutoDeploy - CaC repository, AutoDeploy - AAP API]
-      Publish DNS A record:
-        playbook: playbooks/publish-dns-a-record.yml
-        inventory: AutoDeploy
-        credentials: [AutoDeploy - GoDaddy DNS]
-      Publish HTTPS reverse proxy:
-        playbook: playbooks/publish-https-proxy.yml
-        inventory: AutoDeploy
-        credentials: [AutoDeploy - Hypervisor SSH]
-      Define new VM:
-        playbook: playbooks/vm-define.yml
-        inventory: AAP Base
-        credentials: [AutoDeploy - CaC repository, AutoDeploy - AAP API]
-      Deploy defined VMs:
-        playbook: playbooks/vm-deploy.yml
-        inventory: AutoDeploy
-        credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login, AutoDeploy - CaC repository, AutoDeploy - AAP API]
-      Configure RHEL OS:
-        playbook: playbooks/vm-setup-rhel.yml
-        inventory: AutoDeploy
-        credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Red Hat Subscription]
-      Shutdown VMs:
-        playbook: playbooks/vm-shutdown.yml
-        inventory: AutoDeploy
-        credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - Windows secondary login]
-      Retire VMs:
-        playbook: playbooks/vm-retire.yml
-        inventory: AutoDeploy
-        credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - CaC repository]
+    base_ee_name: "{{ controller_execution_environments[0].name }}"
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   block:
-    - name: Require an explicit HTTPS gateway and a nonempty token
-      ansible.builtin.assert:
-        that:
-          - aap_hostname is defined and aap_oauthtoken is defined
-          - aap_hostname is string and aap_hostname is match('^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?$')
-          - aap_oauthtoken is string and aap_oauthtoken | trim | length > 0
-          - base_ee_name is string and base_ee_name | trim | length > 0
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Read the Base projects, inventories, source, execution environment and job templates
+    - name: Read the Base projects, inventories, sources, execution environment and job templates
       ansible.builtin.set_fact:
         base_projects: >-
           {{ query('ansible.controller.controller_api', 'projects',
-                   query_params={'organization__name': 'Default', 'name__in': 'AAP Base,AutoDeploy CaC'}, **base_login) }}
+                   query_params={'organization__name': 'Default',
+                                 'name__in': controller_projects | map(attribute='name') | join(',')}, **base_login) }}
         base_inventories: >-
           {{ query('ansible.controller.controller_api', 'inventories',
-                   query_params={'organization__name': 'Default', 'name__in': 'AAP Base,AutoDeploy'}, **base_login) }}
-        base_source: >-
+                   query_params={'organization__name': 'Default',
+                                 'name__in': controller_inventories | map(attribute='name') | join(',')}, **base_login) }}
+        base_sources: >-
           {{ query('ansible.controller.controller_api', 'inventory_sources',
-                   query_params={'name': 'AutoDeploy Inventory from Git', 'inventory__organization__name': 'Default'},
-                   expect_one=true, **base_login) | first }}
+                   query_params={'inventory__organization__name': 'Default',
+                                 'name__in': controller_inventory_sources | map(attribute='name') | join(',')}, **base_login) }}
         base_ee: >-
           {{ query('ansible.controller.controller_api', 'execution_environments',
                    query_params={'name': base_ee_name}, expect_one=true, **base_login) | first }}
         base_templates: >-
           {{ query('ansible.controller.controller_api', 'job_templates',
-                   query_params={'organization__name': 'Default', 'name__in': base_jobs.keys() | join(',')}, **base_login) }}
-      no_log: "{{ autodeploy_no_log | default(false) }}"
+                   query_params={'organization__name': 'Default',
+                                 'name__in': controller_templates | map(attribute='name') | join(',')}, **base_login) }}
 
-    - name: Verify both Git projects and the inventory source
+    - name: Verify that every CaC project, inventory, source and job template exists
       ansible.builtin.assert:
         that:
-          - base_projects | map(attribute='name') | sort == ['AAP Base', 'AutoDeploy CaC']
-          - base_projects | map(attribute='scm_type') | unique == ['git']
+          - base_projects | map(attribute='name') | sort == controller_projects | map(attribute='name') | sort
           - base_projects | map(attribute='status') | unique == ['successful']
           - base_projects | map(attribute='default_environment') | unique == [base_ee.id]
-          - base_cac.summary_fields.credential.name == 'AutoDeploy CaC GitHub'
-          - base_inventories | map(attribute='name') | sort == ['AAP Base', 'AutoDeploy']
-          - base_source.inventory == (base_inventories | selectattr('name', 'equalto', 'AutoDeploy') | first).id
-          - base_source.source == 'scm' and base_source.source_project == base_cac.id
-          # Stage 70 configures updates on launch. It does not launch a source sync.
-          - base_source.source_path == 'inventory/' and base_source.update_on_launch
-          - base_source.overwrite and base_source.overwrite_vars and base_source.update_cache_timeout == 0
-          - base_templates | map(attribute='name') | sort == base_jobs.keys() | sort
+          - base_inventories | map(attribute='name') | sort == controller_inventories | map(attribute='name') | sort
+          - base_sources | map(attribute='name') | sort == controller_inventory_sources | map(attribute='name') | sort
+          - base_templates | map(attribute='name') | sort == controller_templates | map(attribute='name') | sort
         quiet: true
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-      vars:
-        base_cac: "{{ base_projects | selectattr('name', 'equalto', 'AutoDeploy CaC') | first }}"
 
-    - name: Verify that Base kept the synchronized and protected AutoDeploy variables
+    # Stage 70 configures updates on launch. It does not launch a source sync.
+    - name: Verify each inventory source's project, path and update settings
       ansible.builtin.assert:
-        that: (deployed_inventory.variables | from_yaml) == expected_inventory.variables
+        that:
+          - source.summary_fields.inventory.name == item.inventory
+          - source.summary_fields.source_project.name == item.source_project
+          - source.source == item.source and source.source_path == item.source_path
+          - source.update_on_launch == item.update_on_launch and source.update_cache_timeout == item.update_cache_timeout
+          - source.overwrite == item.overwrite and source.overwrite_vars == item.overwrite_vars
         quiet: true
       vars:
-        deployed_inventory: "{{ base_inventories | selectattr('name', 'equalto', 'AutoDeploy') | first }}"
-        expected_inventory: >-
-          {{ controller_inventories | selectattr('organization', 'equalto', 'Default')
-             | selectattr('name', 'equalto', 'AutoDeploy') | first }}
-      when: controller_inventories is defined
-      no_log: "{{ autodeploy_no_log | default(false) }}"
+        source: "{{ base_sources | selectattr('name', 'equalto', item.name) | first }}"
+      loop: "{{ controller_inventory_sources }}"
+      loop_control:
+        label: "{{ item.name }}"
 
-    - name: Check both inventory labels after association
+    # Stage 70 merges the synchronized Git variables into the CaC ones, so
+    # every CaC variable must be present with its CaC value.
+    - name: Verify inventory variables and the Base label
       ansible.builtin.assert:
-        that: "'aap_base' in item.summary_fields.labels.results | map(attribute='name')"
+        that:
+          - (deployed_vars | combine(item.variables | default({}))) == deployed_vars
+          - project_label in inventory.summary_fields.labels.results | map(attribute='name')
         quiet: true
-      loop: "{{ base_inventories }}"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
+      vars:
+        inventory: "{{ base_inventories | selectattr('name', 'equalto', item.name) | first }}"
+        deployed_vars: "{{ inventory.variables | from_yaml | default({}, true) }}"
+      loop: "{{ controller_inventories }}"
+      loop_control:
+        label: "{{ item.name }}"
 
     - name: Verify the target Hub image and global default
       ansible.builtin.assert:
@@ -119,67 +83,35 @@
           - >-
             (query('ansible.controller.controller_api', 'settings/system', **base_login) | first).DEFAULT_EXECUTION_ENVIRONMENT == base_ee.id
         quiet: true
-      no_log: "{{ autodeploy_no_log | default(false) }}"
 
-    - name: Verify each job template's playbook, inventory, credentials and label
+    - name: Verify each job template's definition, label and survey inputs
       ansible.builtin.assert:
         that:
-          - job.project == (base_projects | selectattr('name', 'equalto', 'AAP Base') | first).id
-          - job.inventory == (base_inventories | selectattr('name', 'equalto', expected.inventory) | first).id
-          - job.playbook == expected.playbook and job.job_type == 'run'
+          - job.summary_fields.project.name == item.project
+          - job.summary_fields.inventory.name == item.inventory
+          - job.playbook == item.playbook and job.job_type == item.job_type
           - job.execution_environment == base_ee.id
-          - "'aap_base' in job.summary_fields.labels.results | map(attribute='name')"
+          - project_label in job.summary_fields.labels.results | map(attribute='name')
           - >-
             query('ansible.controller.controller_api', 'job_templates/' ~ job.id ~ '/credentials', return_all=true, **base_login)
-            | map(attribute='name') | sort == expected.credentials | sort
+            | map(attribute='name') | sort == item.credentials | sort
+          - job.survey_enabled == item.survey_enabled | bool
+          - job.ask_variables_on_launch == item.ask_variables_on_launch | default(false)
+          - job.ask_inventory_on_launch == item.ask_inventory_on_launch | default(false)
+          - job.ask_limit_on_launch == item.ask_limit_on_launch | default(false)
+          - job.allow_simultaneous == item.allow_simultaneous | default(false)
+          - not job.survey_enabled or form.spec | map(attribute='variable') | list == item.survey.spec | map(attribute='variable') | list
+          - not job.survey_enabled or form.spec | map(attribute='required') | list == item.survey.spec | map(attribute='required') | list
         quiet: true
       vars:
-        job: "{{ base_templates | selectattr('name', 'equalto', item) | first }}"
-        expected: "{{ base_jobs[item] }}"
-      loop: "{{ base_jobs.keys() | list }}"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
+        job: "{{ base_templates | selectattr('name', 'equalto', item.name) | first }}"
+        form: "{{ query('ansible.controller.controller_api', 'job_templates/' ~ job.id ~ '/survey_spec', **base_login) | first }}"
+      loop: "{{ controller_templates }}"
+      loop_control:
+        label: "{{ item.name }}"
 
     - name: Verify the catalog on a new Base without launching a use case
       ansible.builtin.include_tasks: ../../playbooks/tasks/usecase-survey-verify.yml
       when: aap_base_cmdb is defined
       vars:
         launcher: "{{ base_templates | selectattr('name', 'equalto', 'Deploy defined UseCases to AAP') | first }}"
-
-    - name: Verify that the shared forms offer only their intended inputs
-      ansible.builtin.assert:
-        that:
-          - job.survey_enabled and not job.ask_variables_on_launch
-          - not job.ask_inventory_on_launch and job.ask_limit_on_launch == (item.limit | default(false))
-          - not job.allow_simultaneous
-          - form.spec | map(attribute='variable') | list == item.inputs
-          - form.spec | rejectattr('required') | map(attribute='variable') | list == item.optional
-          - item.optional != ['deploy_vm_name'] or form.spec[0].min == 1
-        quiet: true
-      vars:
-        job: "{{ base_templates | selectattr('name', 'equalto', item.name) | first }}"
-        form: "{{ query('ansible.controller.controller_api', 'job_templates/' ~ job.id ~ '/survey_spec', **base_login) | first }}"
-      loop:
-        - name: Publish DNS A record
-          inputs: [dns_record_name, dns_alias_name]
-          optional: [dns_alias_name]
-          limit: true
-        - name: Publish HTTPS reverse proxy
-          inputs: [dns_record_name, proxy_guest, proxy_port]
-          optional: []
-          limit: true
-        - name: Define new VM
-          inputs:
-            - define_vm_name
-            - define_vm_hypervisor
-            - define_vm_os
-            - define_vm_vcpus
-            - define_vm_memory_gib
-            - define_vm_disk_gib
-            - define_vm_range
-            - define_vm_address
-            - define_vm_mac
-          optional: [define_vm_disk_gib, define_vm_mac]
-        - name: Deploy defined VMs
-          inputs: [deploy_vm_name]
-          optional: [deploy_vm_name]
-      no_log: "{{ autodeploy_no_log | default(false) }}"

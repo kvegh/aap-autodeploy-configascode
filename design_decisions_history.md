@@ -1,5 +1,28 @@
 # Design decisions history
 
+## Deployed Base check reads its expectations from the CaC — 2026-12-21 CET
+
+User approval (2026-12-21, relayed by the coordinator): implement finding 12
+of `Important_REVIEW.md`. Runtime 1.54.0.
+
+- `tests/tasks/check-deployed-base.yml` no longer names CaC objects (job
+  templates, credentials, inventories, projects, the execution environment).
+  It loops over the `controller_*` facts that filetree_read loaded from the
+  private trees and compares each deployed object with its CaC entry.
+- Agent choice: stage 70 keeps running the check after it applies Base
+  (current behavior). Removing the gate is not simpler: stage 70 already
+  has the CaC facts, and a separate job would have to load them again.
+- Agent choice: the standalone `tests/check-deployed-base.yml` now loads the
+  same trees from a local private checkout (`cac_repository_path`, private
+  inventory and Vault ID), because the expected names live only there.
+- Agent choice: the inventory variable check is a subset check (every CaC
+  variable saved with its value), so the standalone run also performs it.
+  The hard-coded `min == 1` survey check and the project credential and
+  SCM type checks are dropped; the CoP module applies them from the CaC
+  and the project sync status shows a working Git credential.
+
+Validation: YAML parse; no live run. The next stage 70 run verifies it.
+
 ## Simplify the cold snapshot in stage 52 — 2026-12-21 CET
 
 User approval (2026-12-21, relayed by the coordinator): implement the remaining

@@ -1,11 +1,34 @@
 ---
-# Supply aap_hostname and aap_oauthtoken through protected extra variables.
+# Supply aap_hostname and aap_oauthtoken through protected extra variables,
+# and cac_repository_path, a local checkout of the private repository, with
+# its inventory (-i) and Vault ID. The expected objects come from that CaC.
 # These controller lookups only read the target. They never sync or launch jobs.
 - name: Verify the deployed Base configuration through the AAP gateway
   hosts: localhost
   connection: local
   gather_facts: false
   become: false
+  vars:
+    project_label: aap_base
+    controller_configuration_filetree_read_layout: create
   tasks:
+    - name: Select the local private checkout
+      ansible.builtin.import_tasks: ../playbooks/tasks/private-repository-download.yml
+
+    - name: Load the account settings the AutoDeploy inventory variables use
+      ansible.builtin.import_tasks: ../playbooks/tasks/access-inputs.yml
+
+    - name: Load the CMDB for the use case form
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
+        name: aap_base_cmdb
+
+    - name: Read the base content and use case deployer trees, as stage 70 does
+      ansible.builtin.include_role:
+        name: infra.aap_configuration_extended.filetree_read
+      vars:
+        dir_orgs_vars: "{{ cac_scratch.path }}/{{ item }}"
+      loop: [aap-content/base, aap-content/usecase-deployer]
+
     - name: Check Base on the selected AAP
       ansible.builtin.import_tasks: tasks/check-deployed-base.yml
