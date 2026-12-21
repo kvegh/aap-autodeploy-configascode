@@ -46,6 +46,9 @@
   unused `windows_vm_created` fact and group are removed.
 - Update 2026-12-21 CET: finding 17 is implemented (runtime 1.58.0,
   private 1.51.0): the VM image catalog is in the private group_vars.
+- Update 2026-12-21 CET: finding 25 is implemented except
+  `aap_hypervisor_ssh_public_keys` (private 1.52.0): its removal needs an
+  approved re-encryption of the private access file.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

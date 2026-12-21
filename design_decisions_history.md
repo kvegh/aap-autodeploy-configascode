@@ -1,5 +1,36 @@
 # Design decisions history
 
+## Remove unused secrets and launch-prompt defaults — 2026-12-21 CET
+
+User approval (2026-12-21, relayed by the coordinator): implement finding 25
+of `Important_REVIEW.md`, removing only items proven unused. Private CaC
+1.52.0; no runtime change.
+
+- Removed `credentials/aap27-v41-creds.yml` and `aap27-v42-creds.yml`: both
+  instances are absent from `cmdb_state.yml` and `inventory/vms/`.
+- Removed six inline vault values from `credentials/all_creds.yml`: the
+  GitHub read tokens for the not-yet-ported Active Directory, automation
+  orchestrator, Command Center NG, disconnected Windows patching and RHEL
+  sniper patching secrets repositories, and the old
+  `vaulted_controller_credentials_aap_api_oauth_token` (the AAP API
+  credential uses this AAP's MCP token). Evidence: no reference in either
+  repository (including the decrypted `tra-dev.yml` and `access.yml`, by
+  key name only), in `cmdb_state.yml` `token_variable` entries or in the
+  other local project checkouts. Add a token back when its use case is ported.
+- Removed 147 `ask_*_on_launch: false` lines from the job and workflow
+  templates. False is the AAP default, and the CoP roles leave an omitted
+  value unchanged, so deployed templates keep their current prompts.
+- Kept `vaulted_tra_machine_ssh_keypairs` although no code reads it yet: the
+  TRA rule requires one persistent keypair per installation, never rotated.
+- Not done: `aap_hypervisor_ssh_public_keys` has no consumer, but it lives
+  in the whole-file encrypted `credentials/access.yml`, and the public
+  `tasks/access-inputs.yml` requires its exact key set. Removal needs an
+  approved re-encryption of that file together with the public field list
+  and the AutoDeploy inventory variable.
+
+Validation: YAML parse; the remaining inline vault values still decrypt
+(checked by length only). No live run.
+
 ## Move the VM image catalog to the private inventory — 2026-12-21 CET
 
 User approval (2026-12-21, relayed by the coordinator): implement finding 17
