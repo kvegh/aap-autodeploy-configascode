@@ -12,10 +12,11 @@ repositories offer only `ansible-core` 2.14.
   next to `dnf-plugins-core` on every new RHEL guest, including AAP VMs.
 - Private CaC 1.48.0: `host_base_packages` includes `python3.12` for new
   hypervisors.
-- Approved scope: new installs only (user wording: "include python 3.12 in
-  all new RHEL installs. Both hypervisor and rhel vms."). Side effect, not
-  a user decision: a rerun of these stages on an existing host also installs
-  it. No live run yet.
+- Approved scope: new installs (user wording: "include python 3.12 in all
+  new RHEL installs. Both hypervisor and rhel vms."). Extended the same day:
+  "3.12 may go to existing installations too", so a rerun of these stages
+  on an existing host may install it. No active rollout to existing hosts
+  was requested. No live run yet.
 
 Runtime commit: `16c2ab3bace856b250d6ba93ce08a2fa771c809d`. Private commit: `c523bf066663304aa1421614c87b3c8d5b25907c`.
 
