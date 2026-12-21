@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.48.0** adds an optional stable alias to
+Version **1.49.0** installs `python3.12` on every new RHEL guest (Configure
+RHEL OS); private CaC 1.48.0 adds it to the hypervisor base packages.
+Version 1.48.0 adds an optional stable alias to
 [Publish DNS A record](#publish-dns-a-record): `dns_alias_name` becomes a
 CNAME to the published record and moves to each new deployment.
 Use private AutoDeploy CaC 1.47.0.
@@ -77,7 +79,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.47.0 runtime. Check the
+1. Use the private definitions for the 1.49.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.

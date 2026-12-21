@@ -34,7 +34,7 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
    entry (`vm-setup-rhel.yml`): wait for
    the SSH login, register with Red Hat (`redhat.rhel_system_roles.rhc`),
    grow the root partition and filesystem when `disk_size` is set, update all
-   packages, reboot only if `dnf needs-restarting -r` asks for it. With
+   packages, install `python3.12` (for ansible-core 2.20), reboot only if `dnf needs-restarting -r` asks for it. With
    `register: false` only the wait and the growth run.
 
 For TRA-dev the role checks that only one development domain uses the
