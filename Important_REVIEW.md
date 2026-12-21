@@ -42,6 +42,8 @@
   file is deleted.
 - Update 2026-12-21 CET: finding 16 is implemented (runtime 1.57.0): the
   DNS publication check has two inline conditions.
+- Update 2026-12-21 CET: finding 26 is implemented (runtime 1.57.1): the
+  unused `windows_vm_created` fact and group are removed.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

@@ -55,14 +55,6 @@ Only the delegated WinRM check uses `secondary_os_user` and
 | `memory_mib` | int | required | memory in MiB |
 | `nics` | list of dict | required, 1..n | `{network: <libvirt network>, mac: <MAC>, ip: <address, optional>}`; without `ip` no DHCP entry is written |
 
-## What the role exposes
-
-- Fact `windows_vm_created` on the hypervisor host: names of the VMs this
-  call created. Each call overwrites it.
-- In-memory group `windows_vm_created`: every VM created in this run.
-  The evaluation rearm and other first-boot steps target this group (or
-  test the fact); steps for all VMs keep targeting the project's own group.
-
 ## Example
 
     - name: Create the Windows VMs

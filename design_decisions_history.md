@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Remove the unused windows_vm_created fact and group — 2026-12-21 CET
+
+User approval (2026-12-21, relayed by the coordinator): implement finding 26
+of `Important_REVIEW.md`. Runtime 1.57.1.
+
+- The `windows_vm` role no longer sets the fact `windows_vm_created` or adds
+  the in-memory group `windows_vm_created`. The WinRM wait loops over the
+  names of the new VMs directly.
+- This supersedes the 2026-12-08 port note that kept the fact for the
+  Windows patching and Active Directory projects: a fact or in-memory group
+  exists only inside the **Deploy defined VMs** job, whose playbook does not
+  read it, and no other local repository references it (checked by grep).
+
+Validation: YAML parse; no live run.
+
 ## Simpler DNS publication check — 2026-12-21 CET
 
 User approval (2026-12-21, relayed by the coordinator): implement finding 16
