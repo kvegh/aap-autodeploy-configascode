@@ -110,8 +110,3 @@
       loop_control:
         label: "{{ item.name }}"
 
-    - name: Verify the catalog on a new Base without launching a use case
-      ansible.builtin.include_tasks: ../../playbooks/tasks/usecase-survey-verify.yml
-      when: aap_base_cmdb is defined
-      vars:
-        launcher: "{{ base_templates | selectattr('name', 'equalto', 'Deploy defined UseCases to AAP') | first }}"

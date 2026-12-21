@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Survey updater relies on the job_template module — 2026-12-21 CET
+
+User approval (2026-12-21, relayed by the coordinator): implement finding 14
+of `Important_REVIEW.md`. Runtime 1.56.0.
+
+- **Update Deployable AAP UseCase Catalog** (`usecase-survey-update.yml`)
+  updates the survey with `ansible.controller.job_template` and stops. The
+  lookup of the template, the pre-check of its playbook, project, inventory
+  and repository settings, the read-back after the update and
+  `tasks/usecase-survey-verify.yml` are removed: the module applies the
+  survey or fails, and stage 70 applies the template from the same CaC.
+- Agent choice: the template name comes from the CaC file the job already
+  reads (`controller_templates[0].name`), not from public code.
+- The deployed Base check no longer includes the verify file; its generic
+  per-template survey check (variables and required flags from the CaC)
+  covers the selection form. The exact choice list is no longer compared.
+
+Validation: YAML parse; no live run.
+
 ## Define new VM drops its AAP re-checks — 2026-12-21 CET
 
 User approval (2026-12-21, relayed by the coordinator): implement finding 11

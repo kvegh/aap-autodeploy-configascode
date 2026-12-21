@@ -23,7 +23,7 @@
           - not ansible_check_mode or cac_repository_path is defined
         quiet: true
 
-    - name: Read and verify the survey from one checkout
+    - name: Read the survey and apply it from one checkout
       block:
         - name: Read the private Base configuration
           ansible.builtin.import_tasks: tasks/private-repository-download.yml
@@ -31,44 +31,15 @@
         - name: Read the catalog and its Base form
           ansible.builtin.import_tasks: tasks/usecase-survey-read.yml
 
-        - name: Find the local deployment template before changing its survey
-          ansible.builtin.set_fact:
-            survey_job: >-
-              {{ query('ansible.controller.controller_api', 'job_templates',
-                 query_params={'organization__name': 'Default', 'name': 'Deploy defined UseCases to AAP'},
-                 expect_one=true, **base_login) | first }}
-
-        - name: Refuse a different launcher or configuration repository
-          ansible.builtin.assert:
-            that:
-              - survey_job.playbook == 'playbooks/usecase-deploy.yml'
-              - survey_job.summary_fields.project.name == 'AAP Base'
-              - survey_job.summary_fields.inventory.name == 'AAP Base'
-              - settings.cac_repository == cac_repository and settings.cac_repository_ref == cac_repository_ref
-              - settings.cmdb_state_path == cmdb_state_path
-              - settings.usecase_name == '' and not survey_job.ask_variables_on_launch
-            quiet: true
-          vars:
-            settings: "{{ survey_job.extra_vars | from_yaml }}"
-
-        - name: Update only the existing template's survey
+        - name: Update only the survey of the CaC's deployment template
           ansible.controller.job_template:
-            name: "{{ survey_job.id }}"
+            name: "{{ survey_definition.controller_templates[0].name }}"
             organization: Default
             survey_enabled: true
             survey_spec: "{{ survey_definition.usecase_selection_form }}"
             aap_hostname: "{{ base_login.host }}"
             aap_token: "{{ base_login.aap_token }}"
             aap_validate_certs: true
-          when: not ansible_check_mode
-
-        - name: Read back the launch settings after the update
-          ansible.builtin.set_fact:
-            launcher: "{{ query('ansible.controller.controller_api', 'job_templates/' ~ survey_job.id, **base_login) | first }}"
-          when: not ansible_check_mode
-
-        - name: Verify the saved survey without launching the template
-          ansible.builtin.import_tasks: tasks/usecase-survey-verify.yml
           when: not ansible_check_mode
       always:
         - name: Remove only the temporary checkout created by this job

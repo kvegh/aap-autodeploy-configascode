@@ -37,6 +37,9 @@
   keeps running it.
 - Update 2026-12-21 CET: finding 11 is implemented (runtime 1.55.0): Define
   new VM commits the definition only; Deploy defined VMs imports it.
+- Update 2026-12-21 CET: finding 14 is implemented (runtime 1.56.0): the
+  survey updater applies the survey with `job_template` only; the verify
+  file is deleted.
 - Status at review time: findings only. No change is approved or implemented. Findings 10, 15
   and 21 need a user decision before any change.
 

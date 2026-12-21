@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.55.0** removes the AAP source re-check and the post-sync
+Version **1.56.0** removes the re-checks around the survey update in
+**Update Deployable AAP UseCase Catalog**.
+Version 1.55.0 removes the AAP source re-check and the post-sync
 readback from **Define new VM**; **Deploy defined VMs** imports the definition.
 Version 1.54.0 makes the deployed Base check compare the deployed
 objects with the private CaC instead of names in public code.
@@ -98,7 +100,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.55.0 runtime. Check the
+1. Use the private definitions for the 1.56.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
@@ -527,7 +529,7 @@ of the catalog. A separate project has its stages at the repository root.
 AutoDeploy uses the same repository and ref as Base. It reads its own
 stages under `usecases/aap_autodeploy/` so Base stays separate.
 
-Stage 70 reads the catalog, installs the survey and verifies it. After
+Stage 70 reads the catalog and installs the survey. After
 publishing reviewed catalog changes, run **Update Deployable AAP UseCase Catalog** on each AAP that offers the choices. It takes no input and reads
 the private repository and the local AAP API using the Base credentials.
 It updates only the existing **Deploy defined UseCases to AAP** survey. It stops
@@ -1178,9 +1180,7 @@ accept the warning. Log in as `admin` with the password given to the playbook.
 ### Verify deployed Base
 
 Stage 70 verifies the deployed objects using the assigned AAP's existing
-Gateway token in memory. It verifies the update job and the installed
-selection survey against the catalog. The form must require a single
-choice and a target with no preselection. This check launches no use case.
+Gateway token in memory. This check launches no use case.
 
 Stage 70 reads **AutoDeploy** in the target's **Default** organization.
 It keeps existing variables and replaces each protected field from the
