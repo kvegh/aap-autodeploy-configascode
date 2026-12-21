@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Command-line bootstrap test fixes — 2026-12-21 CET
+
+User-approved command-line test of `configure-aap-from-scratch.yml` inside
+the Base execution image with podman on a hypervisor (2026-12-21).
+
+- Finding: the Base execution image contains no collections, no `rclone`
+  and not the AutoDeploy CA. User decision (2026-12-21): the pinned
+  collection archives are stored on Google Drive and installed offline in
+  the container; the host's `rclone` is mounted read-only. README documents
+  the runner preparation.
+- Fix 1.51.1 (routine bug, Agent choice for the fix): the local plays
+  discovered the runner's Python 3.12 on the AAP host's inventory name, so
+  the installation play failed over SSH. The play now pins the remote RHEL
+  system Python, as the Base image transfer does.
+
+Implementation commit: `4d437f1755f2d16ef53b5f673a74b6d5858a339d`.
+
 ## Withdraw the Python 3.12 install — 2026-12-21 CET
 
 User decision (2026-12-21, in chat): "remove the python change". This
