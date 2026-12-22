@@ -11,7 +11,13 @@ Runtime 1.63.0: `hypervisor/01-base.yml` scans every other CMDB hypervisor's
 ed25519 host key on the managed port and replaces the automation account's
 `known_hosts` entry; the CMDB read moved into `tasks/cmdb-hypervisor-ips.yml`,
 shared with the web edge stage. Tradeoff: trust on first use at run time; no
-stored host keys, no CMDB write.
+stored host keys, no CMDB write. Implementation commit: 264dd84.
+
+Fix 1.63.1: Job 589 — 20 AutoDeploy - Hypervisor setup failed before any play
+because four new comment lines in `hypervisor/01-base.yml` lacked `#` (YAML
+parse error). Cause: the local syntax check could not run (a collection is not
+installed on the development host) and no plain YAML parse was done instead.
+All changed playbooks are now also parsed with a YAML parser before commit.
 
 ## Rewrite the README without historical noise — 2026-12-21 CET
 

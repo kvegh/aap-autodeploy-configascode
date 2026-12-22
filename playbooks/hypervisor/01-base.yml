@@ -25,10 +25,10 @@
 # is already in its authorized_keys, so the automation accounts log in to each
 # other on the managed SSH port (user decision 2026-12-22; one shared key is a
 # known shortcut, credentials are to be cleaned up later). The automation
-account's known_hosts gets the current host key of every other hypervisor in
-the CMDB, scanned at run time; a key that changed with a reinstall replaces
-the old entry (user decision 2026-12-22: scan, no stored host keys, trusting
-the host that answers at the CMDB address during the run).
+# account's known_hosts gets the current host key of every other hypervisor in
+# the CMDB, scanned at run time; a key that changed with a reinstall replaces
+# the old entry (user decision 2026-12-22: scan, no stored host keys, trusting
+# the host that answers at the CMDB address during the run).
 
 - name: Configure the hypervisor base
   hosts: hypervisors
