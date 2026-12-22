@@ -1,42 +1,5 @@
 # Design decisions history
 
-<<<<<<< Updated upstream
-## Resize VM (cold) and the assistant-team marker — 2026-12-22 CET
-
-User decisions (2026-12-22, assistant-team chat; recorded in the private
-CaC history): assistant-team runs on a TRA VM that AutoDeploy grows with a
-cold resize; only newly deployed TRA VMs may receive it. Runtime 1.66.0:
-
-- **Marker.** Define new VM (`tasks/vm-definition.yml`) writes
-  `vm_assistant_team_allowed: true` beside `vm_hypervisor` for a new RHEL
-  entry named `tra-<flavour>-vNN`. Agent choice: the marker is derived from
-  the TRA name pattern in the single VM entry writer, instead of a new
-  survey field that every TRA flow must pass. Define new VM never rewrites an
-  existing entry, so the existing TRA entries stay without the marker.
-  Tradeoff: a manually defined VM with a TRA-style name also gets it.
-- **Resize VM (cold)** (`playbooks/vm-resize.yml`): refuse without the marker
-  (read from Git), check `MemAvailable` on the hypervisor against the memory
-  increase, shut down with the Shutdown VMs escalation, set the maximum and
-  current vCPUs and memory with `virsh ... --config` (community.libvirt has
-  no resize module), grow the qcow2 with `qemu-img resize` only when larger,
-  start, wait for SSH, grow the root partition and file system, and record
-  the new size in `inventory/vms/<name>.yml` through the GitHub Contents API
-  (the same API as the CMDB write). Agent choices: the job only grows
-  (smaller targets fail before any change, which avoids ordering and file
-  system shrink risks); it always leaves the VM running; live values, not
-  the Git entry, decide whether a shutdown is needed, so a rerun after a
-  failed Git write only records the values.
-- The root growth moved from `rhel_vm/tasks/setup.yml` to
-  `rhel_vm/tasks/grow.yml`, shared by Configure RHEL OS and the resize job.
-- Paired removal: the job creates no resources, so it has no retire path.
-- Known gap: after a resize, the TRA-dev profile still names the old size,
-  and the TRA-dev deployment refuses to reuse the guest until it matches.
-- Checks: `ansible-playbook --syntax-check` with stub collections for
-  vm-resize, vm-define, vm-setup-rhel and vm-shutdown; local evaluation of
-  the XML, meminfo, marker and entry-update expressions. Not run live.
-- Implementation commit: `3b7db0aededc61a64acce725eaa4cfcda258f651`;
-  private CaC 1.59.0 job template: `77c19a9b256efd07949b05764ac583aaa6a5a517`.
-=======
 ## Modular TRA use case — 2026-12-22 CET
 
 User decisions (2026-12-22, exact times unavailable): split the TRA work into
@@ -89,7 +52,42 @@ Validation: YAML parse of the changed files and `ansible-playbook
 that need `community.libvirt` or `ansible.controller` cannot run locally
 (collections missing; same before the change). ansible-lint is not
 installed. No live run.
->>>>>>> Stashed changes
+
+## Resize VM (cold) and the assistant-team marker — 2026-12-22 CET
+
+User decisions (2026-12-22, assistant-team chat; recorded in the private
+CaC history): assistant-team runs on a TRA VM that AutoDeploy grows with a
+cold resize; only newly deployed TRA VMs may receive it. Runtime 1.66.0:
+
+- **Marker.** Define new VM (`tasks/vm-definition.yml`) writes
+  `vm_assistant_team_allowed: true` beside `vm_hypervisor` for a new RHEL
+  entry named `tra-<flavour>-vNN`. Agent choice: the marker is derived from
+  the TRA name pattern in the single VM entry writer, instead of a new
+  survey field that every TRA flow must pass. Define new VM never rewrites an
+  existing entry, so the existing TRA entries stay without the marker.
+  Tradeoff: a manually defined VM with a TRA-style name also gets it.
+- **Resize VM (cold)** (`playbooks/vm-resize.yml`): refuse without the marker
+  (read from Git), check `MemAvailable` on the hypervisor against the memory
+  increase, shut down with the Shutdown VMs escalation, set the maximum and
+  current vCPUs and memory with `virsh ... --config` (community.libvirt has
+  no resize module), grow the qcow2 with `qemu-img resize` only when larger,
+  start, wait for SSH, grow the root partition and file system, and record
+  the new size in `inventory/vms/<name>.yml` through the GitHub Contents API
+  (the same API as the CMDB write). Agent choices: the job only grows
+  (smaller targets fail before any change, which avoids ordering and file
+  system shrink risks); it always leaves the VM running; live values, not
+  the Git entry, decide whether a shutdown is needed, so a rerun after a
+  failed Git write only records the values.
+- The root growth moved from `rhel_vm/tasks/setup.yml` to
+  `rhel_vm/tasks/grow.yml`, shared by Configure RHEL OS and the resize job.
+- Paired removal: the job creates no resources, so it has no retire path.
+- Known gap: after a resize, the TRA-dev profile still names the old size,
+  and the TRA-dev deployment refuses to reuse the guest until it matches.
+- Checks: `ansible-playbook --syntax-check` with stub collections for
+  vm-resize, vm-define, vm-setup-rhel and vm-shutdown; local evaluation of
+  the XML, meminfo, marker and entry-update expressions. Not run live.
+- Implementation commit: `3b7db0aededc61a64acce725eaa4cfcda258f651`;
+  private CaC 1.59.0 job template: `77c19a9b256efd07949b05764ac583aaa6a5a517`.
 
 ## Install mlocate on configured RHEL guests — 2026-12-22 CET
 
