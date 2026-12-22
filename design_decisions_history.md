@@ -72,8 +72,9 @@ installed. No live run.
 Implementation commits: `1863aef095feb72f25d7fc7f603e0e7c81aef528` (2.0.0;
 it contained conflict markers from a concurrent change, an agent error),
 `a21fb4d66b635204c4f621cd0bc1987125a7ba9b` (markers resolved),
-`25ae35ab509a9b2d74787d22123cfb0a93ea3789` (2.1.0, stage 80). Private CaC:
-`49bb4bd`, `ddef0a2`, `d59940e`.
+`25ae35ab509a9b2d74787d22123cfb0a93ea3789` (2.1.0, stage 80),
+`5944e22f0d61e65be0c41792edf137dc4ae6e569` (2.2.0, `aap_usecases`). Private CaC:
+`49bb4bd`, `ddef0a2`, `d59940e`, `946109f`.
 
 ## Resize VM (cold) and the assistant-team marker — 2026-12-22 CET
 
