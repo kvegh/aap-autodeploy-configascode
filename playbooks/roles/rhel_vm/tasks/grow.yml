@@ -1,0 +1,33 @@
+---
+# Grow the root partition and filesystem to the end of the disk. Included by
+# setup.yml and by the Resize VM (cold) job (vm-resize.yml) after a disk
+# grew. Runs on the VM's inventory host with become. Nothing changes when the
+# root partition already fills the disk.
+#
+# The root filesystem's device (for example /dev/vda4) comes from the mount
+# facts, so no image layout is configured. A root on LVM is not supported
+# (the RHEL KVM guest images have none).
+- name: Read the root filesystem's device
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', mounts]
+
+- name: Grow the root partition and filesystem to the disk
+  vars:
+    rhel_vm_root: "{{ ansible_facts.mounts | selectattr('mount', 'equalto', '/') | first }}"
+    rhel_vm_root_disk: "{{ rhel_vm_root.device | regex_replace('[0-9]+$', '') }}"
+    rhel_vm_root_partition: "{{ rhel_vm_root.device | regex_search('[0-9]+$') }}"
+  block:
+    # No module grows a partition. growpart answers NOCHANGE with rc 1 when
+    # the partition already fills the disk.
+    - name: Grow the root partition to the end of the disk
+      ansible.builtin.command:
+        argv: [growpart, "{{ rhel_vm_root_disk }}", "{{ rhel_vm_root_partition }}"]
+      register: rhel_vm_growpart
+      changed_when: rhel_vm_growpart.rc == 0
+      failed_when: rhel_vm_growpart.rc != 0 and 'NOCHANGE' not in rhel_vm_growpart.stdout
+
+    - name: Grow the root filesystem to the partition
+      community.general.filesystem:
+        dev: "{{ rhel_vm_root.device }}"
+        fstype: "{{ rhel_vm_root.fstype }}"
+        resizefs: true

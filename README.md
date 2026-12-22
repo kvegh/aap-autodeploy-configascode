@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 1.64.0** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.56.0 or later.
+**Current version: 1.66.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.59.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -55,8 +55,9 @@ The design has two parts.
 
 Each new AAP receives **Base**:
 
-- the five shared VM job templates (**Define new VM**, **Deploy defined
-  VMs**, **Configure RHEL OS**, **Shutdown VMs**, **Retire VMs**);
+- the six shared VM job templates (**Define new VM**, **Deploy defined
+  VMs**, **Configure RHEL OS**, **Shutdown VMs**, **Resize VM (cold)**,
+  **Retire VMs**);
 - **Deploy defined UseCases to AAP** and **Update Deployable AAP UseCase
   Catalog**;
 - **Publish DNS A record** and **Publish HTTPS reverse proxy**;
@@ -263,6 +264,7 @@ group keeps its name.
 | Deploy defined VMs | Creates one named guest, or all missing guests if the name is left blank |
 | Configure RHEL OS | Registers, grows and updates new RHEL VMs and installs `skopeo`, `unzip`, `wget`, `vim-enhanced`, `tmux` and `mlocate` (`vm_names`) |
 | Shutdown VMs | Shuts down guests: guest OS, ACPI, power off (`vm_names`) |
+| Resize VM (cold) | Grows vCPUs, memory and disk of one marked RHEL guest while it is off and records the new size in Git |
 | Retire VMs | Unregisters RHEL guests, removes VM, files and DHCP entries (`vm_names`) |
 | Deploy defined UseCases to AAP | Deploys one catalog use case to one target AAP |
 | Update Deployable AAP UseCase Catalog | Updates the deployer survey from the catalog |
@@ -461,7 +463,11 @@ entry. Reserve AAP names and addresses for stage 30.
    unicast MAC; otherwise a stable MAC is derived from hypervisor and VM name.
 4. The job commits `inventory/vms/<name>.yml` with a branch revision check.
    It creates no disk, DNS record, DHCP reservation or VM. It never edits or
-   removes an existing definition.
+   removes an existing definition. For a RHEL name of the form
+   `tra-<flavour>-vNN` (a new TRA guest, for example from the TRA-dev
+   deployment) it also writes `vm_assistant_team_allowed: true` beside
+   `vm_hypervisor`. This marker permits assistant-team and **Resize VM
+   (cold)**. Older entries do not get it.
 5. Start **Deploy defined VMs** with exactly that name. **A blank name
    creates all missing VMs.** An API caller must omit `deploy_vm_name` for
    that; an empty string, wildcard, list or unknown name fails. For RHEL, run
@@ -484,6 +490,36 @@ If a job fails, check Git first. If the file exists, review it and sync the
 inventory source. If it is absent, check for conflicts before you repeat the
 form.
 
+### Resize a VM (cold)
+
+**Resize VM (cold)** (`playbooks/vm-resize.yml`) grows one RHEL guest.
+Inputs: `resize_vm_name`, `resize_vcpus`, `resize_memory_mib` and
+`resize_disk_size` (for example `60G`). The job:
+
+1. reads `inventory/vms/<name>.yml` from Git and refuses a guest without
+   `vm_assistant_team_allowed: true`;
+2. reads the live vCPUs, memory and disk image size. It refuses smaller
+   targets. If all values already match, it skips steps 3 to 5;
+3. requires that the hypervisor's `MemAvailable` covers the memory
+   increase; otherwise it fails and changes nothing;
+4. shuts the guest down like **Shutdown VMs** (guest OS, ACPI, power off)
+   and requires it to be off;
+5. sets the maximum and current vCPUs and memory in the persistent libvirt
+   definition (`virsh setvcpus`, `setmaxmem`, `setmem`, all `--config`) and
+   grows the disk image with `qemu-img resize` only when it is larger;
+6. starts the guest (also one that was off) and waits for SSH;
+7. grows the root partition and file system (`rhel_vm` role, `tasks_from:
+   grow`, also used by **Configure RHEL OS**);
+8. writes the new `vcpus`, `memory_mib` and `disk_size` to the VM entry
+   through the GitHub Contents API with the read blob SHA.
+
+A second run with the same targets changes nothing. If step 8 fails after a
+resize (for example a concurrent Git change), run the job again: it only
+records the values. The job creates no resources, so it has no retire path.
+After a resize of a TRA-dev guest, the TRA-dev profile still names the old
+size; the TRA-dev deployment refuses to reuse the guest until the profile
+matches the entry.
+
 <a id="hypervisor-access-to-new-rhel-guests"></a>
 **Hypervisor access to new RHEL guests.** The shared VM job verifies the
 hypervisor user's dedicated Ed25519 key pair. It creates a pair only if both
@@ -503,8 +539,8 @@ and a `Custom_OS_Cred` for jobs that need that identity as a second login.
 
 Base supplies the Linux and local Windows pairs (`aap-content/base/`). The
 Active Directory pair belongs to its use case. `aap-content/usecase-deployer/`
-defines the Git inventory source and the five VM job templates. Define new
-VM uses the repository credential; the other four use **AutoDeploy -
+defines the Git inventory source and the six VM job templates. Define new
+VM uses the repository credential; the other five use **AutoDeploy -
 Hypervisor SSH**.
 
 | VM job | Additional credential | Selection |
@@ -512,6 +548,7 @@ Hypervisor SSH**.
 | Deploy defined VMs | Windows secondary login and CaC repository | One named guest or all missing guests |
 | Configure RHEL OS | Red Hat Subscription | `vm_names` |
 | Shutdown VMs | Windows secondary login | `vm_names` |
+| Resize VM (cold) | CaC repository | `resize_vm_name` and the three targets |
 | Retire VMs | CaC repository | `vm_names` |
 
 **External service credential.** The AutoDeploy use case supplies

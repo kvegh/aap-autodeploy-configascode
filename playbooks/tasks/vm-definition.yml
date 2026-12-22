@@ -151,8 +151,16 @@
         vm_define_adapter: "{{ {'nics': [vm_define_interface | combine({'network': 'internal'})]} if vm_define_windows else vm_define_interface }}"
         vm_define_dns: "{{ {} if vm_define_windows else {'fqdn': vm_define_fqdn} }}"
         vm_define_storage: "{{ {'disk_size': vm_define_disk ~ 'G'} if vm_define_disk != '' else {} }}"
-        vm_define_guest:
-          vm_hypervisor: "{{ define_vm_hypervisor }}"
-          vm: >-
-            {{ vm_define_images[define_vm_os] | combine(vm_define_adapter, vm_define_dns, vm_define_storage,
-               {'vcpus': define_vm_vcpus | int, 'memory_mib': define_vm_memory_gib | int * 1024}) }}
+        # A new TRA guest (tra-<flavour>-vNN, for example tra-dev-v57) may
+        # receive assistant-team; the Resize VM (cold) job requires this
+        # marker (user decision 2026-12-22). Existing entries are never
+        # rewritten, so older TRA guests keep their entries without it.
+        vm_define_marker: >-
+          {{ {'vm_assistant_team_allowed': true}
+             if not vm_define_windows and define_vm_name is match('^tra-[a-z0-9]+-v(0[1-9]|[1-9][0-9])\Z')
+             else {} }}
+        vm_define_guest: >-
+          {{ {'vm_hypervisor': define_vm_hypervisor,
+              'vm': vm_define_images[define_vm_os] | combine(vm_define_adapter, vm_define_dns, vm_define_storage,
+                    {'vcpus': define_vm_vcpus | int, 'memory_mib': define_vm_memory_gib | int * 1024})}
+             | combine(vm_define_marker) }}

@@ -17,7 +17,7 @@ Collections: `community.libvirt` (DHCP entries, VM list, virt-install),
 hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
 `virt-install`, which the hypervisor setup installs.
 
-## Two entry points, two plays
+## Entry points
 
 1. `tasks/main.yml` (default), in a play on the hypervisor with
    `become: true`. For every VM of `rhel_vm_list` that is not defined yet:
@@ -36,6 +36,11 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
    grow the root partition and filesystem when `disk_size` is set, update all
    packages, install `skopeo`, `unzip`, `wget`, `vim-enhanced`, `tmux` and `mlocate`, reboot only if `dnf needs-restarting -r` asks for it. With
    `register: false` only the wait and the growth run.
+3. `tasks/grow.yml` (`tasks_from: grow`), on the VM's inventory host with
+   `become: true`: grow the root partition (`growpart`) and file system to
+   the end of the disk. `setup.yml` includes it when `disk_size` is set;
+   **Resize VM (cold)** (`vm-resize.yml`) runs it after a disk resize. It
+   changes nothing when the partition already fills the disk.
 
 For TRA-dev the role checks that only one development domain uses the
 reserved name pattern. The shared deployment job verifies the existing domain name and MAC

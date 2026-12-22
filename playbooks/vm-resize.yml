@@ -1,0 +1,227 @@
+---
+# Resize one RHEL VM while it is off (job template "Resize VM (cold)"; user
+# decisions 2026-12-22). Only a VM whose private inventory entry carries
+# `vm_assistant_team_allowed: true` qualifies; Define new VM writes it for new
+# TRA guests only.
+#
+# Order: read the entry from Git and refuse without the marker; read the
+# live vCPUs, memory and disk; stop here when they already match. Otherwise
+# check that the hypervisor's MemAvailable covers the memory increase, shut
+# the VM down (the escalation of Shutdown VMs), set the maximum and current
+# vCPUs and memory in the persistent definition, grow the disk image and
+# start the VM. Then grow the root partition and file system in the guest
+# and record the new values in inventory/vms/<name>.yml. The job only grows:
+# smaller targets fail before anything changes. A second run with the same
+# targets changes nothing. The job creates nothing, so it needs no retire path.
+#
+# Inputs (survey): resize_vm_name, resize_vcpus, resize_memory_mib and
+# resize_disk_size (for example 60G). Credentials: AutoDeploy - Hypervisor SSH
+# (hypervisor and guest) and AutoDeploy - CaC repository (Git read and write).
+
+- name: Resize one VM cold
+  hosts: "{{ resize_vm_name }}"
+  gather_facts: false
+  become: false
+  vars:
+    vm_names: "{{ resize_vm_name }}"
+    resize_entry_url: "https://api.github.com/repos/{{ cac_repository }}/contents/inventory/vms/{{ inventory_hostname }}.yml"
+    resize_target_kib: "{{ resize_memory_mib | int * 1024 }}"
+    resize_target_bytes: "{{ resize_disk_size[:-1] | int * 1024 * 1024 * 1024 }}"
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ counter_git_token }}"
+        Accept: application/vnd.github+json
+        X-GitHub-Api-Version: "2022-11-28"
+      follow_redirects: none
+      use_netrc: false
+      timeout: 30
+  tasks:
+    - name: Check the VM selection
+      ansible.builtin.import_tasks: tasks/vm-check-selection.yml
+
+    - name: Require one RHEL VM and valid targets
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - vm_os == 'rhel'
+          - resize_vcpus | string is match('^[1-9][0-9]{0,2}\Z') and resize_vcpus | int <= 256
+          - resize_memory_mib | string is match('^[1-9][0-9]{3,6}\Z')
+          - resize_disk_size is string and resize_disk_size is match('^[1-9][0-9]{1,4}G\Z')
+          - cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\Z')
+          - cac_repository_ref is match('^[a-zA-Z0-9_.-]+\Z')
+        quiet: true
+        fail_msg: Enter one RHEL VM name, a vCPU count, memory in MiB and a disk size such as 60G.
+
+    # GitHub Contents has no certified or community module; the same API
+    # writes the CMDB (tasks/vm-cmdb.yml).
+    - name: Read the VM entry from private Git
+      ansible.builtin.uri:
+        url: "{{ resize_entry_url }}?ref={{ cac_repository_ref }}"
+      delegate_to: localhost
+      register: resize_entry_file
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Keep the entry and its blob identity
+      ansible.builtin.set_fact:
+        resize_entry: "{{ resize_entry_file.json.content | b64decode | from_yaml }}"
+
+    # The marker is checked in Git, its source of truth, not in a synced copy.
+    - name: Refuse a VM that may not receive assistant-team
+      ansible.builtin.assert:
+        that:
+          - resize_entry.all.children.rhel_vms.hosts[inventory_hostname].vm_assistant_team_allowed | default(false) is true
+        quiet: true
+        fail_msg: >-
+          {{ inventory_hostname }} has no vm_assistant_team_allowed marker in its inventory entry.
+          Only TRA VMs deployed after this marker was introduced may be resized.
+
+    - name: Read the live definition of the VM
+      community.libvirt.virt:
+        command: get_xml
+        name: "{{ inventory_hostname }}"
+      delegate_to: "{{ vm_hypervisor }}"
+      become: true
+      register: resize_xml
+
+    # The disk is the domain's file source; it may be a snapshot overlay.
+    - name: Extract the current vCPUs, memory and disk image
+      ansible.builtin.set_fact:
+        resize_max_vcpus: "{{ resize_xml.get_xml | regex_search('<vcpu[^>]*>([0-9]+)</vcpu>', '\\1') | first | int }}"
+        resize_cur_vcpus: >-
+          {{ (resize_xml.get_xml | regex_findall('<vcpu[^>]*current=.([0-9]+)')
+              + resize_xml.get_xml | regex_findall('<vcpu[^>]*>([0-9]+)</vcpu>')) | first | int }}
+        resize_max_kib: "{{ resize_xml.get_xml | regex_search(\"<memory unit='KiB'>([0-9]+)</memory>\", '\\1') | first | int }}"
+        resize_cur_kib: "{{ resize_xml.get_xml | regex_search(\"<currentMemory unit='KiB'>([0-9]+)</currentMemory>\", '\\1') | first | int }}"
+        resize_disk: "{{ resize_xml.get_xml | regex_search(\"<source file='([^']+[.]qcow2)'\", '\\1') | first }}"
+
+    # No module reports the virtual size of a qcow2 file. --force-share
+    # reads it while the VM is running.
+    - name: Read the virtual size of the disk image
+      ansible.builtin.command:
+        argv: [qemu-img, info, --force-share, --output=json, "{{ resize_disk }}"]
+      delegate_to: "{{ vm_hypervisor }}"
+      become: true
+      changed_when: false
+      register: resize_disk_info
+
+    - name: Decide what must change
+      ansible.builtin.set_fact:
+        resize_disk_bytes: "{{ (resize_disk_info.stdout | from_json)['virtual-size'] | int }}"
+        resize_cpu_change: "{{ [resize_max_vcpus | int, resize_cur_vcpus | int] != [resize_vcpus | int] * 2 }}"
+        resize_memory_change: "{{ [resize_max_kib | int, resize_cur_kib | int] != [resize_target_kib | int] * 2 }}"
+
+    # Shrinking needs a different, riskier procedure; refuse it before any change.
+    - name: Refuse smaller targets
+      ansible.builtin.assert:
+        that:
+          - resize_vcpus | int >= resize_max_vcpus | int
+          - resize_target_kib | int >= resize_max_kib | int
+          - resize_target_bytes | int >= resize_disk_bytes | int
+        quiet: true
+        fail_msg: >-
+          This job only grows a VM. Now: {{ resize_max_vcpus }} vCPUs, {{ resize_max_kib | int // 1024 }} MiB,
+          {{ resize_disk_bytes | int // 1073741824 }} GiB disk.
+
+    - name: Resize the VM while it is off
+      when: resize_cpu_change | bool or resize_memory_change | bool or resize_target_bytes | int > resize_disk_bytes | int
+      delegate_to: "{{ vm_hypervisor }}"
+      become: true
+      block:
+        # The guest's memory returns to the host at shutdown, so only the
+        # increase must be available. Nothing has changed if this fails.
+        - name: Read the hypervisor's available memory
+          ansible.builtin.slurp:
+            src: /proc/meminfo
+          register: resize_meminfo
+
+        - name: Require enough free hypervisor memory for the increase
+          ansible.builtin.assert:
+            that: resize_available_kib | int >= resize_target_kib | int - resize_max_kib | int
+            quiet: true
+            fail_msg: >-
+              {{ vm_hypervisor }} has {{ resize_available_kib | int // 1024 }} MiB available; the resize needs
+              {{ (resize_target_kib | int - resize_max_kib | int) // 1024 }} MiB more. Nothing was changed.
+          vars:
+            resize_available_kib: "{{ resize_meminfo.content | b64decode | regex_search('MemAvailable:\\s+([0-9]+)', '\\1') | first }}"
+
+        - name: Shut the VM down, escalating like Shutdown VMs
+          ansible.builtin.include_role:
+            name: libvirt_vm
+            tasks_from: shutdown
+            apply:
+              delegate_to: "{{ vm_hypervisor }}"
+              become: true
+          vars:
+            libvirt_vm_list: ["{{ vm | combine({'name': inventory_hostname, 'os': vm_os}) }}"]
+
+        - name: Require the VM to be off before changing it
+          community.libvirt.virt:
+            command: status
+            name: "{{ inventory_hostname }}"
+          register: resize_status
+          failed_when: resize_status.status != 'shutdown'
+
+        # community.libvirt has no module that changes vCPUs or memory of a
+        # defined domain. Raise the maximum first, then the current value.
+        - name: Set the maximum and current vCPUs in the persistent definition
+          ansible.builtin.command:
+            argv: "{{ ['virsh', 'setvcpus', inventory_hostname, resize_vcpus | string, '--config'] + item }}"
+          loop: [[--maximum], []]
+          changed_when: true
+          when: resize_cpu_change | bool
+
+        - name: Set the maximum and current memory in the persistent definition
+          ansible.builtin.command:
+            argv: [virsh, "{{ item }}", "{{ inventory_hostname }}", "{{ resize_memory_mib | int }}MiB", --config]
+          loop: [setmaxmem, setmem]
+          changed_when: true
+          when: resize_memory_change | bool
+
+        # No module resizes a disk image file outside a pool volume
+        # definition (same gap as the rhel_vm role).
+        - name: Grow the disk image while the VM is off
+          ansible.builtin.command:
+            argv: [qemu-img, resize, "{{ resize_disk }}", "{{ resize_disk_size }}"]
+          changed_when: true
+          when: resize_target_bytes | int > resize_disk_bytes | int
+
+    # Also starts a VM that was off before the job; the job leaves it running.
+    - name: Start the VM
+      community.libvirt.virt:
+        name: "{{ inventory_hostname }}"
+        state: running
+      delegate_to: "{{ vm_hypervisor }}"
+      become: true
+
+    - name: Wait until the VM accepts the SSH login
+      ansible.builtin.wait_for_connection:
+        timeout: 900
+
+    - name: Grow the root partition and file system to the disk
+      ansible.builtin.include_role:
+        name: rhel_vm
+        tasks_from: grow
+        apply:
+          become: true
+
+    - name: Record the new size in the VM entry
+      ansible.builtin.uri:
+        url: "{{ resize_entry_url }}"
+        method: PUT
+        body_format: json
+        body:
+          message: "Resize VM {{ inventory_hostname }}"
+          branch: "{{ cac_repository_ref }}"
+          sha: "{{ resize_entry_file.json.sha }}"
+          content: "{{ resize_desired | to_nice_yaml(indent=2) | b64encode }}"
+      delegate_to: localhost
+      changed_when: true
+      when: resize_desired != resize_entry
+      vars:
+        # Only the three size fields change; every other field stays.
+        resize_desired: >-
+          {{ resize_entry | combine({'all': {'children': {'rhel_vms': {'hosts': {inventory_hostname: {'vm':
+             {'vcpus': resize_vcpus | int, 'memory_mib': resize_memory_mib | int, 'disk_size': resize_disk_size}}}}}}},
+             recursive=true) }}
+      no_log: "{{ autodeploy_no_log | default(false) }}"
