@@ -11,9 +11,7 @@
       - host_users
       - host_authorized_keys
       - host_vm_key_owner
-      - tra_admin
       - host_wheel_sudo_rule
-      - tra_service_user
       - aap_install_user
       - aap_installer_postgresql_admin_username
       - aap_base_user
@@ -44,9 +42,6 @@
       ansible.builtin.assert:
         that:
           - autodeploy_access.keys() | sort == access_fields | sort
-          - autodeploy_access.tra_admin.keys() | sort == ['name', 'public_key']
-          - autodeploy_access.tra_service_user is match('^[a-z_][a-z0-9_-]*\Z')
-          - autodeploy_access.tra_service_user not in ['root', autodeploy_access.host_automation_user]
           - autodeploy_access.aap_base_user is string and autodeploy_access.aap_base_user | length > 0
           - autodeploy_access.host_vm_key_owner not in ['root', autodeploy_access.host_automation_user]
           - access_owners | length == 1 and 'wheel' in access_owners[0].groups

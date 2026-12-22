@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Drop the unused TRA access fields (2.2.1) — 2026-12-22 CET
+
+Coordinator relay of the modular TRA design (user decisions 2026-12-22).
+`playbooks/tasks/access-inputs.yml` no longer expects `tra_admin` and
+`tra_service_user`; private CaC 1.62.1 removed them from `access.yml`. A
+`git grep` across AutoDeploy, AIOps, CCNG and ai-dev-environment found no
+consumer. Runtime 2.2.1 needs private CaC 1.62.1 (the exact-key check fails
+with an older `access.yml`). Validation: YAML parse only; no live run.
+
 ## Modular TRA use case — 2026-12-22 CET
 
 User decisions (2026-12-22, exact times unavailable): split the TRA work into
