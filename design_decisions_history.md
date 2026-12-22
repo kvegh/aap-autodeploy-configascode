@@ -39,10 +39,14 @@ of the hypervisor (documented as an open gap).
 Validation: YAML parse; `ansible-playbook --syntax-check` with stub
 collections. No live run.
 
-Implementation commit: `31c98e0`. It named the environment login user in
-this public README and history; the follow-up documentation commit removed
-the name (Git history keeps it; no history rewrite). Only the user name was
-exposed, no password hash.
+Implementation commit: `79d480a` (rewritten; originally `31c98e0`). The
+original commit named an environment login user in this public README and
+history, which breaks the rule that environment user names never go into
+public repositories. On 2026-12-22 the user approved a history rewrite: the
+three affected commits were rewritten with a placeholder and force-pushed
+once (old head `e5b7b8e`, new head `209cc21`). Only the user name was
+exposed, no password hash. GitHub may still serve the old commits by ID
+until GitHub Support purges them.
 
 ## Drop the unused TRA access fields (2.2.1) — 2026-12-22 CET
 
