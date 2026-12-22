@@ -150,11 +150,13 @@
       check_mode: false
 
     # The module replaces an existing entry of the same name with another key.
+    # ssh-keyscan also prints a "# <host> SSH-2.0-..." comment line on stdout;
+    # only the key line goes into known_hosts, otherwise every run re-adds it.
     - name: Trust the current host key of every other hypervisor
       ansible.builtin.known_hosts:
         path: "{{ automation_account.home }}/.ssh/known_hosts"
         name: "[{{ item.item }}]:{{ host_ssh_port }}"
-        key: "{{ item.stdout }}"
+        key: "{{ item.stdout_lines | reject('match', '#') | first }}"
         state: present
       loop: "{{ peer_host_keys.results }}"
       loop_control:

@@ -3,7 +3,7 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 1.63.1** (file `VERSION`). Use it with private
+**Current version: 1.63.2** (file `VERSION`). Use it with private
 AutoDeploy CaC 1.56.0 or later.
 
 - Decisions, reasons and past verification results:
@@ -548,6 +548,9 @@ the automation account's `known_hosts` entry, so after a reinstall the next
 hypervisor setup run on the other host fixes trust without a manual step.
 This trusts the host that answers at the CMDB address during the run; no
 host keys are stored (user decision 2026-12-22).
+Verified 2026-12-22 with a simulated reinstall (wrong host key replaced by
+the next setup run). The AutoDeploy project updates on launch only after its
+one-hour cache expires: sync the project in AAP before testing a fresh push.
 Verified 2026-12-22 through AAP on both hypervisors: same key fingerprint on
 both, automation account login in both directions, both addresses in
 fail2ban's `ignoreip`, managed port open.
