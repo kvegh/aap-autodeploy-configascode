@@ -1,0 +1,17 @@
+---
+# One use case of stage 80. See 80-aap-usecases-deploy.yml. With wait,
+# job_launch fails when the launched job does not succeed.
+- name: Run Deploy defined UseCases to AAP on the new AAP for {{ aap_usecase_name }}
+  ansible.controller.job_launch:
+    aap_hostname: "https://{{ vm_fqdn }}"
+    aap_token: "{{ lookup('ansible.builtin.vars', 'vaulted_' ~ (vm_name | replace('-', '_')) ~ '_mcp_token') }}"
+    aap_validate_certs: true
+    organization: Default
+    name: Deploy defined UseCases to AAP
+    extra_vars:
+      usecase_name: "{{ aap_usecase_name }}"
+      usecase_target_aap: "{{ vm_name }}"
+    wait: true
+    timeout: 14400
+    interval: 10
+  no_log: "{{ autodeploy_no_log | default(false) }}"

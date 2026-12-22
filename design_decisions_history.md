@@ -27,6 +27,17 @@ What changed in runtime 2.0.0:
   entry (Codex login pool slot); deployment keeps it, retirement drops it.
 - Removed `containers.podman` from `collections/requirements.yml`; nothing in
   this runtime uses it any more.
+- Runtime 2.1.0, stage 80 (user decision 2026-12-22, coordinator relay): a new AAP deploys
+  its assigned use cases on itself. `playbooks/80-aap-usecases-deploy.yml`
+  reads the AAP's CMDB `usecases` list and launches the new AAP's own
+  **Deploy defined UseCases to AAP** for each entry in list order, waits,
+  and stops at the first failure. An empty list does nothing. It is the
+  last node of **AutoDeploy - Configure AAP through Base** (private CaC).
+  Agent choices: a separate stage 80 job instead of the end of stage 70, so
+  a standalone Base refresh (stage 70) does not redeploy every use case;
+  the launch uses the AAP's MCP token, as the stage 70 launcher check.
+  Note: a fresh stage 30 reservation has `usecases: []`, so the list must be
+  filled in the CMDB for stage 80 to deploy anything.
 - README: Base offers, removal paths, shared agent credentials, deploy order
   Base -> tra -> command_center_ng -> aiops_selfhealing (no dependency
   mechanism; user decision). TODO and review notes updated.

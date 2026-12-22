@@ -1,0 +1,49 @@
+---
+# Last stage of a new AAP (user decision 2026-12-22): the new AAP deploys the
+# use cases that the CMDB assigns to it, on itself. For each entry of its
+# CMDB `usecases` list, in list order, it launches the new AAP's own
+# **Deploy defined UseCases to AAP** and waits. The first failure stops the
+# stage. An empty list does nothing. There is no dependency mechanism: the
+# list order is the deploy order (for example tra, command_center_ng,
+# aiops_selfhealing).
+#
+# Not idempotent by itself: each run launches the use-case jobs again. That
+# is safe, because the deployer converges and writes no duplicate assignment.
+#
+# Inventory: run with the AAP launch limit set to one host of group
+# hypervisors, as stage 70.
+# Credentials: "AutoDeploy - CaC repository" and the private Vault
+# credential. The launch uses this AAP's MCP token from
+# credentials/<vm_name>-creds.yml, as the Base launcher check of stage 70.
+# Required variables: autodeploy_deployment_version, cac_repository,
+# cac_repository_ref, vm_name, vm_fqdn (inventory).
+
+- name: Deploy the assigned use cases of the new AAP on itself
+  hosts: hypervisors
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Verify the assigned guest before accessing the public Gateway
+      ansible.builtin.import_tasks: tasks/aap-config-target.yml
+
+    - name: Download the private repository
+      ansible.builtin.import_tasks: tasks/private-repository-download.yml
+
+    - name: Load this AAP's tokens
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/credentials/{{ vm_name }}-creds.yml"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Load the CMDB
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
+        name: aap_usecases_cmdb
+
+    # include_tasks per entry: a failed launch ends the host, so later
+    # entries do not start. A plain loop would run all entries.
+    - name: Deploy each assigned use case in list order
+      ansible.builtin.include_tasks: tasks/aap-usecase-self-deploy.yml
+      loop: "{{ aap_usecases_cmdb.hypervisors[inventory_hostname].vms[vm_name].usecases | default([]) }}"
+      loop_control:
+        loop_var: aap_usecase_name

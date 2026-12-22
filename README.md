@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.0.0** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.60.0 or later.
+**Current version: 2.1.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.61.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -143,7 +143,7 @@ in the private inventory.
 
 | Path | Content |
 | --- | --- |
-| `playbooks/00-*.yml` … `70-*.yml` | numbered stages: provider, hypervisor, version, AAP VM, certificate, install, platform, Base |
+| `playbooks/00-*.yml` … `80-*.yml` | numbered stages: provider, hypervisor, version, AAP VM, certificate, install, platform, Base, use cases |
 | `playbooks/vm-*.yml` | generic VM jobs |
 | `playbooks/usecase-deploy.yml`, `usecase-survey-update.yml` | use-case deployer and catalog survey update |
 | `playbooks/publish-dns-a-record.yml`, `publish-https-proxy.yml` | shared publication jobs |
@@ -250,7 +250,7 @@ which frees the slot.
 | --- | --- |
 | **AutoDeploy - Rebuild through Base** | Erases one hypervisor, prepares it (stages 10–22), then calls **Deploy AAP VM through Base**. Destructive. |
 | **AutoDeploy - Deploy AAP VM through Base** | On a prepared hypervisor: stage 30, shared VM creation and RHEL setup, stage 40, DNS, certificate, stage 52 with the cold checkpoint, then **Configure AAP through Base**. Does not erase the hypervisor or retire guests. |
-| **AutoDeploy - Configure AAP through Base** | Stages 60 and 70 for an installed AAP. No snapshot restore, no new VM. |
+| **AutoDeploy - Configure AAP through Base** | Stages 60, 70 and 80 for an installed AAP. No snapshot restore, no new VM. |
 | **AutoDeploy - Retire AAP** | Removes one AAP instance. Destructive. Never starts a rebuild. |
 
 ### AutoDeploy job templates (stages)
@@ -270,6 +270,7 @@ which frees the slot.
 | 52 AAP install | Runs the installer (one retry) and the optional cold checkpoint |
 | 60 AAP platform config | Waits for Hub health, creates tokens, applies platform settings and collection remotes |
 | 70 AAP base content config | Applies Base, supplies the Base execution image and runs the deployed Base check |
+| 80 AAP use cases deploy | The new AAP deploys the use cases of its CMDB `usecases` list on itself, in list order; see [Stage 80](#stage-80-the-new-aap-deploys-its-use-cases) |
 | AutoDeploy - Retire AAP instance | Node of the retire workflow |
 
 ### Base job templates (every managed AAP)
@@ -705,6 +706,26 @@ values are inline Vault values in the private `credentials/all_creds.yml`.
   `codex_login`. The TRA use case assigns the slots; Base only stores them.
 - Removal: both credentials and types are part of Base. Remove them with
   the Base content, or delete them in AAP after no job template uses them.
+
+### Stage 80: the new AAP deploys its use cases
+
+User decision 2026-12-22. **80 AutoDeploy - AAP use cases deploy**
+(`playbooks/80-aap-usecases-deploy.yml`) is the last node of **AutoDeploy -
+Configure AAP through Base**, after stage 70. It reads the AAP's CMDB
+`usecases` list and, for each entry in list order, launches the **new
+AAP's own** **Deploy defined UseCases to AAP** with `usecase_name` set to
+the entry and `usecase_target_aap` set to the AAP itself, and waits.
+
+- The first failed use case stops the stage; later entries do not start.
+- An empty list does nothing. A new reservation from stage 30 has an empty
+  list, so add the wanted use cases to the CMDB entry (for example `tra`,
+  `command_center_ng`, `aiops_selfhealing`, in that order) before stage 80
+  runs, or redeploy later with **Configure AAP through Base**.
+- It uses the AAP's MCP token from its private creds file, like the stage
+  70 launcher check. A rerun launches the use cases again; the deployer
+  converges and writes no duplicate assignment.
+- Removal: the job template and workflow node belong to the `aap_autodeploy`
+  use case. The use cases it deployed keep their own removal paths.
 
 ### Use-case deploy order
 
