@@ -3,7 +3,7 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.5.0** (file `VERSION`). Use it with private
+**Current version: 2.6.0** (file `VERSION`). Use it with private
 AutoDeploy CaC 1.65.0 or later.
 
 - Decisions, reasons and past verification results:

@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Extra repositories of RHEL guests from CaC (2.6.0) — 2026-12-22 CET
+
+User decision (2026-12-22, assistant-team chat): EPEL belongs to the CaC
+repositories, and `ripgrep` (only in EPEL) goes into the CaC package list of
+"Configure RHEL OS". The `rhel_vm` setup step now trusts the key and defines
+each entry of `rhel_vm_extra_repositories` (role default `[]`) with the
+builtin `rpm_key` and `yum_repository` modules, before the update and the
+package installation. Red Hat repositories stay with the certified `rhc` role.
+Backward compatible: without the variable nothing changes. Verification:
+syntax check; not run live.
+
 ## Base package list of RHEL guests from CaC (2.5.0) — 2026-12-22 CET
 
 User decision (2026-12-22, assistant-team chat): the package list of

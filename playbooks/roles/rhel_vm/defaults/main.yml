@@ -20,3 +20,8 @@ rhel_vm_wait_timeout: 900
 # Extra packages on every registered RHEL guest (setup entry point). The list
 # is configuration: the private CaC sets it (group rhel_vms). Default: none.
 rhel_vm_base_packages: []
+
+# Extra repositories on every registered RHEL guest, set up before the update
+# and the package installation: list of {name, description, metalink or
+# baseurl, gpgkey}. Configuration from the private CaC. Default: none.
+rhel_vm_extra_repositories: []

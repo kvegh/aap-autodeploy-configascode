@@ -11,7 +11,7 @@
 # registration, no update (no repositories to update from).
 #
 # Reads rhel_vm_entry (the VM's list entry, passed by the caller) and the role variables rhel_vm_wait_timeout, rhel_vm_rhsm_org,
-# rhel_vm_rhsm_activation_key and rhel_vm_base_packages.
+# rhel_vm_rhsm_activation_key, rhel_vm_extra_repositories and rhel_vm_base_packages.
 
 - name: Wait until the VM accepts the SSH login
   ansible.builtin.wait_for_connection:
@@ -37,6 +37,29 @@
 - name: Update and reboot if needed
   when: rhel_vm_entry.register | default(true)
   block:
+    # Repositories beyond Red Hat's (for example EPEL) are configuration from
+    # the private CaC (rhel_vm_extra_repositories, user decision 2026-12-22).
+    - name: Trust the signing keys of the extra repositories
+      ansible.builtin.rpm_key:
+        key: "{{ item.gpgkey }}"
+        state: present
+      loop: "{{ rhel_vm_extra_repositories }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Define the extra repositories
+      ansible.builtin.yum_repository:
+        name: "{{ item.name }}"
+        description: "{{ item.description }}"
+        metalink: "{{ item.metalink | default(omit) }}"
+        baseurl: "{{ item.baseurl | default(omit) }}"
+        gpgkey: "{{ item.gpgkey }}"
+        gpgcheck: true
+        enabled: true
+      loop: "{{ rhel_vm_extra_repositories }}"
+      loop_control:
+        label: "{{ item.name }}"
+
     - name: Update all packages from fresh repository metadata
       ansible.builtin.dnf:
         name: "*"
