@@ -5,7 +5,9 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.62.0** gives the automation accounts of all hypervisors one shared
+Version **1.63.0** installs `unzip`, `wget`, `vim-enhanced` and `tmux` on every new RHEL
+guest (Configure RHEL OS).
+Version 1.62.0 gives the automation accounts of all hypervisors one shared
 SSH key pair, reads the fail2ban `ignoreip` addresses of all hypervisors from
 the CMDB, and adds the custom website playbook `restore_custom_website.yml`
 (job template "website restore MA"); use private AutoDeploy CaC 1.56.0.
@@ -117,7 +119,7 @@ its data. Obtain approval for the specific guest first. Stop new jobs and
 hold inventory, DNS and proxy edits until verification finishes. The shared
 VM job refreshes Git at launch. The revision checks cannot lock other writers.
 
-1. Use the private definitions for the 1.61.0 runtime. Check the
+1. Use the private definitions for the 1.63.0 runtime. Check the
    **Retire TRA-dev VM** job and the shared **Retire VMs** job. Keep their
    fixed project, inventory, credentials and branch. Use the existing encrypted
    profile. The job derives the hypervisor connection from the inventory.
