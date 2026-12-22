@@ -60,10 +60,10 @@ All changed playbooks are now also parsed with a YAML parser before commit.
 The rerun (Job 595) still failed the same way because AAP reused the cached
 project revision (one-hour update cache); a manual project sync fixed it.
 
-Test 2026-12-22: a wrong host key for ahva was put into ahvb's known_hosts
-(simulated reinstall). Job 600 — 20 AutoDeploy - Hypervisor setup (ahvb,
-1.63.1) replaced it; ahvb could log in to ahva again. Jobs 605 (ahva) and
-608 (ahvb) succeeded, but the known_hosts task reported a change on every
+Test 2026-12-22: a wrong host key for one hypervisor was put into the other's known_hosts
+(simulated reinstall). Job 600 — 20 AutoDeploy - Hypervisor setup (second hypervisor,
+1.63.1) replaced it; the login worked again. Jobs 605 and
+608 (both hypervisors) succeeded, but the known_hosts task reported a change on every
 run: ssh-keyscan prints a "# <host> SSH-2.0-..." comment line on stdout, and
 the task passed it as part of the key, so the module re-added the entry.
 Fix 1.63.2: pass only the key line. The duplicate lines were removed once
