@@ -740,7 +740,12 @@ the GitHub API and puts the public IPv4 of every hypervisor into fail2ban's
 `ignoreip`. Job template "20 AutoDeploy - Hypervisor setup" therefore also
 carries `AutoDeploy - External Services` and `AutoDeploy - CaC repository`.
 One key for all hypervisors is a known shortcut (user decision 2026-12-22);
-credentials are to be separated later.
+credentials are to be separated later. After a hypervisor rebuild, the other
+hypervisor's `known_hosts` still holds the old host key; remove it with
+`ssh-keygen -R "[<address>]:<managed port>"` as the automation account.
+Verified 2026-12-22 through AAP on both hypervisors: same key fingerprint on
+both, automation account login in both directions, both addresses in
+fail2ban's `ignoreip`, managed port open.
 
 ## Custom website (website restore MA)
 
@@ -759,7 +764,13 @@ Verified 2026-12-22 from a local run against the production hypervisor with
 the private inventory: the first run changed only comments in the vhost and
 units (the site had been restored by hand from backup the same day), the
 second run reported zero changes, and the site answered HTTPS 200 with a
-valid certificate. The AAP job template run is not yet verified.
+valid certificate. The AAP job template run of the same day reported zero
+changes.
+
+Changing the input fields of a custom credential type that a credential
+already uses fails in AAP with HTTP 403. To add fields, delete the credential
+and its type in the target AAP and apply the use case again (done for
+`AutoDeploy - External Services` on 2026-12-22).
 
 ## Automation Hub registry uploads
 

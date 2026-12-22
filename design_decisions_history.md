@@ -42,8 +42,14 @@ User decisions (2026-12-22, in chat):
 Implementation commit: 2412cf8 (private CaC dc50567).
 
 Verification: website playbook run twice locally against the production
-hypervisor (second run: 0 changes, HTTPS 200). The key and fail2ban stages
-were syntax-checked only; their AAP job run is pending.
+hypervisor (second run: 0 changes, HTTPS 200). AAP runs on 2026-12-22: the
+website job template reported 0 changes; hypervisor setup on both
+hypervisors installed the shared key and the CMDB-based fail2ban addresses;
+live checks passed (same fingerprint, login in both directions after removing
+one stale known_hosts entry left from the rebuild, both IPs ignored, managed
+port open). AAP refused to add fields to the in-use credential type (HTTP
+403); user decision: keep one collective credential, so the credential and
+its type were deleted in the target AAP and recreated by the use case apply.
 
 ## Remove the unused aap_hypervisor_ssh_public_keys — 2026-12-21 CET
 
