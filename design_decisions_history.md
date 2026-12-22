@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Roles restructuring dropped — 2026-12-22 CET
+
+User decision (2026-12-22): the planned move of the loose playbooks and task
+files into about 8–10 topic roles will not be done. History: approved and
+started on 2026-12-21, stopped the same day ("we will restructure the roles
+later"); no commit from that work was pushed. Documentation only; no version
+change.
+
 ## Extra repositories of RHEL guests from CaC (2.6.0) — 2026-12-22 CET
 
 User decision (2026-12-22, assistant-team chat): EPEL belongs to the CaC
