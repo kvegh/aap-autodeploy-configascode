@@ -1,5 +1,23 @@
 # TODO
 
+## Findings from the assistant-team deployment (2026-12-20/22 CET, not fixed)
+
+Reported from the assistant-team work; no AutoDeploy code was changed.
+
+- **Deploy defined VMs: survey refresh error.** After it created a VM
+  successfully, the job failed in "Update only the Define new VM survey"
+  (`playbooks/vm-deploy.yml`) on the other hypervisor with
+  `'NoneType' object has no attribute 'replace'`. The VM itself was fine.
+- **Define new VM: hypervisor is a free text field.** The survey asks for "the
+  exact inventory name of the hypervisor" without listing the valid names, so
+  an operator entered a guessed name and the job failed. Proposal (not decided):
+  a choice list of the inventory hypervisors, with a short note which AAPs run
+  on each; the address range field could get a choice list too.
+- **`autodeploy_no_log` default (existing item above):** the assistant-team
+  security workers rated the exposure of tokens and keys in job logs as high
+  severity and recommend `no_log: true` by default plus rotation of exposed
+  credentials. This adds to, and does not change, the decision recorded above.
+
 ## Idea: role and version addressing on larger networks (not now)
 
 User direction (2026-12-15): document as an idea, do not change networking now.
