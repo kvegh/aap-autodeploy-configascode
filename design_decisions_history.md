@@ -7,7 +7,7 @@ configured by **Configure RHEL OS**. Runtime 1.65.0 adds it to the existing
 idempotent `ansible.builtin.dnf` package list. This preserves the shared Base
 ownership of generic RHEL guest configuration and adds no service, timer, or
 new configuration source. Red Hat's RHEL 9 package manifest lists `mlocate`.
-Implementation commit: pending.
+Implementation commit: `dc20d2140a41061091a30d06bb6d676da93bb42c`.
 
 ## Website restore as the last rebuild step — 2026-12-22 CET
 
