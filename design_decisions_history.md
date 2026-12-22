@@ -1,5 +1,28 @@
 # Design decisions history
 
+## Stage 52 installs under a hypervisor-only workflow limit (2.4.0) — 2026-12-22 CET
+
+Found in a live run: **AutoDeploy - Deploy AAP VM through Base**, launched
+as documented with the limit `<hypervisor>`, passed that limit to stage 52.
+The three guest plays (download, install, publish) matched no hosts and were
+skipped. The job still reported success, and the cold `before_aap_config`
+snapshot was taken of a VM without AAP. Stage 60 then failed. Confirmed from
+the job's limit and output. Earlier runs worked only because the limit also
+named the expected guest (`<hypervisor>:aap27-vNN`), an older workaround.
+
+What changed: job template 52 no longer accepts a limit (private CaC
+1.64.0). The playbook puts the guest's `vm_hypervisor` into the in-memory
+group `aap_install_hypervisor`; the target check and the snapshot play run on
+that group. A wrong VM name still fails in the first assert.
+Agent choice (rollout authority "fix stuff along the way"): remove the cause
+instead of adding a guard for an empty play, and keep the hypervisor plays
+over delegating them, so the shared target check stays unchanged.
+Alternatives: document the combined limit (needs the next number in
+advance; caused this failure), or delegate all plays from the guest.
+Verified: syntax check; local run of the preflight plays against a stub
+inventory (right group for a valid VM, assert failure for a wrong one).
+Live install pending.
+
 ## Generic host names in older history entries — 2026-12-22 CET
 
 User decision (2026-12-22, "yes"): older entries of this public history named

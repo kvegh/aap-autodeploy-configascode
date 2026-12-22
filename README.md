@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.3.0** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.63.0 or later.
+**Current version: 2.4.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.64.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -397,7 +397,8 @@ Verify every node of the nested workflows, including the stage 70 Base
 check. On failure, check the last completed operation, repair the affected
 stage and finish with the assigned version. Repeat a full rebuild only when
 the change requires it. A direct stage 52 launch installs without the cold
-snapshot.
+snapshot. Stage 52 takes no launch limit: it finds the hypervisor from the
+VM's inventory record, so a hypervisor-only workflow limit is enough.
 
 **Manual stage order** (same result as the workflows): stages 11, 12, 13, 14,
 20, 21, 22; stage 30 once; refresh the Git inventory; **Deploy defined VMs**;

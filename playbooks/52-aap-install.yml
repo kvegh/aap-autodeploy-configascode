@@ -13,8 +13,12 @@
 # and decrypted with the vault credential. The AAP VM is a host of the CaC
 # inventory (inventory/vms/<vm_name>.yml, written by stage 30), reached
 # through its hypervisor; the vhost tasks run on that hypervisor
-# (vm_hypervisor). No launch limit. Rerunnable: the installer is designed to
-# be rerun.
+# (vm_hypervisor). No launch limit: the job template does not accept one.
+# A hypervisor-only limit (the workflow's) excluded the guest plays; they
+# matched no hosts and the stage reported success without installing. The
+# hypervisor plays use group aap_install_hypervisor, the hypervisor of the
+# guest's inventory record, instead.
+# Rerunnable: the installer is designed to be rerun.
 # aap_checkpoint_before_base requests the cold before_aap_config snapshot.
 # Only the VM-through-Base workflow sets it (the rebuild workflow nests that
 # workflow). A standalone rerun omits it and so causes no shutdown.
@@ -43,7 +47,7 @@
 # vaulted_aap_installer (dict keyed by installer inventory variable name) and
 # vaulted_autodeploy_hypervisor_htpasswd (one htpasswd line).
 
-- name: Check the target before installing AAP
+- name: Select the hypervisor of the AAP VM
   hosts: hypervisors
   gather_facts: false
   any_errors_fatal: true
@@ -62,6 +66,17 @@
         fail_msg: Supply the exact name of one assigned AAP VM.
         quiet: true
 
+    - name: Put the AAP VM's hypervisor into group aap_install_hypervisor
+      ansible.builtin.group_by:
+        key: aap_install_hypervisor
+      when: inventory_hostname == hostvars[vm_names].vm_hypervisor
+
+- name: Check the target before installing AAP
+  hosts: aap_install_hypervisor
+  gather_facts: false
+  any_errors_fatal: true
+  tags: [aap_install_preflight]
+  tasks:
     - name: Require the same installed AAP as the configuration workflow
       ansible.builtin.import_tasks: tasks/aap-config-target.yml
       when: &checkpoint_requested aap_checkpoint_before_base | default(false) | bool
@@ -221,7 +236,7 @@
       become: false
 
 - name: Preserve the clean installation before platform configuration
-  hosts: hypervisors
+  hosts: aap_install_hypervisor
   gather_facts: false
   become: true
   vars:
