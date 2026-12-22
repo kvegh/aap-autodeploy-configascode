@@ -8,6 +8,22 @@ started on 2026-12-21, stopped the same day ("we will restructure the roles
 later"); no commit from that work was pushed. Documentation only; no version
 change.
 
+The review covered the 42 shared task files, their callers, and the existing
+`rhel_vm`, `windows_vm`, and `libvirt_vm` roles. The current split is
+intentional and proportionate: roles own VM lifecycle capabilities, while
+task files express orchestration stages and small caller-context workflow
+steps. No reviewed task file had a clear material benefit from conversion.
+
+The closest future candidate is an `aap_installer` role that could combine
+the installer host preparation and installer execution task files. Do not
+create it now. Reconsider it only when it has more callers or owns a stable
+input contract, defaults, handlers, or other role-local artifacts.
+
+Alternative considered: move every reusable task file into a role. Rejected:
+this would add role structure and variable-scope complexity without reducing
+the current workflow complexity. No runtime, test, or release change was
+made for this decision.
+
 ## Extra repositories of RHEL guests from CaC (2.6.0) — 2026-12-22 CET
 
 User decision (2026-12-22, assistant-team chat): EPEL belongs to the CaC
