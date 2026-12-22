@@ -33,6 +33,8 @@ cold resize; only newly deployed TRA VMs may receive it. Runtime 1.66.0:
 - Checks: `ansible-playbook --syntax-check` with stub collections for
   vm-resize, vm-define, vm-setup-rhel and vm-shutdown; local evaluation of
   the XML, meminfo, marker and entry-update expressions. Not run live.
+- Implementation commit: `3b7db0aededc61a64acce725eaa4cfcda258f651`;
+  private CaC 1.59.0 job template: `77c19a9b256efd07949b05764ac583aaa6a5a517`.
 
 ## Install mlocate on configured RHEL guests — 2026-12-22 CET
 
