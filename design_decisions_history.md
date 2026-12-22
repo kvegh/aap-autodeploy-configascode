@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Install unzip, wget, vim and tmux on RHEL guests — 2026-12-22 CET
+
+User request (2026-12-22, in chat): add `unzip`, `wget`, vim and `tmux` to the
+packages that Configure RHEL OS installs. Runtime 1.63.0 adds them to the role's
+package task next to `dnf-plugins-core` and `skopeo`. For vim the agent chose
+the RHEL package `vim-enhanced` (Agent choice). Validation: YAML parse; no live
+run.
+
+Implementation commit: `559b97d`.
+
 ## Shared hypervisor key, CMDB fail2ban addresses and custom website — 2026-12-22 CET
 
 User decisions (2026-12-22, in chat):
