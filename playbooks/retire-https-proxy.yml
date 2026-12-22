@@ -1,0 +1,98 @@
+---
+# Removal path of publish-https-proxy.yml. Limit the job to one hypervisor.
+# It removes the virtual host dns_record_name.dns_zone that the publisher
+# wrote for proxy_guest, then the Certbot lineage of that name, then the
+# guest's login file /etc/nginx/<proxy_guest>.htpasswd unless another
+# enabled site still uses it. Absent parts are skipped, so a rerun, also
+# after the guest was retired, is safe. A virtual host without the
+# publisher's marker for this guest stops the job unchanged.
+#
+# Inputs: dns_record_name and proxy_guest (survey), dns_zone (inventory).
+- name: Retire one authenticated HTTPS service on the selected hypervisor
+  hosts: all
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+  vars:
+    proxy_fqdn: "{{ dns_record_name }}.{{ dns_zone }}"
+    proxy_marker: "# Managed by AutoDeploy HTTPS proxy for {{ proxy_fqdn }} on {{ proxy_guest }}"
+    proxy_path: "/etc/nginx/conf.d/{{ proxy_fqdn }}.conf"
+    proxy_auth_file: "/etc/nginx/{{ proxy_guest }}.htpasswd"
+  handlers:
+    - name: Check the remaining nginx configuration
+      ansible.builtin.command:
+        argv: [nginx, -t]
+      changed_when: false
+      listen: reload nginx
+
+    - name: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+      listen: reload nginx
+  tasks:
+    # The guest may already be retired, so it need not be in the inventory.
+    - name: Require an exact hypervisor limit, a relative DNS name and a guest name
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all == [inventory_hostname]
+          - ansible_limit | default('') == inventory_hostname
+          - inventory_hostname in groups['hypervisors']
+          - dns_record_name is string and dns_zone is string
+          - dns_record_name != dns_zone and not dns_record_name.endswith('.' ~ dns_zone)
+          - proxy_fqdn.split('.') | reject('match', dns_label) | list == []
+          - proxy_guest is string and proxy_guest is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}\Z')
+        quiet: true
+        fail_msg: Limit this job to one hypervisor and enter a relative DNS name and a guest name.
+      vars:
+        dns_label: '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z'
+
+    - name: Check for the virtual host
+      ansible.builtin.stat:
+        path: "{{ proxy_path }}"
+        get_checksum: false
+        get_mime: false
+      register: proxy_vhost
+
+    - name: Read the virtual host
+      ansible.builtin.slurp:
+        src: "{{ proxy_path }}"
+      register: proxy_vhost_content
+      when: proxy_vhost.stat.exists
+
+    - name: Refuse a virtual host of another guest or application
+      ansible.builtin.assert:
+        that: (proxy_vhost_content.content | b64decode).splitlines() | first == proxy_marker
+        quiet: true
+        fail_msg: "{{ proxy_path }} was not published for {{ proxy_guest }}. It was not changed."
+      when: proxy_vhost.stat.exists
+
+    - name: Remove the virtual host
+      ansible.builtin.file:
+        path: "{{ proxy_path }}"
+        state: absent
+      notify: reload nginx
+
+    # nginx must stop using the certificate before Certbot deletes it.
+    - name: Apply the removal before deleting its certificate and login
+      ansible.builtin.meta: flush_handlers
+
+    # Certbot owns the lineage; see [HTTPS](../README.md#publish-https-reverse-proxy).
+    - name: Delete the Certbot lineage of the name without revoking it
+      ansible.builtin.command:
+        argv: [certbot, delete, --cert-name, "{{ proxy_fqdn }}", --non-interactive]
+        removes: "/etc/letsencrypt/renewal/{{ proxy_fqdn }}.conf"
+
+    - name: Read the enabled nginx configuration
+      ansible.builtin.command:
+        argv: [nginx, -T]
+      register: proxy_nginx_config
+      changed_when: false
+      check_mode: false
+
+    - name: Remove the guest login file when no other site uses it
+      ansible.builtin.file:
+        path: "{{ proxy_auth_file }}"
+        state: absent
+      when: proxy_auth_file not in proxy_nginx_config.stdout

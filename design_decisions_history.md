@@ -1,5 +1,6 @@
 # Design decisions history
 
+<<<<<<< Updated upstream
 ## Resize VM (cold) and the assistant-team marker — 2026-12-22 CET
 
 User decisions (2026-12-22, assistant-team chat; recorded in the private
@@ -35,6 +36,60 @@ cold resize; only newly deployed TRA VMs may receive it. Runtime 1.66.0:
   the XML, meminfo, marker and entry-update expressions. Not run live.
 - Implementation commit: `3b7db0aededc61a64acce725eaa4cfcda258f651`;
   private CaC 1.59.0 job template: `77c19a9b256efd07949b05764ac583aaa6a5a517`.
+=======
+## Modular TRA use case — 2026-12-22 CET
+
+User decisions (2026-12-22, exact times unavailable): split the TRA work into
+generic Base infrastructure here and one TRA use case in the new repositories
+`kvegh/ai-dev-environment` and `kvegh/ai-dev-environment-secrets`. The user
+approved the MAJOR version 2.0.0 for this runtime. This supersedes the entry
+"Consolidate the TRA deployment in AutoDeploy Base" below, which was never
+implemented.
+
+What changed in runtime 2.0.0:
+
+- New generic removal paths of the publication jobs:
+  `playbooks/retire-dns-a-record.yml` (**Retire DNS A record**) and
+  `playbooks/retire-https-proxy.yml` (**Retire HTTPS reverse proxy**). Both
+  take a one-hypervisor limit; inputs `dns_record_name`, and `proxy_guest`
+  for the proxy. They replace the TRA-dev-only retirement code.
+- Removed the whole TRA-dev path: `tra-dev-deploy.yml`, `tra-dev-retire.yml`,
+  all `tasks/tra-dev-*.yml` and `tasks/tra-retire-*.yml`,
+  `vars/tra-dev-align-reference.yml`, `tests/check-deployed-tra-dev.yml`.
+- Removed the TRA-dev hostname special case (`roles/rhel_vm/tasks/tra-domain-check.yml`
+  and the `tra-dev` hostname rule in `tasks/vm-definition.yml`). Every guest,
+  also every TRA (`tra-<x>-vXY`), uses its own name as hostname.
+- Removed the fixed `tra-dev` catalog check in `tasks/usecase-survey-read.yml`.
+- `tasks/vm-cmdb-plan.yml` accepts the CMDB key `codex_login` on a generic VM
+  entry (Codex login pool slot); deployment keeps it, retirement drops it.
+- Removed `containers.podman` from `collections/requirements.yml`; nothing in
+  this runtime uses it any more.
+- README: Base offers, removal paths, shared agent credentials, deploy order
+  Base -> tra -> command_center_ng -> aiops_selfhealing (no dependency
+  mechanism; user decision). TODO and review notes updated.
+
+Why: Base should hold only generic infrastructure; the TRA flavours (dev,
+aiops) become one use case; publication must have a generic removal path.
+
+Agent choices (no explicit user decision):
+
+- **Retire DNS A record** deletes a record only while it points at this
+  hypervisor's address, does not remove the publisher's optional alias and
+  does not wait for public DNS. Simplest safe counterpart of the publisher.
+- **Retire HTTPS reverse proxy** refuses a virtual host without the
+  publisher's marker for the same name and guest, does not need the guest in
+  the inventory (rerun after VM retirement), and keeps the guest login file
+  when another enabled site still refers to it. The old TRA-dev retirement had
+  many more preflight checks; they were not carried over (complexity rule).
+- The new retire playbooks have no automated functional test yet; they were
+  only syntax-checked.
+
+Validation: YAML parse of the changed files and `ansible-playbook
+--syntax-check` of both new playbooks passed. Syntax checks of playbooks
+that need `community.libvirt` or `ansible.controller` cannot run locally
+(collections missing; same before the change). ansible-lint is not
+installed. No live run.
+>>>>>>> Stashed changes
 
 ## Install mlocate on configured RHEL guests — 2026-12-22 CET
 

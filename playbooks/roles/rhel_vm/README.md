@@ -42,11 +42,10 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
    **Resize VM (cold)** (`vm-resize.yml`) runs it after a disk resize. It
    changes nothing when the partition already fills the disk.
 
-For TRA-dev the role checks that only one development domain uses the
-reserved name pattern. The shared deployment job verifies the existing domain name and MAC
+The shared deployment job verifies the existing domain name and MAC
 addresses before recording the guest. The active disk may be a snapshot
-overlay. The role refuses to create an unversioned TRA-dev guest.
-A new `tra-dev-vNN` entry keeps the original guest hostname through `fqdn`.
+overlay. Every guest uses its own name as hostname; there is no special
+case for TRA guests.
 
 ## Parameters
 

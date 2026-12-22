@@ -17,18 +17,6 @@
     command: list_vms
   register: rhel_vm_defined
 
-# The development guest keeps a fixed MAC and IP. Never reuse another
-# domain or create a second guest with that identity after a name change.
-- name: Check the single TRA-dev domain before any DHCP or disk changes
-  vars:
-    rhel_vm_tra_pattern: '^tra-dev(?:-v[0-9]{2})?\Z'
-    rhel_vm_tra_entries: "{{ rhel_vm_list | selectattr('name', 'match', rhel_vm_tra_pattern) | list }}"
-    rhel_vm_tra_domains: "{{ rhel_vm_defined.list_vms | select('match', rhel_vm_tra_pattern) | list }}"
-    rhel_vm_tra_guest: "{{ rhel_vm_tra_entries | first }}"
-  when: rhel_vm_tra_entries | length > 0
-  no_log: "{{ autodeploy_no_log | default(false) }}"
-  ansible.builtin.import_tasks: tra-domain-check.yml
-
 - name: Pick the VMs to create
   ansible.builtin.set_fact:
     rhel_vm_new: "{{ rhel_vm_list | rejectattr('name', 'in', rhel_vm_defined.list_vms) | list }}"

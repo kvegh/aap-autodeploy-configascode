@@ -3,7 +3,11 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
+<<<<<<< Updated upstream
 **Current version: 1.66.0** (file `VERSION`). Use it with private
+=======
+**Current version: 2.0.0** (file `VERSION`). Use it with private
+>>>>>>> Stashed changes
 AutoDeploy CaC 1.59.0 or later.
 
 - Decisions, reasons and past verification results:
@@ -18,7 +22,8 @@ AutoDeploy CaC 1.59.0 or later.
 - Rebuild a hypervisor, install a new AAP on it and configure that AAP
   without manual steps.
 - Give every managed AAP the same **Base** content: shared VM jobs, DNS and
-  HTTPS publication jobs and a generic use-case deployer.
+  HTTPS publication and retirement jobs, shared agent credentials and a
+  generic use-case deployer.
 - Let each managed AAP deploy selected use cases to itself or to another
   managed AAP.
 
@@ -60,17 +65,26 @@ Each new AAP receives **Base**:
   **Retire VMs**);
 - **Deploy defined UseCases to AAP** and **Update Deployable AAP UseCase
   Catalog**;
-- **Publish DNS A record** and **Publish HTTPS reverse proxy**;
-- the shared OS login credentials and the **AutoDeploy** inventory with its
-  Git source.
+- **Publish DNS A record** and **Publish HTTPS reverse proxy**, and their
+  removal paths **Retire DNS A record** and **Retire HTTPS reverse proxy**;
+- the shared OS login credentials, the agent credentials **AutoDeploy -
+  Codex login pool** and **AutoDeploy - Claude Vertex AI** (see
+  [Shared agent credentials](#shared-agent-credentials)), and the
+  **AutoDeploy** inventory with its Git source.
+
+Base contains only generic infrastructure. It has no special case for a use
+case or a VM name.
 
 **AAP AutoDeploy** (`aap_autodeploy`) is an optional use case. Deploy it on
 an AAP that must install other AAPs. It adds the hypervisor, installation
 and configuration job templates and uses the shared Base VM job to create
 the AAP VM.
 
-**TRA-dev** (`tra-dev`) is an optional use case. It creates a development
-guest with Command Center NG (CCNG). See [Optional TRA-dev](#optional-tra-dev).
+**TRA** (`tra`) is a separate use case in
+[kvegh/ai-dev-environment](https://github.com/kvegh/ai-dev-environment). It
+creates agent VMs (TRAs, `tra-<flavour>-vXY`) with the Base VM jobs. The
+former TRA-dev path of this repository was removed in 2.0.0. See
+[Use-case deploy order](#use-case-deploy-order).
 
 ### Key design rules
 
@@ -100,8 +114,8 @@ guest with Command Center NG (CCNG). See [Optional TRA-dev](#optional-tra-dev).
 
 - Base job templates, workflows, schedules and both inventories carry
   `aap_base`. The optional AutoDeploy entry keeps `aap_autodeploy`.
-- TRA-dev-owned objects carry `tra-dev`; the CCNG job also keeps `ccng`.
-  Shared Base jobs keep `aap_base` when TRA-dev calls them.
+- Use-case objects carry their own labels (for example `tra`, `ccng`).
+  Shared Base jobs keep `aap_base` when a use case calls them.
 - SCM projects, credentials and execution environments have no editable
   labels in this Controller version. Historical job records are not
   relabeled. The deployed Base check verifies `aap_base`.
@@ -137,10 +151,10 @@ in the private inventory.
 | `playbooks/vm-*.yml` | generic VM jobs |
 | `playbooks/usecase-deploy.yml`, `usecase-survey-update.yml` | use-case deployer and catalog survey update |
 | `playbooks/publish-dns-a-record.yml`, `publish-https-proxy.yml` | shared publication jobs |
-| `playbooks/tra-dev-deploy.yml`, `tra-dev-retire.yml` | TRA-dev guest deployment and retirement |
+| `playbooks/retire-dns-a-record.yml`, `retire-https-proxy.yml` | shared removal of a publication |
 | `playbooks/instance-retire.yml` | AAP instance retirement |
 | `playbooks/configure-aap-from-scratch.yml` | command-line bootstrap of the first AAP |
-| `playbooks/tasks/`, `roles/`, `templates/`, `vars/`, `hypervisor/` | shared tasks, roles (`rhel_vm`, `windows_vm`, `libvirt_vm` and others) and templates |
+| `playbooks/tasks/`, `roles/`, `templates/`, `hypervisor/` | shared tasks, roles (`rhel_vm`, `windows_vm`, `libvirt_vm` and others) and templates |
 | `collections/requirements.yml` | pinned collections, installed by the **AAP Base** project sync from the private automation hub |
 | `tests/` | functional tests of a deployed AAP |
 
@@ -190,6 +204,7 @@ hypervisors:
         fqdn: demo-guest.internal.example
         kind: rhel
         ip: 192.0.2.80
+        codex_login: codex_auth_1   # optional; Codex login pool slot of a TRA
       aap27-v43:
         fqdn: aap27.v43.example.invalid
         kind: aap
@@ -207,8 +222,13 @@ usecase_catalog:
 
 The AAP key is its VM name and its inventory host name. `roles` is a list
 (today `primary` or `guest`). Every owner must use the `vms` map; a legacy
-`aap_vms` map in the CMDB stops the TRA-dev job. The `aap_vms` inventory
+`aap_vms` map in the CMDB stops the generic VM jobs. The `aap_vms` inventory
 group keeps its name.
+
+`codex_login` is the only extra key a generic VM entry may carry. The TRA
+use case writes it to assign a slot of **AutoDeploy - Codex login pool**.
+**Deploy defined VMs** keeps it; **Retire VMs** drops it with the entry,
+which frees the slot.
 
 ### Deployment version counter (stage 30)
 
@@ -270,16 +290,8 @@ group keeps its name.
 | Update Deployable AAP UseCase Catalog | Updates the deployer survey from the catalog |
 | Publish DNS A record | Publishes one A record and an optional alias |
 | Publish HTTPS reverse proxy | Publishes one guest port through nginx with TLS and BasicAuth |
-
-### TRA-dev objects (optional TRA-dev use case)
-
-| Object | Does |
-| --- | --- |
-| Deploy External Prerequirements: tra-dev (workflow) | Runs **Deploy TRA-dev VM**, then **Deploy Command Center NG for TRA-dev** |
-| Deploy TRA-dev VM | Defines, creates and prepares the guest, publishes DNS and HTTPS |
-| Deploy Command Center NG for TRA-dev | Installs CCNG on the prepared guest |
-| TRA-dev - Configure Linux MCP, TRA-dev - Configure Zabbix MCP | Optional MCP connections for an existing guest |
-| Retire TRA-dev (workflow), Retire TRA-dev VM | Removes one development guest. Destructive. |
+| Retire DNS A record | Deletes one A record that points at the selected hypervisor (removal path of Publish DNS A record) |
+| Retire HTTPS reverse proxy | Removes one published guest service, its certificate and, when unused, the guest login file (removal path of Publish HTTPS reverse proxy) |
 
 ## Procedures
 
@@ -652,6 +664,65 @@ existing nginx service on ports 80 and 443.
 Live acceptance needs public DNS, trusted TLS, a BasicAuth challenge,
 authenticated access and a repeat run without changes.
 
+### Retire DNS A record
+
+Removal path of **Publish DNS A record**. Use the same launch limit (one
+hypervisor) and the same relative `dns_record_name`.
+
+- It deletes the A record only while it points at this hypervisor's public
+  IPv4 (`dns_host_ipv4`). A record with another address stops the job
+  unchanged. An absent record changes nothing, so a rerun is safe.
+- It does not remove the optional alias of the publisher. Remove an alias
+  by hand if needed.
+- It uses only the DNS credential and calls the GoDaddy v3 API directly
+  (no collection has a GoDaddy DNS module). It does not wait for public DNS.
+
+### Retire HTTPS reverse proxy
+
+Removal path of **Publish HTTPS reverse proxy**. Use the same limit, the
+same `dns_record_name` and the `proxy_guest` used at publication. The guest
+need not exist any more.
+
+1. It removes `/etc/nginx/conf.d/<name>.<zone>.conf` only when its first
+   line is the publisher's marker for this name and guest. Another file
+   stops the job unchanged.
+2. It validates and reloads nginx, then deletes the Certbot lineage of the
+   name with `certbot delete` (no revocation).
+3. It removes `/etc/nginx/<guest>.htpasswd` unless another enabled site
+   still refers to it (`nginx -T`).
+
+Absent parts are skipped, so a rerun is safe. It uses only the hypervisor
+SSH credential.
+
+### Shared agent credentials
+
+Base creates two credentials for use cases that set up AI agents. Their
+values are inline Vault values in the private `credentials/all_creds.yml`.
+
+| Credential (and type) | Fields | Injected extra variables |
+| --- | --- | --- |
+| AutoDeploy - Codex login pool | `codex_auth_1`, `codex_auth_2`, `codex_auth_3` (each a whole `~/.codex/auth.json`; only `codex_auth_1` required) | `codex_login_pool_codex_auth_1` … `_3` (empty string for an empty slot) |
+| AutoDeploy - Claude Vertex AI | `project_id`, `region`, `adc` (application default credentials JSON) | `claude_vertex_project_id`, `claude_vertex_region`, `claude_vertex_adc` |
+
+- The private inventory variable `codex_login_slots` lists the slots that
+  may be assigned. A slot is in use when a CMDB VM entry carries it as
+  `codex_login`. The TRA use case assigns the slots; Base only stores them.
+- Removal: both credentials and types are part of Base. Remove them with
+  the Base content, or delete them in AAP after no job template uses them.
+
+### Use-case deploy order
+
+There is no dependency mechanism between use cases. Deploy them in this
+order with **Deploy defined UseCases to AAP**:
+
+1. Base (stage 70, on every managed AAP),
+2. `tra` (agent VMs; [kvegh/ai-dev-environment](https://github.com/kvegh/ai-dev-environment)),
+3. `command_center_ng` (installs and publishes CCNG on a TRA),
+4. `aiops_selfhealing` (uses the TRA and CCNG jobs).
+
+A later use case launches the jobs of an earlier one by name. If one is
+missing, its launch fails with a clear "not found" error.
+
 ### Deploy use cases
 
 The **source AAP** runs **Deploy defined UseCases to AAP**; the target can
@@ -697,82 +768,6 @@ Catalog** on each AAP. It takes no input and updates only the deployer
 survey. To test it, compare the fields and choices with the catalog, run it
 again and expect no change.
 
-### Optional TRA-dev
-
-Selecting **tra-dev** in **Deploy defined UseCases to AAP** applies its
-`usecase-infra` CaC and starts **Deploy External Prerequirements: tra-dev**.
-Base never creates the development guest itself.
-
-1. **Deploy TRA-dev VM** launches the Base VM jobs by name: **Define new
-   VM** if needed, **Deploy defined VMs** and **Configure RHEL OS**. It runs
-   the Setup repository's playbooks on the guest
-   (`agentic_external_https: true`, `agentic_install_command_center: false`),
-   configures the AAP MCP connections, runs selected optional MCP jobs, and
-   then **Publish DNS A record** and **Publish HTTPS reverse proxy**.
-2. **Deploy Command Center NG for TRA-dev** runs CCNG's public
-   `ansible/deploy_command_center.yml` (`main`) with the dedicated
-   **TRA-dev** inventory and Machine credential and the **TRA-dev Codex
-   login** credential. It starts only after step 1 succeeds.
-
-Rules and inputs:
-
-- Values come from the `vaulted_tra_dev_*` entries and `vaulted_linux_login`
-  in `credentials/all_creds.yml`, and the whole-file encrypted
-  `credentials/tra-dev.yml` profile. The Codex login is
-  `vaulted_tra_dev_codex_auth_json`; every job that loads `all_creds.yml`
-  can read it (accepted until the security review in [TODO.md](TODO.md)).
-- **TRA-dev Codex login** is a custom credential type with the secret field
-  `auth_json`, given only to the CCNG job. `update_secrets: false` keeps the
-  stored login; a changed Vault value does not rotate it.
-- CCNG uses `hosts: all`, so its inventory must contain only the validated
-  development host. An unrelated host stops the workflow.
-- The guest owner is the deploying AAP's hypervisor. The guest connection
-  uses `agentic_vm.ip`, port 22 and strict host key checks. A conflicting
-  definition or a guest on another owner stops before VM changes.
-- The deploying AAP's version names the VM (`tra-dev-vNN`), DHCP entry,
-  disk, proxy login file and `ccng.vNN.<zone>`. The logical name stays
-  `tra-dev`. Only one development guest may own the address. Check the SSH
-  host key after each rebuild.
-- **AAP MCP connections.** The AAP that runs **Deploy TRA-dev VM** is the
-  default endpoint and must use the same hypervisor as the guest. Setup
-  receives `TRA_AAP_MCP_URL` (`https://<private-address>:8448/mcp`),
-  `TRA_AAP_MCP_CA` and the inherited `AAP_TOKEN` or
-  `CONTROLLER_OAUTH_TOKEN`. Deployed peer AAPs (`kind: aap` in the same
-  owner's `vms`, with a stage 60 creds file) are passed in a temporary
-  mode-0600 JSON file (`agentic_tra_aap_peers_file`). A peer on another
-  hypervisor stops the job. Never put tokens in launch variables, logs or
-  artifacts.
-- **HTTPS login.** The job reads one central Vault-encrypted password list
-  through the GitHub Contents API and installs the single matching entry.
-  Missing or duplicate entries stop publication.
-- **Optional MCP jobs** (Linux, Zabbix) are off by default. Enable them in
-  `credentials/tra-dev-optional-mcp.yml` under
-  `agentic_optional_connections`, or launch the job later. Run changes to
-  one guest sequentially.
-- The Setup playbooks need `containers.podman` 1.21.2 from
-  `collections/requirements.yml`; the private `aap-config` community remote
-  syncs the same pin into the hub.
-
-### Retire TRA-dev
-
-Use **Retire TRA-dev** on the AAP that deployed the guest. It destroys the
-VM and its data. Get approval for the specific guest first. Stop new jobs
-and hold inventory, DNS and proxy edits until verification finishes.
-
-1. Enter only the deploying AAP version, for example `v03`. The job checks
-   profile, CMDB, domain, MAC, Git definition, inventory and publication. A
-   conflict stops retirement.
-2. It removes the nginx route, the dedicated certificate, the login file and
-   the exact DNS A record, then starts **Retire VMs** for the guest. If the
-   guest was unreachable, check its registration separately.
-3. Verify the child result and the disk, DHCP and CMDB removal. The parent
-   deletes the Git definition by its blob SHA and refreshes the inventory.
-   Verify that both AAPs, the profile, credentials and shared inputs remain.
-
-If interrupted, check the last completed step first. If domain and CMDB
-record are both absent, the workflow skips the child job. The use case stays
-deployable.
-
 ## Testing
 
 ### Functional tests
@@ -800,23 +795,13 @@ and `tests/tasks/check-empty-launch.yml` after it applies Base. To check a
 repeat run, sync **AutoDeploy Inventory from Git** first, then run Base
 again.
 
-**Deployed TRA-dev workflows:**
-
-```sh
-ansible-playbook -i localhost, tests/check-deployed-tra-dev.yml -e @/private/controller.yml
-```
-
-The account must see the workflows, nodes, survey, jobs and credential
-names. The test checks that deployment reaches only VM preparation and CCNG,
-and checks the retirement node, survey and fixed credentials.
-
 ### Acceptance tests
 
 The approved end-to-end test: rebuild the selected hypervisor, create a
 primary AAP and then a secondary AAP on it, each with the snapshot before
-Base. The primary deploys `aap_autodeploy` to itself, then `aap_autodeploy`
-and `tra-dev` to the secondary. Verify the TRA guest, the CCNG functional
-workflows, job results and that unrelated objects stay unchanged.
+Base. The primary deploys `aap_autodeploy` to itself, then `aap_autodeploy` to
+the secondary. Verify job results and that unrelated objects stay
+unchanged. TRA, CCNG and AIOps acceptance belongs to their own repositories.
 
 Use-case steps:
 
@@ -829,12 +814,6 @@ Use-case steps:
 
 A CMDB entry alone does not prove success. Do not launch the provider
 reinstall job to check that its template exists.
-
-For the TRA-dev live test, also do a read-only MCP tool call from each
-client to the default and each peer AAP, check HTTPS and CCNG's functional
-tests, check that only the CCNG job has the Codex credential, check the
-Codex login status without printing it, repeat the deployment and check that
-the login, guest identity and CMDB mapping are preserved.
 
 ## Current state and open work
 
@@ -859,7 +838,8 @@ Details and evidence: [design_decisions_history.md](design_decisions_history.md)
   recorded;
 - snapshot restore from `before_aap_config`;
 - the live use-case deployment test ([acceptance tests](#acceptance-tests));
-- TRA-dev live acceptance and a live **Retire TRA-dev** run;
+- live runs of **Retire DNS A record** and **Retire HTTPS reverse proxy**
+  (2.0.0; only syntax checks so far);
 - the HTTPS proxy live acceptance, live credential injection, VM hostname
   records on a disposable target, and conversion of an existing custom
   Windows login to a Machine credential.

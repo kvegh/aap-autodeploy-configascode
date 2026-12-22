@@ -1,0 +1,68 @@
+---
+# Removal path of publish-dns-a-record.yml. Limit the job to one hypervisor.
+# It deletes the A record dns_record_name in dns_zone only while it points at
+# this hypervisor's public address (dns_host_ipv4), so a record that another
+# host took over stays. An absent record changes nothing; a rerun is safe.
+# It does not remove a stable alias (dns_alias_name) of the publisher.
+#
+# No maintained collection has a GoDaddy DNS module, so ansible.builtin.uri
+# calls the GoDaddy v3 API. See [DNS API scope](../README.md#publish-dns-a-record).
+#
+# Inputs: dns_record_name (survey), dns_zone and dns_host_ipv4 (inventory),
+# dns_godaddy_token (credential AutoDeploy - GoDaddy DNS).
+- name: Retire one public DNS A record of the selected hypervisor
+  hosts: all
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+  vars:
+    dns_records_url: "https://api.godaddy.com/v3/domains/zones/{{ dns_zone | urlencode }}/dns-records"
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ dns_godaddy_token }}"
+      follow_redirects: none
+      unredirected_headers: [Authorization]
+      use_netrc: false
+      timeout: 30
+  tasks:
+    # As in the publisher: a limit that includes a VM must not narrow silently.
+    - name: Require an exact hypervisor limit and a relative DNS name
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all == [inventory_hostname]
+          - ansible_limit | default('') == inventory_hostname
+          - inventory_hostname in groups['hypervisors']
+          - dns_record_name is string and dns_zone is string
+          - dns_record_name != dns_zone and not dns_record_name.endswith('.' ~ dns_zone)
+          - (dns_record_name ~ '.' ~ dns_zone).split('.') | reject('match', dns_label) | list == []
+        quiet: true
+        fail_msg: Limit this job to one hypervisor and enter a relative DNS name.
+      vars:
+        dns_label: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z'
+
+    - name: Read the A records of the name
+      ansible.builtin.uri:
+        url: "{{ dns_records_url }}?type=A&name={{ dns_record_name | urlencode }}&page=1&pageSize=100"
+        return_content: true
+        status_code: 200
+      register: dns_existing
+      check_mode: false
+
+    - name: Refuse to delete a record that points at another address
+      ansible.builtin.assert:
+        that: dns_existing.json['items'] | map(attribute='data') | reject('equalto', dns_host_ipv4) | list == []
+        quiet: true
+        fail_msg: The record points at another address. It was not changed.
+
+    - name: Delete the A records of this hypervisor
+      ansible.builtin.uri:
+        url: "{{ dns_records_url }}/{{ item.recordId | urlencode }}"
+        method: DELETE
+        status_code: 204
+      loop: "{{ dns_existing.json['items'] }}"
+      loop_control:
+        label: "{{ dns_record_name }}"
+      changed_when: true

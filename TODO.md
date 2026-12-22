@@ -87,7 +87,6 @@ signing key signs every host key; the jobs trust that signing key.
 - Keep the signing key in the vault; sign hypervisor keys at stage 12 and
   guest keys during the shared VM setup.
 - Then enable strict checks everywhere and remove the disabled settings.
-- Until then, TRA-dev's saved `known_hosts` method is the only strict path.
 
 ## To do: clean up SSH key access
 
@@ -106,20 +105,21 @@ where. Findings from the review (key names are in the private CaC only):
 - Keys created on a hypervisor itself are not in the CaC and are lost on a
   rebuild. Check whether any of them is still needed.
 
-## To do: security review and credential rotation for shared TRA-dev secrets
+## To do: security review and credential rotation for shared agent secrets
 
-User direction, 2026-12-20 CET: remove the TRA-dev special case from the
-generic use-case deployer (review finding 13). Move the TRA-dev values that
-its CaC reads into the shared `credentials/all_creds.yml` as `vaulted_*`
-entries, like the other use cases. The user accepts the security risk for now:
+User direction, 2026-12-20 CET, updated 2026-12-22: the agent secrets are
+`vaulted_*` entries in the shared private `credentials/all_creds.yml`. The
+user accepts the security risk for now:
 
-- The TRA-dev Codex login then sits in `all_creds.yml`. Every job that loads
-  that file can read it, not only the CCNG job.
+- The Codex login pool (`vaulted_controller_credentials_codex_login_pool_*`)
+  and the Vertex AI login (`vaulted_controller_credentials_claude_vertex_ai_adc`)
+  sit in `all_creds.yml`. Every job that loads that file can read them, not
+  only the jobs that get the AAP credentials.
 - Cover this in the later security review. Decide there which jobs may read
-  which secrets, and rotate the affected credentials (at least the Codex login
-  and the TRA-dev SSH key).
-- The move is done (runtime 1.39.0, private 1.42.0). The security review and
-  rotation remain open.
+  which secrets, and rotate the affected credentials (at least the Codex
+  logins and the TRA SSH keys).
+- The former TRA-dev path was removed in runtime 2.0.0. The security review
+  and rotation remain open.
 
 ## To do: credentials visible in development job logs
 

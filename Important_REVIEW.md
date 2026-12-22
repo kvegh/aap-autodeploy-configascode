@@ -76,6 +76,9 @@ Most findings come from three causes:
 
 ## Code
 
+Runtime 2.0.0 (2026-12-22) removed the whole TRA-dev path. Findings 1, 2,
+6, 7, 8 and 13 are resolved by that removal.
+
 | # | Rating | Finding | Evidence | Simplest change | Lines |
 |---|---|---|---|---|---|
 | 1 | 9 | The TRA-dev "CaC align" job is a one-off data migration kept as a permanent job. The decision history says it already ran and a repeat makes no change. | `tra-dev-cac-align.yml`, 3 `tra-dev-align-*` tasks, its test, the private staging copy | Delete. Make future edits with `ansible-vault edit` | ~540 |

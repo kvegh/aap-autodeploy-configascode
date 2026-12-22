@@ -11,10 +11,10 @@
     name: survey_definition
   no_log: "{{ autodeploy_no_log | default(false) }}"
 
-- name: Reject a missing development choice or a malformed survey before any change
+- name: Reject a malformed catalog or survey before any change
   ansible.builtin.assert:
     that:
-      - aap_base_cmdb.usecase_catalog is mapping and 'tra-dev' in aap_base_cmdb.usecase_catalog
+      - aap_base_cmdb.usecase_catalog is mapping
       - aap_base_cmdb.usecase_catalog.keys() | reject('match', '^[a-zA-Z0-9_-]+$') | length == 0
       - questions | map(attribute='variable') | list == ['usecase_name', 'usecase_target_aap']
       - questions | map(attribute='type') | list == ['multiplechoice', 'text']
