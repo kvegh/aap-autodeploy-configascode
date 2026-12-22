@@ -3,7 +3,7 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 1.63.2** (file `VERSION`). Use it with private
+**Current version: 1.64.0** (file `VERSION`). Use it with private
 AutoDeploy CaC 1.56.0 or later.
 
 - Decisions, reasons and past verification results:
@@ -563,7 +563,9 @@ of the site repository, a Let's Encrypt certificate (issued by certbot only
 when none exists), the nginx vhost (aliases redirect to the main domain) and
 a systemd timer that runs `git pull --ff-only` every minute. The settings are
 `custom_website_*` in the hypervisor's private `host_vars`; the job template
-"website restore MA" limits the run to that hypervisor. Rerunnable: the
+"website restore MA" asks for a limit; hypervisors without these settings
+end at once. The rebuild workflow runs it as its last node, so a rebuilt
+hypervisor gets its website back. Rerunnable: the
 checkout is never updated by the playbook, so a second run changes nothing.
 There is no removal playbook for the website (user decision 2026-12-22); the
 job template is removed with the AutoDeploy use case.

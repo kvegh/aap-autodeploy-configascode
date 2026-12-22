@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Website restore as the last rebuild step — 2026-12-22 CET
+
+User decision (2026-12-22): "website restore MA" runs automatically as the
+last node of the rebuild workflow. Runtime 1.64.0: `restore_custom_website.yml`
+ends at once on hypervisors without `custom_website_name`, so the job template
+can take the workflow's launch limit (the rebuilt hypervisor) instead of a
+fixed limit (Agent choice: data-driven selection instead of a hard-coded host
+in the job template). Tradeoff: the node runs after the AAP deployment, so a
+failed AAP deployment also skips the website.
+
 ## Consolidate the TRA deployment in AutoDeploy Base — 2026-12-22 CET
 
 Approved design (user decisions 2026-12-22, exact times unavailable). Not

@@ -10,8 +10,11 @@
 # other task converges. There is no removal playbook (user decision
 # 2026-12-22); the job template is removed with its use case.
 #
-# Inventory: the hypervisor in group hypervisors (job template limit), as the
-# automation account on the managed port.
+# Inventory: group hypervisors, as the automation account on the managed port.
+# Only hypervisors whose CaC host_vars define custom_website_name get the site;
+# the others end at once. So the job template can run with any launch limit,
+# also as the last node of the rebuild workflow, which passes the rebuilt
+# hypervisor as limit (user decision 2026-12-22).
 #
 # Required variables, from the CaC inventory unless noted:
 #   custom_website_name          short name: checkout /var/www/<name>,
@@ -47,6 +50,10 @@
         name: nginx
         state: reloaded
   tasks:
+    - name: Skip hypervisors without a custom website
+      ansible.builtin.meta: end_host
+      when: custom_website_name is not defined
+
     - name: Create the deploy group
       ansible.builtin.group:
         name: "{{ custom_website_deploy_user }}"
