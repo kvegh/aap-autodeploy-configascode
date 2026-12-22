@@ -70,6 +70,7 @@ case for TRA guests.
 | `rhel_vm_rhsm_org` | str | required if an entry registers | Red Hat organization ID |
 | `rhel_vm_rhsm_activation_key` | str | required if an entry registers | activation key (secret) |
 | `rhel_vm_wait_timeout` | int | `900` | seconds for the first SSH login and for the reboot |
+| `rhel_vm_base_packages` | list of str | `[]` | extra packages on every registered guest; `dnf-plugins-core` is always installed (needs-restarting); set in the private CaC |
 
 `rhel_vm_list` entry:
 

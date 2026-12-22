@@ -16,3 +16,7 @@ rhel_vm_network: internal
 
 # Seconds a new VM may take until it accepts the SSH login (setup entry point).
 rhel_vm_wait_timeout: 900
+
+# Extra packages on every registered RHEL guest (setup entry point). The list
+# is configuration: the private CaC sets it (group rhel_vms). Default: none.
+rhel_vm_base_packages: []

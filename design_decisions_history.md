@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Base package list of RHEL guests from CaC (2.5.0) — 2026-12-22 CET
+
+User decision (2026-12-22, assistant-team chat): the package list of
+"Configure RHEL OS" is configuration, not code. The `rhel_vm` setup step now
+installs `dnf-plugins-core` (needed by its needs-restarting step) plus
+`rhel_vm_base_packages` (role default `[]`). The private CaC 1.65.0 sets the
+former list (skopeo, unzip, wget, vim-enhanced, tmux, mlocate) for the group
+`rhel_vms`. Use runtime 2.5.0 only with private CaC 1.65.0 or later, else a
+guest gets only `dnf-plugins-core`. Verification: syntax check; not run live.
+
 ## Stage 52 installs under a hypervisor-only workflow limit (2.4.0) — 2026-12-22 CET
 
 Found in a live run: **AutoDeploy - Deploy AAP VM through Base**, launched
