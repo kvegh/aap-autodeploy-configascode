@@ -98,6 +98,12 @@
       delegate_to: localhost
       become: false
       register: proxy_dns
+      # A record published moments before can still be cached as absent
+      # (negative TTL of the zone: 600 s). Wait out that cache instead of
+      # failing; any other answer is judged by the check below.
+      until: item != 'A' or proxy_dns.json.Status != 3
+      retries: 25
+      delay: 30
       check_mode: false
 
     - name: Check that the selected edge owns the public address

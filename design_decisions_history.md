@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Wait for the negative DNS cache before the proxy check (2.6.1) — 2026-12-22 CET
+
+First live CCNG publication on a new AAP: "Publish HTTPS reverse proxy" failed
+right after "Publish DNS A record", because Google's resolver still answered
+NXDOMAIN (Status 3) from its negative cache; the authoritative server and
+another resolver already returned the new record. The zone's negative TTL is
+600 s and cannot be removed from our side, so the A lookup now retries on
+Status 3 only (25 × 30 s). Every other answer is still judged by the existing
+check. Routine fix within the agreed design.
+
 ## Roles restructuring dropped — 2026-12-22 CET
 
 User decision (2026-12-22): the planned move of the loose playbooks and task
