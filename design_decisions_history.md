@@ -36,8 +36,13 @@ What changed in runtime 2.0.0:
   Agent choices: a separate stage 80 job instead of the end of stage 70, so
   a standalone Base refresh (stage 70) does not redeploy every use case;
   the launch uses the AAP's MCP token, as the stage 70 launcher check.
-  Note: a fresh stage 30 reservation has `usecases: []`, so the list must be
-  filled in the CMDB for stage 80 to deploy anything.
+- Runtime 2.2.0 (Agent choice, closes a gap of the user-requested stage 80,
+  coordinator relay 2026-12-22): stage 30 takes the optional launch variable
+  `aap_usecases` (comma-separated, ordered catalog keys, default empty),
+  validates each key against `usecase_catalog` once where it writes, and
+  stores the list in the new reservation. Existing reservations (reruns)
+  keep their list. A comma-separated text keeps the AAP survey simple
+  (a survey cannot return an ordered list).
 - README: Base offers, removal paths, shared agent credentials, deploy order
   Base -> tra -> command_center_ng -> aiops_selfhealing (no dependency
   mechanism; user decision). TODO and review notes updated.

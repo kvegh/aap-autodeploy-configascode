@@ -32,6 +32,9 @@
 #   deployment_version     a version whose AAP VM exists on this hypervisor in
 #                          cmdb_state.yml, for example v43 or 43; empty assigns
 #                          the next number
+#   aap_usecases           comma-separated, ordered use cases for a new
+#                          reservation, for example tra,command_center_ng;
+#                          empty (default) reserves no use cases
 #
 # Published for later workflow nodes:
 #   autodeploy_deployment_version   for example v43
@@ -54,6 +57,7 @@
       timeout: 30
   vars:
     cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
+    cmdb_requested_usecases: "{{ aap_usecases | default('', true) | split(',') | map('trim') | reject('equalto', '') | list }}"
     cmdb_rerun_number: "{{ deployment_version | default('', true) | string | regex_replace('^v', '') }}"
     cmdb_number: "{{ (cmdb_rerun_number or cmdb_data.autodeploy_deployment_counter_next) | int }}"
     cmdb_vm_name: "aap{{ aap_version_short }}-v{{ '%02d' | format(cmdb_number | int) }}"

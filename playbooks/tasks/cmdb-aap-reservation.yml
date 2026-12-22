@@ -8,10 +8,20 @@
       fqdn: "{{ vm_fqdn }}"
       ip: "{{ vm_address }}"
       roles: [guest]
-      usecases: []
+      usecases: "{{ cmdb_requested_usecases }}"
   vars:
     aap_vm_version: "v{{ '%02d' | format(cmdb_number | int) }}"
   no_log: "{{ autodeploy_no_log | default(false) }}"
+
+# aap_usecases: optional comma-separated, ordered use-case list for a new
+# reservation, for example "tra,command_center_ng,aiops_selfhealing". Stage 80
+# deploys it in this order. A rerun keeps the existing entry and its list.
+- name: Require only catalog use cases for the new reservation
+  ansible.builtin.assert:
+    that: cmdb_requested_usecases | difference(cmdb_data.usecase_catalog | default({}) | list) == []
+    fail_msg: "aap_usecases names use cases outside usecase_catalog: {{ cmdb_requested_usecases | difference(cmdb_data.usecase_catalog | default({}) | list) | join(', ') }}"
+    quiet: true
+  when: cmdb_rerun_number == ''
 
 - name: Check the hostname before writing the reservation
   ansible.builtin.import_tasks: cmdb-aap-target.yml

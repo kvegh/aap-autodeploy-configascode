@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.1.0** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.61.0 or later.
+**Current version: 2.2.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.62.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -717,10 +717,14 @@ AAP's own** **Deploy defined UseCases to AAP** with `usecase_name` set to
 the entry and `usecase_target_aap` set to the AAP itself, and waits.
 
 - The first failed use case stops the stage; later entries do not start.
-- An empty list does nothing. A new reservation from stage 30 has an empty
-  list, so add the wanted use cases to the CMDB entry (for example `tra`,
-  `command_center_ng`, `aiops_selfhealing`, in that order) before stage 80
-  runs, or redeploy later with **Configure AAP through Base**.
+- An empty list does nothing. Choose the list when you launch **AutoDeploy -
+  Deploy AAP VM through Base**: survey field `aap_usecases`, a
+  comma-separated string of catalog keys in deploy order, for example
+  `tra,command_center_ng,aiops_selfhealing` (default empty). Stage 30 checks
+  each key against `usecase_catalog` and writes the list into the new
+  reservation. A rerun with `deployment_version` keeps the existing entry
+  and its list; edit the CMDB to change it. The rebuild workflow does not
+  ask for the list (empty).
 - It uses the AAP's MCP token from its private creds file, like the stage
   70 launcher check. A rerun launches the use cases again; the deployer
   converges and writes no duplicate assignment.
