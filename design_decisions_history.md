@@ -29,6 +29,8 @@ User decisions (2026-12-22, in chat):
   certbot's `options-ssl-nginx.conf` is not used, consistent with the web edge
   stage (Agent choice, explained to the user).
 
+Implementation commit: 2412cf8 (private CaC dc50567).
+
 Verification: website playbook run twice locally against the production
 hypervisor (second run: 0 changes, HTTPS 200). The key and fail2ban stages
 were syntax-checked only; their AAP job run is pending.
