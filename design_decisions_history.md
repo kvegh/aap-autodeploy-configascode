@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Generic host names in older history entries — 2026-12-22 CET
+
+User decision (2026-12-22, "yes"): older entries of this public history named
+environment hosts, a private DNS zone and the internal network. They now use
+generic words (production hypervisor, `hypervisor-a`, `<zone>`,
+`<internal network>`). The meaning of the decisions is unchanged. The Git
+history still contains the old wording; rewriting it is a separate decision
+and was not done. Generic defaults (libvirt `192.168.122.0/24`, Podman
+`10.88.0.0/16`) and public GitHub repository links stay.
+
 ## Hypervisor login file for BasicAuth logins (2.3.0) — 2026-12-22 CET
 
 User decisions 2026-12-22 (coordinator relay; exact time unavailable):
@@ -571,7 +581,7 @@ Runtime commit: `23cbcd03add6c117a28e6d1b0771070ad597b87c`.
 User decision (2026-12-21, in chat): "SSH tunnel is a good idea. Let's stick
 to that. Lets avoid complexity and effort." The bootstrap AAP keeps no public
 DNS name, no CMDB entry and no nginx vhost. This withdraws the same day's
-proposal to register `aap27.bootstrap.supercorp.at`, a CMDB entry and a vhost,
+proposal to register `aap27.bootstrap.<zone>`, a CMDB entry and a vhost,
 which would have needed a new installation and changes to the AAP name checks.
 The README describes the tunnel. Documentation change only; no version change.
 
@@ -1206,7 +1216,7 @@ copies stay outside the standard import because two VM job names differ.
 
 ## Scope the rebuild VM check to the selected hypervisor — 2026-12-20 12:25 CET
 
-Workflow 100 selected ahva and passed the provider identity guard, but stopped
+Workflow 100 selected the production hypervisor and passed the provider identity guard, but stopped
 before provider access because the shared VM inventory contained peer-owned
 VMs. Version 1.31.0 collects and validates only VMs owned by the selected
 hypervisor. Peer VMs remain allowed. Existing VMs on the target still stop a
@@ -1214,9 +1224,9 @@ rebuild. Implementation commit: `4f6a2d2`.
 
 ## Verify the selected play host during peer rebuild — 2026-12-20 12:15 CET
 
-Workflow 93 limited the provider reinstall to ahva, and its child job received
+Workflow 93 limited the provider reinstall to the production hypervisor, and its child job received
 that limit. The job then failed before any Hetzner request because an old
-assertion required the shared hypervisors group to contain only ahva. Version
+assertion required the shared hypervisors group to contain only that host. Version
 1.30.0 verifies the selected Ansible play host and its exact limit instead.
 This keeps the peer inventory intact and preserves the provider identity gate.
 Implementation commit: `fa29380`.
@@ -3131,7 +3141,7 @@ playbook or the person). Not implemented yet.
 
 User decision (2026-12-15 18:11 CET, in chat): the AAP slot rule `.80`-`.89` does not apply,
 and the implemented rule stays: AAP VM address = `.100` + version on the
-current internal network `192.168.42.0/24` (range `.100`-`.199`,
+current internal network `<internal network>/24` (range `.100`-`.199`,
 `vm_address` in the CaC). The limitation "one installation of a project with
 fixed VMs per hypervisor" stays accepted. No code change needed.
 
@@ -3566,7 +3576,7 @@ they have no other user. Not implemented yet.
 Implements the approved stage 31 decisions (imported unchanged from 4a433d7
 as `e668eb8`; changed in `c5349e3`; 173 lines removed, 23 added). The address is
 `net_internal.aap_address_range.start` plus the version number (checked
-locally: v43 -> 192.168.42.143, v07 -> .107). Removed: the reservation and
+locally: v43 -> <internal network>.143, v07 -> .107). Removed: the reservation and
 lease reads, the free-address search and assert, the resume path with its
 validation and the proof play. The play targets the hypervisor selected by
 the launch limit. Verified: YAML parse and syntax check. Pending: the shared
@@ -3591,7 +3601,7 @@ interrupted first run: retire the VM and deploy again with the same version
 ## AAP VM address rule .100 + XY — 2026-12-14 22:41 CET
 
 User decision (2026-12-14 22:41 CET, in chat): each AAP VM's address is `.100 + XY` of the
-internal network, for example v43 -> `192.168.42.143`. Nothing searches for
+internal network, for example v43 -> `<internal network>.143`. Nothing searches for
 or stores AAP addresses: stage 31 no longer reads DHCP reservations and
 leases, and stages 40 and 52 calculate the address instead of reading the
 reservation (`tasks/aap-vm-host-add.yml` goes). Rerun-safe: the same version
@@ -3639,7 +3649,7 @@ of the CMDB change in a decommission, the address rule, and the effect on the
 ## Stage 30: counter file as YAML with live versions per hypervisor — 2026-12-14 18:59 CET
 
 User decisions (2026-12-14 18:59 CET, in chat): one live list per hypervisor
-(`autodeploy_deployment_instances_live: {ahvb: [41, 42], ahv2: [43]}`), the
+(`autodeploy_deployment_instances_live: {hypervisor-a: [41, 42], hypervisor-b: [43]}`), the
 file written as YAML data with filters, and the comments kept. No module in
 ansible.builtin or community.general edits YAML values (module list checked),
 and the file lives in GitHub, so stage 30 uses `from_yaml`, `combine` and
@@ -3667,7 +3677,7 @@ User decision (2026-12-14 18:51 CET, in chat): approve the design.
 - Stages 10 and 11 run on the selected hypervisor host with each task
   delegated to localhost, so they read that host's values.
 - The live list keeps the live list (old option A) and maps version to
-  hypervisor, for example `{41: ahvb, 42: ahvb, 43: ahv2}`; a hypervisor
+  hypervisor, for example `{41: hypervisor-a, 42: hypervisor-a, 43: hypervisor-b}`; a hypervisor
   reinstall retires only its own versions. One counter for all hypervisors.
 - The AAP deploy workflow uses the same limit; stage 30 writes the version
   with the hypervisor name. Several AAPs per hypervisor, each with its own VM,
@@ -3889,7 +3899,7 @@ does not change main, controller templates or live data.
 
 ## Permit the selected AAP installer VM in a guarded rebuild limit — 2026-12-20 CET
 
-The user approved the ahva rebuild and its AAP v50 deployment. The AAP
+The user approved the production hypervisor rebuild and its AAP v50 deployment. The AAP
 installer must run on both the selected hypervisor and the new installer VM.
 Version 1.32.0 permits that pair in the rebuild guard. It still requires one
 selected hypervisor and rejects a different or additional hypervisor. This is
