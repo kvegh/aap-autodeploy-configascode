@@ -5,7 +5,11 @@ Use `aap-autodeploy-configascode` for the runtime and
 Check out both `main` branches in sibling directories with these names.
 Keep any archived checkouts in separate directories.
 
-Version **1.61.0** drops the unused `aap_hypervisor_ssh_public_keys` from the
+Version **1.62.0** gives the automation accounts of all hypervisors one shared
+SSH key pair, reads the fail2ban `ignoreip` addresses of all hypervisors from
+the CMDB, and adds the custom website playbook `restore_custom_website.yml`
+(job template "website restore MA"); use private AutoDeploy CaC 1.56.0.
+Version 1.61.0 drops the unused `aap_hypervisor_ssh_public_keys` from the
 access field set; use private AutoDeploy CaC 1.54.0.
 Version 1.60.0 keeps one snapshot switch, `aap_checkpoint_before_base`,
 removes the stage 52 resume mode (`resume_rebuild_version`) and runs the
@@ -713,10 +717,47 @@ selected-project path with sample data before live use.
 
 The optional AAP AutoDeploy use case supplies one custom credential,
 `AutoDeploy - External Services`, to the provider reinstall, hypervisor
-DNS publication and image download templates. Each job receives the Robot
-username and password, GoDaddy token and Drive configuration. This reduces
-the number of credential definitions but gives each job access to all four
-protected inputs. Keep all four values encrypted in the private CaC.
+DNS publication, image download, hypervisor setup and "website restore MA"
+templates. Each job receives the Robot username and password, GoDaddy token
+and Drive configuration, plus two optional fields: the shared SSH private key
+of the hypervisor automation accounts (`hypervisor_ssh_private_key`) and the
+Git credential-store line of the custom website
+(`custom_website_git_credentials`). This reduces the number of credential
+definitions but gives each job access to all protected inputs. Keep all
+values encrypted in the private CaC.
+
+### Hypervisor peer access
+
+Stage `hypervisor/01-base.yml` installs the same key pair in
+`~<automation account>/.ssh/id_ed25519` on every hypervisor (the public key
+is derived from the private key). Its public key is already in each
+automation account's `authorized_keys`, so the automation accounts log in to
+each other on the managed SSH port, which the firewall stage opens to all
+sources. Stage `hypervisor/09-web-edge.yml` reads `cmdb_state.yml` through
+the GitHub API and puts the public IPv4 of every hypervisor into fail2ban's
+`ignoreip`. Job template "20 AutoDeploy - Hypervisor setup" therefore also
+carries `AutoDeploy - External Services` and `AutoDeploy - CaC repository`.
+One key for all hypervisors is a known shortcut (user decision 2026-12-22);
+credentials are to be separated later.
+
+## Custom website (website restore MA)
+
+`playbooks/restore_custom_website.yml` sets up one static website on a
+hypervisor: a system deploy account with the stored Git credential, a clone
+of the site repository, a Let's Encrypt certificate (issued by certbot only
+when none exists), the nginx vhost (aliases redirect to the main domain) and
+a systemd timer that runs `git pull --ff-only` every minute. The settings are
+`custom_website_*` in the hypervisor's private `host_vars`; the job template
+"website restore MA" limits the run to that hypervisor. Rerunnable: the
+checkout is never updated by the playbook, so a second run changes nothing.
+There is no removal playbook for the website (user decision 2026-12-22); the
+job template is removed with the AutoDeploy use case.
+
+Verified 2026-12-22 from a local run against the production hypervisor with
+the private inventory: the first run changed only comments in the vhost and
+units (the site had been restored by hand from backup the same day), the
+second run reported zero changes, and the site answered HTTPS 200 with a
+valid certificate. The AAP job template run is not yet verified.
 
 ## Automation Hub registry uploads
 

@@ -13,6 +13,15 @@
 #   host_base_packages              packages to install
 #   host_base_services              units to start and enable
 #   epel_gpg_key_url, epel_release_url   EPEL signing key and release package
+#   host_automation_user            automation account (from the AAP inventory)
+#   hypervisor_ssh_private_key      the automation account's private key, from
+#                                   the credential "AutoDeploy - External
+#                                   Services"
+#
+# Every hypervisor's automation account gets the same key pair whose public key
+# is already in its authorized_keys, so the automation accounts log in to each
+# other on the managed SSH port (user decision 2026-12-22; one shared key is a
+# known shortcut, credentials are to be cleaned up later).
 
 - name: Configure the hypervisor base
   hosts: hypervisors
@@ -80,3 +89,43 @@
         state: started
         daemon_reload: true
       loop: "{{ host_base_services }}"
+
+    - name: Read the automation account
+      ansible.builtin.user:
+        name: "{{ host_automation_user }}"
+        state: present
+      register: automation_account
+
+    - name: Create the automation account's SSH directory
+      ansible.builtin.file:
+        path: "{{ automation_account.home }}/.ssh"
+        state: directory
+        owner: "{{ host_automation_user }}"
+        group: "{{ host_automation_user }}"
+        mode: "0700"
+
+    - name: Install the shared private key of the automation accounts
+      ansible.builtin.copy:
+        content: "{{ hypervisor_ssh_private_key | trim }}\n"
+        dest: "{{ automation_account.home }}/.ssh/id_ed25519"
+        owner: "{{ host_automation_user }}"
+        group: "{{ host_automation_user }}"
+        mode: "0600"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    # The public key is derived from the private key, so only one secret is
+    # stored. Reading it changes nothing, also in check mode.
+    - name: Derive the public key from the private key
+      ansible.builtin.command:
+        argv: [ssh-keygen, -y, -f, "{{ automation_account.home }}/.ssh/id_ed25519"]
+      register: automation_public_key
+      changed_when: false
+      check_mode: false
+
+    - name: Install the shared public key of the automation accounts
+      ansible.builtin.copy:
+        content: "{{ automation_public_key.stdout }}\n"
+        dest: "{{ automation_account.home }}/.ssh/id_ed25519.pub"
+        owner: "{{ host_automation_user }}"
+        group: "{{ host_automation_user }}"
+        mode: "0644"

@@ -1,0 +1,14 @@
+# Managed by aap-autodeploy-configascode (restore_custom_website.yml)
+[Unit]
+Description=Deploy {{ custom_website_domain }} (git pull of {{ custom_website_checkout }})
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User={{ custom_website_deploy_user }}
+Group={{ custom_website_deploy_user }}
+# HOME selects the stored Git credential in ~/.git-credentials (credential.helper=store).
+Environment=HOME={{ custom_website_home }}
+Environment=GIT_TERMINAL_PROMPT=0
+ExecStart=/usr/bin/git -C {{ custom_website_checkout }} pull --ff-only --quiet

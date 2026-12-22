@@ -1,0 +1,150 @@
+---
+# Set up one custom static website on a hypervisor: nginx serves a Git
+# checkout, and a systemd timer pulls new commits every minute.
+#
+# The site is cloned from its Git repository, not restored from a backup, so a
+# rebuilt hypervisor gets the current version. certbot issues the certificate
+# only when none exists; the web edge stage's catch-all server answers the
+# ACME challenge on port 80 before this site's vhost exists. Rerunnable: the
+# checkout is never updated by this playbook (the timer does that), and every
+# other task converges. There is no removal playbook (user decision
+# 2026-12-22); the job template is removed with its use case.
+#
+# Inventory: the hypervisor in group hypervisors (job template limit), as the
+# automation account on the managed port.
+#
+# Required variables, from the CaC inventory unless noted:
+#   custom_website_name          short name: checkout /var/www/<name>,
+#                                vhost <name>.conf, units <name>-deploy.*
+#   custom_website_domain        main domain; every alias redirects to it
+#   custom_website_aliases       further names, for example the www name
+#   custom_website_repo_url      HTTPS URL of the Git repository
+#   custom_website_branch        branch to check out
+#   custom_website_web_subdir    directory in the checkout that nginx serves
+#   custom_website_deploy_user   system account that owns and pulls the checkout
+#   host_certbot_email           contact address of the Let's Encrypt account
+#   custom_website_git_credentials   git credential-store line, from the
+#                                credential "AutoDeploy - External Services"
+
+- name: Set up the custom website
+  hosts: hypervisors
+  become: true
+  gather_facts: false
+  vars:
+    custom_website_checkout: "/var/www/{{ custom_website_name }}"
+    custom_website_home: "/var/lib/{{ custom_website_deploy_user }}"
+    custom_website_unit: "{{ custom_website_name }}-deploy"
+  handlers:
+    # Handlers run in this order: the test runs before the reload, and a failed
+    # test stops the reload.
+    - name: Check the nginx configuration
+      ansible.builtin.command:
+        argv: [nginx, -t]
+      changed_when: false
+
+    - name: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+  tasks:
+    - name: Create the deploy group
+      ansible.builtin.group:
+        name: "{{ custom_website_deploy_user }}"
+        system: true
+        state: present
+
+    - name: Create the deploy account
+      ansible.builtin.user:
+        name: "{{ custom_website_deploy_user }}"
+        group: "{{ custom_website_deploy_user }}"
+        system: true
+        home: "{{ custom_website_home }}"
+        create_home: true
+        shell: /sbin/nologin
+        state: present
+
+    - name: Keep the deploy home private
+      ansible.builtin.file:
+        path: "{{ custom_website_home }}"
+        state: directory
+        owner: "{{ custom_website_deploy_user }}"
+        group: "{{ custom_website_deploy_user }}"
+        mode: "0700"
+
+    - name: Let Git read the stored credential
+      ansible.builtin.copy:
+        dest: "{{ custom_website_home }}/.gitconfig"
+        owner: "{{ custom_website_deploy_user }}"
+        group: "{{ custom_website_deploy_user }}"
+        mode: "0644"
+        content: |
+          # Managed by aap-autodeploy-configascode
+          [credential]
+          	helper = store
+
+    - name: Install the Git credential
+      ansible.builtin.copy:
+        dest: "{{ custom_website_home }}/.git-credentials"
+        owner: "{{ custom_website_deploy_user }}"
+        group: "{{ custom_website_deploy_user }}"
+        mode: "0600"
+        content: "{{ custom_website_git_credentials | trim }}\n"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Create the checkout directory
+      ansible.builtin.file:
+        path: "{{ custom_website_checkout }}"
+        state: directory
+        owner: "{{ custom_website_deploy_user }}"
+        group: "{{ custom_website_deploy_user }}"
+        mode: "0755"
+
+    # update: false keeps an existing checkout as it is; the timer pulls.
+    - name: Clone the website repository
+      ansible.builtin.git:
+        repo: "{{ custom_website_repo_url }}"
+        dest: "{{ custom_website_checkout }}"
+        version: "{{ custom_website_branch }}"
+        update: false
+      become_user: "{{ custom_website_deploy_user }}"
+      environment:
+        HOME: "{{ custom_website_home }}"
+        GIT_TERMINAL_PROMPT: "0"
+
+    # certbot is the hypervisor's ACME client; its renew timer (web edge
+    # stage) renews the certificate. --webroot leaves nginx untouched.
+    - name: Obtain the certificate when none exists
+      ansible.builtin.command:
+        argv: >-
+          {{ ['certbot', 'certonly', '--webroot', '--webroot-path', '/var/lib/letsencrypt',
+              '--cert-name', custom_website_domain]
+             + ([custom_website_domain] + custom_website_aliases) | map('regex_replace', '^', '--domain=') | list
+             + ['--email', host_certbot_email, '--agree-tos', '--non-interactive'] }}
+        creates: "/etc/letsencrypt/live/{{ custom_website_domain }}/fullchain.pem"
+
+    - name: Install the website vhost
+      ansible.builtin.template:
+        src: templates/custom-website.conf.j2
+        dest: "/etc/nginx/conf.d/{{ custom_website_name }}.conf"
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Check the nginx configuration
+        - Reload nginx
+
+    - name: Install the deploy service and timer
+      ansible.builtin.template:
+        src: "templates/custom-website-deploy.{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ custom_website_unit }}.{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [service, timer]
+
+    - name: Run the deploy timer now and at boot
+      ansible.builtin.systemd_service:
+        name: "{{ custom_website_unit }}.timer"
+        enabled: true
+        state: started
+        daemon_reload: true

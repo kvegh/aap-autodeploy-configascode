@@ -22,6 +22,15 @@
 #                            post-reboot root login check cannot get AAP banned;
 #                            DEFAULT.port holds the web ports, so use-case jails
 #                            without their own port cannot ban SSH
+#   cac_repository, cac_repository_ref, cmdb_state_path
+#                            the private CMDB (job extra variables, inventory)
+#   counter_git_token        token that reads it, from the credential
+#                            "AutoDeploy - CaC repository"
+#
+# host_trusted_public_ips is read here from the CMDB: the public IPv4 of every
+# hypervisor (user decision 2026-12-22), so the hypervisors never ban each
+# other, and AAP VMs, which leave through their hypervisor's address, are
+# covered too.
 #
 # The sshd jail reads the journal (the RHEL default backend), so it needs no
 # log file.
@@ -91,6 +100,27 @@
         owner: root
         group: root
         mode: "0755"
+
+    - name: Read the CMDB
+      ansible.builtin.uri:
+        url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}?ref={{ cac_repository_ref }}"
+        headers:
+          Authorization: "Bearer {{ counter_git_token }}"
+          Accept: application/vnd.github+json
+          X-GitHub-Api-Version: "2022-11-28"
+        use_netrc: false
+        timeout: 30
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      register: web_edge_cmdb
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Trust the public addresses of all hypervisors in the CMDB
+      ansible.builtin.set_fact:
+        host_trusted_public_ips: >-
+          {{ (web_edge_cmdb.json.content | b64decode | from_yaml).hypervisors
+          | dict2items | map(attribute='value.public_ipv4') | list }}
 
     - name: Install the fail2ban jail
       ansible.builtin.template:

@@ -1,5 +1,38 @@
 # Design decisions history
 
+## Shared hypervisor key, CMDB fail2ban addresses and custom website — 2026-12-22 CET
+
+User decisions (2026-12-22, in chat):
+
+- The hypervisors must reach each other on the managed SSH port, and
+  fail2ban must ignore the IPs of both hypervisors, read from the CMDB
+  (`cmdb_state.yml` in the private repository). Finding: the firewall stage
+  already opened the managed port to all sources; the ignored addresses were static
+  inventory values. Runtime 1.62.0: `hypervisor/09-web-edge.yml` reads the
+  CMDB through the GitHub API and trusts `hypervisors.*.public_ipv4`.
+- Both hypervisors' `ansible` accounts get the same private and public key,
+  so `ansible` logs in to `ansible` on the other host ("I know it is
+  suboptimal, we will clean up credentials later"). The key is delivered as
+  an optional field of the existing collective credential `AutoDeploy -
+  External Services` ("Use AutoDeploy - External Services - yes"), from the
+  vaulted key the machine credential already uses. Alternative considered: a
+  separate new credential type (more objects, same exposure). The public key
+  is derived on the host with `ssh-keygen -y`, so only one secret is stored
+  (Agent choice).
+- A small playbook `restore_custom_website.yml` with the job template
+  "website restore MA" sets up the custom website on its
+  hypervisor. The site is cloned from Git, not restored from backup; certbot
+  issues a certificate only when none exists ("sure"); the Git credential of
+  the old deploy account is stored Vault-encrypted in the private CaC ("put it
+  into cac secrets encrypted"); no removal playbook for the website ("not
+  necessary"). The old cron job is replaced by a systemd timer (user request).
+  certbot's `options-ssl-nginx.conf` is not used, consistent with the web edge
+  stage (Agent choice, explained to the user).
+
+Verification: website playbook run twice locally against the production
+hypervisor (second run: 0 changes, HTTPS 200). The key and fail2ban stages
+were syntax-checked only; their AAP job run is pending.
+
 ## Remove the unused aap_hypervisor_ssh_public_keys — 2026-12-21 CET
 
 User decision (2026-12-21, answer to the open part of review finding 25):

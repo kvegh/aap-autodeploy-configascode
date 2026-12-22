@@ -1,0 +1,47 @@
+# Managed by aap-autodeploy-configascode (restore_custom_website.yml)
+# HTTP for all names: ACME challenges, otherwise redirect to the HTTPS main domain.
+server {
+    listen 80;
+    server_name {{ ([custom_website_domain] + custom_website_aliases) | join(' ') }};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://{{ custom_website_domain }}$request_uri;
+    }
+}
+{% if custom_website_aliases | length > 0 %}
+
+# HTTPS aliases: redirect to the main domain.
+server {
+    listen 443 ssl;
+    server_name {{ custom_website_aliases | join(' ') }};
+
+    ssl_certificate /etc/letsencrypt/live/{{ custom_website_domain }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ custom_website_domain }}/privkey.pem;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    return 301 https://{{ custom_website_domain }}$request_uri;
+}
+{% endif %}
+
+server {
+    listen 443 ssl;
+    server_name {{ custom_website_domain }};
+
+    ssl_certificate /etc/letsencrypt/live/{{ custom_website_domain }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ custom_website_domain }}/privkey.pem;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    root {{ custom_website_checkout }}/{{ custom_website_web_subdir }};
+    index index.html;
+    charset utf-8;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
