@@ -32,6 +32,7 @@ advance; caused this failure), or delegate all plays from the guest.
 Verified: syntax check; local run of the preflight plays against a stub
 inventory (right group for a valid VM, assert failure for a wrong one).
 Live install pending.
+Implementation commit: `4f91f93`.
 
 ## Generic host names in older history entries — 2026-12-22 CET
 
