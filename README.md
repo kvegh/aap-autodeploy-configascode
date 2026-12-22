@@ -666,7 +666,7 @@ authenticated access and a repeat run without changes.
 User decisions 2026-12-22:
 
 - The AAP vhost (`aap27.vXY`) has no BasicAuth, only the login rate limit.
-- Stage 52 installs the `<login-user>` htpasswd line on the AAP's hypervisor in
+- Stage 52 installs the AutoDeploy htpasswd line on the AAP's hypervisor in
   `/etc/nginx/autodeploy-logins.htpasswd` (owner `root`, group `nginx`,
   mode `0640`). AutoDeploy owns this line; its source is the Vault value
   `vaulted_autodeploy_hypervisor_htpasswd` in private

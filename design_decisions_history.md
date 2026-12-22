@@ -6,7 +6,7 @@ User decisions 2026-12-22 (coordinator relay; exact time unavailable):
 
 - No BasicAuth in front of the AAP vhost (`aap27.vXY`); it keeps only the
   login rate limit. Unchanged.
-- Every AAP deployment through Base installs the `<login-user>` htpasswd line on
+- Every AAP deployment through Base installs the AutoDeploy htpasswd line on
   its hypervisor in one hypervisor-wide file. Stage 52 now does this in the
   play that already writes `aap-login-limit.conf`.
 - The CCNG publication copies that line into its guest login file and owns
@@ -28,6 +28,11 @@ of the hypervisor (documented as an open gap).
 
 Validation: YAML parse; `ansible-playbook --syntax-check` with stub
 collections. No live run.
+
+Implementation commit: `31c98e0`. It named the environment login user in
+this public README and history; the follow-up documentation commit removed
+the name (Git history keeps it; no history rewrite). Only the user name was
+exposed, no password hash.
 
 ## Drop the unused TRA access fields (2.2.1) — 2026-12-22 CET
 
