@@ -261,7 +261,7 @@ group keeps its name.
 | --- | --- |
 | Define new VM | Registers one new guest in the private Git inventory |
 | Deploy defined VMs | Creates one named guest, or all missing guests if the name is left blank |
-| Configure RHEL OS | Registers, grows and updates new RHEL VMs and installs `skopeo`, `unzip`, `wget`, `vim-enhanced` and `tmux` (`vm_names`) |
+| Configure RHEL OS | Registers, grows and updates new RHEL VMs and installs `skopeo`, `unzip`, `wget`, `vim-enhanced`, `tmux` and `mlocate` (`vm_names`) |
 | Shutdown VMs | Shuts down guests: guest OS, ACPI, power off (`vm_names`) |
 | Retire VMs | Unregisters RHEL guests, removes VM, files and DHCP entries (`vm_names`) |
 | Deploy defined UseCases to AAP | Deploys one catalog use case to one target AAP |

@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Install mlocate on configured RHEL guests — 2026-12-22 CET
+
+User decision (2026-12-22, time unknown): add `mlocate` to every RHEL guest
+configured by **Configure RHEL OS**. Runtime 1.65.0 adds it to the existing
+idempotent `ansible.builtin.dnf` package list. This preserves the shared Base
+ownership of generic RHEL guest configuration and adds no service, timer, or
+new configuration source. Red Hat's RHEL 9 package manifest lists `mlocate`.
+Implementation commit: pending.
+
 ## Website restore as the last rebuild step — 2026-12-22 CET
 
 User decision (2026-12-22): "website restore MA" runs automatically as the
@@ -9,6 +18,13 @@ can take the workflow's launch limit (the rebuilt hypervisor) instead of a
 fixed limit (Agent choice: data-driven selection instead of a hard-coded host
 in the job template). Tradeoff: the node runs after the AAP deployment, so a
 failed AAP deployment also skips the website.
+
+Verified 2026-12-22: Job 637 — website restore MA, launched without a limit,
+run on all hypervisors: the one with website settings reported 0 changes, the
+other ended at once; the site answered HTTPS 200. Host key refresh (1.63.2):
+Jobs 617/620, the second run on both hypervisors, reported no known_hosts
+change, and the automation accounts logged in to each other in both
+directions.
 
 ## Consolidate the TRA deployment in AutoDeploy Base — 2026-12-22 CET
 
