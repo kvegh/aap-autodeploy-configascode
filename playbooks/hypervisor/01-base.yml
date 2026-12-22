@@ -17,11 +17,18 @@
 #   hypervisor_ssh_private_key      the automation account's private key, from
 #                                   the credential "AutoDeploy - External
 #                                   Services"
+#   host_ssh_port, dns_host_ipv4    managed SSH port and this host's address
+#   cac_repository, cac_repository_ref, cmdb_state_path, counter_git_token
+#                                   CMDB access, see ../tasks/cmdb-hypervisor-ips.yml
 #
 # Every hypervisor's automation account gets the same key pair whose public key
 # is already in its authorized_keys, so the automation accounts log in to each
 # other on the managed SSH port (user decision 2026-12-22; one shared key is a
-# known shortcut, credentials are to be cleaned up later).
+# known shortcut, credentials are to be cleaned up later). The automation
+account's known_hosts gets the current host key of every other hypervisor in
+the CMDB, scanned at run time; a key that changed with a reinstall replaces
+the old entry (user decision 2026-12-22: scan, no stored host keys, trusting
+the host that answers at the CMDB address during the run).
 
 - name: Configure the hypervisor base
   hosts: hypervisors
@@ -129,3 +136,27 @@
         owner: "{{ host_automation_user }}"
         group: "{{ host_automation_user }}"
         mode: "0644"
+
+    - name: Read the public addresses of all hypervisors from the CMDB
+      ansible.builtin.import_tasks: ../tasks/cmdb-hypervisor-ips.yml
+
+    # Reading a host key changes nothing.
+    - name: Scan the current host key of every other hypervisor
+      ansible.builtin.command:
+        argv: [ssh-keyscan, -t, ed25519, -p, "{{ host_ssh_port }}", "{{ item }}"]
+      loop: "{{ cmdb_hypervisor_public_ips | difference([dns_host_ipv4]) }}"
+      register: peer_host_keys
+      changed_when: false
+      check_mode: false
+
+    # The module replaces an existing entry of the same name with another key.
+    - name: Trust the current host key of every other hypervisor
+      ansible.builtin.known_hosts:
+        path: "{{ automation_account.home }}/.ssh/known_hosts"
+        name: "[{{ item.item }}]:{{ host_ssh_port }}"
+        key: "{{ item.stdout }}"
+        state: present
+      loop: "{{ peer_host_keys.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      become_user: "{{ host_automation_user }}"

@@ -542,9 +542,12 @@ the GitHub API and puts the public IPv4 of every hypervisor into fail2ban's
 `ignoreip`. Job template "20 AutoDeploy - Hypervisor setup" therefore also
 carries `AutoDeploy - External Services` and `AutoDeploy - CaC repository`.
 One key for all hypervisors is a known shortcut (user decision 2026-12-22);
-credentials are to be separated later. After a hypervisor rebuild, the other
-hypervisor's `known_hosts` still holds the old host key; remove it with
-`ssh-keygen -R "[<address>]:<managed port>"` as the automation account.
+credentials are to be separated later. The same stage scans the current
+host key of every other hypervisor in the CMDB (`ssh-keyscan`) and replaces
+the automation account's `known_hosts` entry, so after a reinstall the next
+hypervisor setup run on the other host fixes trust without a manual step.
+This trusts the host that answers at the CMDB address during the run; no
+host keys are stored (user decision 2026-12-22).
 Verified 2026-12-22 through AAP on both hypervisors: same key fingerprint on
 both, automation account login in both directions, both addresses in
 fail2ban's `ignoreip`, managed port open.

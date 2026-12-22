@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Refresh peer host keys at setup time — 2026-12-22 CET
+
+Problem: after a hypervisor reinstall, the other hypervisor's automation
+account still trusted the old SSH host key (found during the 1.62.0
+verification). Options discussed: store public host keys in the CMDB, keep
+the same host keys across reinstalls (vaulted private host keys), or scan the
+current key during setup. User decision (2026-12-22): "3 is good. Do it."
+Runtime 1.63.0: `hypervisor/01-base.yml` scans every other CMDB hypervisor's
+ed25519 host key on the managed port and replaces the automation account's
+`known_hosts` entry; the CMDB read moved into `tasks/cmdb-hypervisor-ips.yml`,
+shared with the web edge stage. Tradeoff: trust on first use at run time; no
+stored host keys, no CMDB write.
+
 ## Rewrite the README without historical noise — 2026-12-21 CET
 
 User decision (2026-12-21): rewrite the READMEs of both AutoDeploy
