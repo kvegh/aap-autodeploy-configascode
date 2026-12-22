@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.2.1** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.62.1 or later.
+**Current version: 2.3.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.63.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -660,6 +660,25 @@ existing nginx service on ports 80 and 443.
 
 Live acceptance needs public DNS, trusted TLS, a BasicAuth challenge,
 authenticated access and a repeat run without changes.
+
+### Hypervisor login file (BasicAuth logins)
+
+User decisions 2026-12-22:
+
+- The AAP vhost (`aap27.vXY`) has no BasicAuth, only the login rate limit.
+- Stage 52 installs the `<login-user>` htpasswd line on the AAP's hypervisor in
+  `/etc/nginx/autodeploy-logins.htpasswd` (owner `root`, group `nginx`,
+  mode `0640`). AutoDeploy owns this line; its source is the Vault value
+  `vaulted_autodeploy_hypervisor_htpasswd` in private
+  `credentials/all_creds.yml`. The task replaces only that user's line and
+  keeps other lines. No vhost reads this file directly.
+- Other owners copy the entry into their own login files. Example: the CCNG
+  publication job copies it into `/etc/nginx/<guest>.htpasswd` before
+  **Publish HTTPS reverse proxy**. AIOps adds its own users after that.
+- Removal: **Retire AAP** keeps the file, because every AAP and the CCNG
+  logins of the hypervisor share it. A hypervisor rebuild (stage 10) erases
+  it. To remove it earlier, delete the file by hand after the last consumer
+  is retired. No automated removal exists (open gap).
 
 ### Retire DNS A record
 

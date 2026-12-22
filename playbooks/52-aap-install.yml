@@ -4,8 +4,9 @@
 # through vm.copy_in), run the containerized installer with an inventory rendered from this
 # repository (tasks/aap-installer-run.yml, shared with
 # configure-aap-from-scratch.yml), add the inference model registration the
-# installer omits, write the AAP vhost on the hypervisor and prove the public
-# URL answers.
+# installer omits, write the AAP vhost on the hypervisor, install the
+# hypervisor-wide login /etc/nginx/autodeploy-logins.htpasswd and prove the
+# public URL answers.
 #
 # The installer secrets come from the private repository's
 # credentials/all_creds.yml, downloaded into the execution environment's scratch directory at run time
@@ -38,8 +39,9 @@
 #                                   AAP login rate limit
 #   aap_public_ping_retries         10 s tries of the public Gateway ping
 #   host_web_edge_https_port        nginx TLS port
-# From credentials/all_creds.yml: vaulted_autodeploy_ca_key and
-# vaulted_aap_installer (dict keyed by installer inventory variable name).
+# From credentials/all_creds.yml: vaulted_autodeploy_ca_key,
+# vaulted_aap_installer (dict keyed by installer inventory variable name) and
+# vaulted_autodeploy_hypervisor_htpasswd (one htpasswd line).
 
 - name: Check the target before installing AAP
   hosts: hypervisors
@@ -177,6 +179,22 @@
           notify:
             - Check the nginx configuration
             - Reload nginx
+
+        # Hypervisor-wide login file (user decision 2026-12-22). No vhost of
+        # this play uses it: the AAP vhost has no BasicAuth. Other owners
+        # (CCNG publication) copy the entry into their own login files.
+        # Replaces only this user's line; lines of other owners stay.
+        - name: Install the AutoDeploy login on the hypervisor
+          ansible.builtin.lineinfile:
+            path: /etc/nginx/autodeploy-logins.htpasswd
+            regexp: "^{{ vaulted_autodeploy_hypervisor_htpasswd.split(':')[0] | regex_escape }}:"
+            line: "{{ vaulted_autodeploy_hypervisor_htpasswd }}"
+            create: true
+            owner: root
+            group: nginx
+            mode: "0640"
+          no_log: "{{ autodeploy_no_log | default(false) }}"
+          diff: false
 
         - name: Write the AAP vhost
           ansible.builtin.template:

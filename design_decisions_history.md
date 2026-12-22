@@ -1,5 +1,34 @@
 # Design decisions history
 
+## Hypervisor login file for BasicAuth logins (2.3.0) — 2026-12-22 CET
+
+User decisions 2026-12-22 (coordinator relay; exact time unavailable):
+
+- No BasicAuth in front of the AAP vhost (`aap27.vXY`); it keeps only the
+  login rate limit. Unchanged.
+- Every AAP deployment through Base installs the `<login-user>` htpasswd line on
+  its hypervisor in one hypervisor-wide file. Stage 52 now does this in the
+  play that already writes `aap-login-limit.conf`.
+- The CCNG publication copies that line into its guest login file and owns
+  no logins itself. AIOps adds its own extra users later.
+
+What changed: `playbooks/52-aap-install.yml` adds one `lineinfile` task for
+`/etc/nginx/autodeploy-logins.htpasswd` (root:nginx 0640). Removed the
+orphaned `playbooks/tasks/https-proxy-login-select.yml` (no caller found by
+`grep`). README section "Hypervisor login file" documents owner, source and
+removal. Needs private CaC 1.63.0 (new Vault value
+`vaulted_autodeploy_hypervisor_htpasswd`).
+
+Agent choices: the file path `/etc/nginx/autodeploy-logins.htpasswd` (the
+user gave it as an example); `lineinfile` keyed by user name, so a changed
+hash replaces the line and lines of other owners stay; no nginx reload,
+because nginx reads the file on each request and no vhost uses it directly;
+no automated removal, because the file is shared by all AAPs and CCNG logins
+of the hypervisor (documented as an open gap).
+
+Validation: YAML parse; `ansible-playbook --syntax-check` with stub
+collections. No live run.
+
 ## Drop the unused TRA access fields (2.2.1) — 2026-12-22 CET
 
 Coordinator relay of the modular TRA design (user decisions 2026-12-22).
