@@ -1,5 +1,39 @@
 # Design decisions history
 
+## Use-case components: deploy creates AAP objects only (2.11.0) — 2026-12-23 CET
+
+User decision (2026-12-23, Beads ccng-wd-bzjy): each use-case repository has
+up to three component directories, `aap-content/`, `aap-config/` and
+`usecase-infra/` (the existing names, so no repository is renamed).
+- **Update Deployable AAP UseCase Catalog** lists the root directory of each
+  catalog entry through the GitHub API and writes `components` (present
+  component directories, fixed order) into the `usecase_catalog` entry. It
+  commits the CMDB only on change. Other directories are not components.
+- **Deploy defined UseCases to AAP** applies `aap-content/` and the objects
+  of `usecase-infra/` and launches no job. The infrastructure job or
+  workflow must be named **Deploy <use case> Infrastructure** (catalog key);
+  it replaces **Deploy External Prerequirements: <label>**. When
+  `aap-config/` exists, the deployer creates **Deploy <use case> AAP
+  config**, which reruns the deployer with `usecase_only_stage: aap-config`.
+- Stage 80 deploys objects only. A full setup runs the component jobs
+  explicitly; there is no automatic trigger.
+- Why: deploying a use case must create only AAP objects; infrastructure and
+  AAP config run only when an operator or agent starts them.
+
+Agent choices: the CMDB write of the deployer moved into the shared
+`tasks/cmdb-commit.yml`, which the catalog update reuses (no duplicate API
+code). The deployer no longer checks the `deployment_version` input of the
+infrastructure job, because it no longer launches it. AutoDeploy's own use
+case is read under `usecases/<key>/` of this repository, as the deployer
+does. **Retire AAP UseCases** now also deletes **Deploy <use case> AAP
+config** and removes every present stage, so the new job has a removal
+path. The former objects on existing AAPs are not deleted automatically;
+the README describes manual deletion.
+
+Verification: YAML parse, `ansible-playbook --syntax-check` with stub
+collections, and a local test of the new stage selection, component and
+name expressions. Not run: live jobs, AAP writes.
+
 ## Generic use-case removal: Retire AAP UseCases (2.10.0) — 2026-12-23 11:25 CET
 
 User decision (2026-12-23, through the coordinator): retire the assistant-team

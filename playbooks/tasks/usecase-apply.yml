@@ -2,14 +2,21 @@
 - name: Read and check this stage's CaC
   ansible.builtin.import_tasks: usecase-read.yml
 
-- name: Validate the prerequisites template before changing AAP
-  ansible.builtin.include_tasks: usecase-prerequisites.yml
+# The deployer creates the infrastructure job but never launches it (user
+# decision 2026-12-23). The name is fixed so operators and agents find it.
+- name: Require one infrastructure job or workflow named for the use case
+  ansible.builtin.assert:
+    that: >-
+      (controller_templates | default([]) + controller_workflows | default([]))
+      | selectattr('name', 'equalto', 'Deploy ' ~ usecase_name ~ ' Infrastructure') | list | length == 1
+    fail_msg: "usecase-infra must define exactly one job or workflow named Deploy {{ usecase_name }} Infrastructure."
+    quiet: true
   when: usecase_stage == 'usecase-infra'
 
 - name: Add the project label to declared templates and schedules
   ansible.builtin.import_tasks: project-label-add.yml
 
-- name: Apply the stage before starting any external prerequisites
+- name: Apply the stage
   when: not ansible_check_mode
   block:
     - name: Apply the declared objects and activation states
@@ -52,29 +59,3 @@
         apply:
           no_log: "{{ autodeploy_no_log | default(false) }}"
       when: "'gateway_role_user_assignments' in usecase_resources"
-
-    - name: Launch the prerequisites job and wait for success
-      ansible.controller.job_launch: &usecase_launch
-        aap_hostname: "{{ aap_hostname }}"
-        aap_token: "{{ aap_token }}"
-        aap_validate_certs: true
-        name: "{{ usecase_prerequisite_name }}"
-        organization: "{{ usecase_prerequisite_org | default(omit, true) }}"
-        extra_vars:
-          deployment_version: "{{ usecase_target_aap.split('-') | last }}"
-        wait: true
-      register: usecase_job
-      failed_when: usecase_job is failed or usecase_job.status | default('') != 'successful'
-      when:
-        - usecase_stage == 'usecase-infra'
-        - not usecase_is_workflow
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Launch the prerequisites workflow and wait for success
-      ansible.controller.workflow_launch: *usecase_launch
-      register: usecase_workflow
-      failed_when: usecase_workflow is failed or usecase_workflow.status | default('') != 'successful'
-      when:
-        - usecase_stage == 'usecase-infra'
-        - usecase_is_workflow
-      no_log: "{{ autodeploy_no_log | default(false) }}"

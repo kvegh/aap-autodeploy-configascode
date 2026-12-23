@@ -11,7 +11,6 @@
   become: false
   vars:
     usecase_retire: true
-    cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
     usecase_catalog: "{{ cmdb_data.usecase_catalog }}"
     usecase_entry: "{{ usecase_catalog[usecase_name] }}"
     aap_configuration_async_dir: /tmp/.ansible_async
@@ -40,10 +39,24 @@
     - name: Read the CaC, plan the removal from the CMDB list and bind the target
       ansible.builtin.import_tasks: tasks/usecase-prepare.yml
 
-    - name: Remove the project's stages in reverse order
+    # The deployer creates this job outside the CaC when aap-config exists.
+    - name: Delete the job that applies only this use case's AAP config
+      ansible.controller.job_template:
+        aap_hostname: "{{ aap_hostname }}"
+        aap_token: "{{ aap_token }}"
+        aap_validate_certs: true
+        name: "Deploy {{ usecase_name }} AAP config"
+        organization: Default
+        state: absent
+      when:
+        - not ansible_check_mode
+        - "'aap-config' in usecase_present_stages"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    - name: Remove all present stages in reverse order
       ansible.builtin.include_tasks: tasks/usecase-remove.yml
       vars:
         dir_orgs_vars: "{{ usecase_root }}/{{ usecase_stage }}"
-      loop: "{{ usecase_stages | reverse | list }}"
+      loop: "{{ usecase_present_stages | reverse | list }}"
       loop_control:
         loop_var: usecase_stage

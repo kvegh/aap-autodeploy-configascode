@@ -76,37 +76,10 @@
 - name: Read the selected project
   ansible.builtin.import_tasks: usecase-project.yml
 
-# As in stage 30, the GitHub contents API checks the blob SHA during
-# the write. A stale run must not replace a concurrent CMDB edit.
 - name: Record the planned assignments before making changes on AAP
+  ansible.builtin.include_tasks: cmdb-commit.yml
+  vars:
+    cmdb_commit_base: "{{ cmdb_data }}"
+    cmdb_commit_desired: "{{ usecase_desired_cmdb }}"
+    cmdb_commit_message: "Update use case assignments for {{ usecase_target_aap }}"
   when: not ansible_check_mode and usecase_desired_cmdb != cmdb_data
-  no_log: "{{ autodeploy_no_log | default(false) }}"
-  module_defaults:
-    ansible.builtin.uri:
-      url_username: "{{ counter_git_username }}"
-      url_password: "{{ counter_git_token }}"
-      force_basic_auth: true
-      unredirected_headers: [Authorization]
-      timeout: 30
-  block:
-    - name: Read the current CMDB and its blob SHA
-      ansible.builtin.uri:
-        url: "{{ cmdb_api_url }}?ref={{ cac_repository_ref }}"
-      register: cmdb_file
-
-    - name: Require an unchanged CMDB
-      ansible.builtin.assert:
-        that: cmdb_file.json.content | b64decode | from_yaml == cmdb_data
-        quiet: true
-
-    - name: Save only the new desired assignments
-      ansible.builtin.uri:
-        url: "{{ cmdb_api_url }}"
-        method: PUT
-        body_format: json
-        body:
-          message: "Update use case assignments for {{ usecase_target_aap }}"
-          branch: "{{ cac_repository_ref }}"
-          sha: "{{ cmdb_file.json.sha }}"
-          content: "{{ (cmdb_file_comment ~ (usecase_desired_cmdb | to_nice_yaml(indent=2))) | b64encode }}"
-      changed_when: true

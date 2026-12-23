@@ -1,0 +1,45 @@
+---
+# Commit a changed CMDB through the GitHub contents API. Shared by the
+# use-case deployer and the catalog update. As in stage 30, GitHub checks
+# the blob SHA during the write, so a stale run cannot replace a concurrent
+# CMDB edit. The caller skips this file when nothing changed.
+#
+# Required variables:
+#   cmdb_commit_base      CMDB data the caller read from the checkout
+#   cmdb_commit_desired   CMDB data to write
+#   cmdb_commit_message   commit message
+#   cac_repository, cac_repository_ref, cmdb_state_path, cmdb_file_comment
+#   counter_git_username, counter_git_token (AutoDeploy - CaC repository)
+- name: Commit the CMDB change against the revision that was read
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+  vars:
+    cmdb_commit_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: "{{ counter_git_username }}"
+      url_password: "{{ counter_git_token }}"
+      force_basic_auth: true
+      unredirected_headers: [Authorization]
+      timeout: 30
+  block:
+    - name: Read the current CMDB and its blob SHA
+      ansible.builtin.uri:
+        url: "{{ cmdb_commit_url }}?ref={{ cac_repository_ref }}"
+      register: cmdb_file
+
+    - name: Require an unchanged CMDB
+      ansible.builtin.assert:
+        that: cmdb_file.json.content | b64decode | from_yaml == cmdb_commit_base
+        quiet: true
+
+    - name: Save the new CMDB
+      ansible.builtin.uri:
+        url: "{{ cmdb_commit_url }}"
+        method: PUT
+        body_format: json
+        body:
+          message: "{{ cmdb_commit_message }}"
+          branch: "{{ cac_repository_ref }}"
+          sha: "{{ cmdb_file.json.sha }}"
+          content: "{{ (cmdb_file_comment ~ (cmdb_commit_desired | to_nice_yaml(indent=2))) | b64encode }}"
+      changed_when: true

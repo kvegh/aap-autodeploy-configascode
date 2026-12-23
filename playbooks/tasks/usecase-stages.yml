@@ -29,10 +29,21 @@
 
 - name: Keep the present directories in deployment order
   ansible.builtin.set_fact:
-    usecase_stages: "{{ usecase_directories.results | selectattr('stat.exists') | map(attribute='item') | list }}"
+    usecase_present_stages: "{{ usecase_directories.results | selectattr('stat.exists') | map(attribute='item') | list }}"
 
 - name: Reject a selected project with no recognized stage
   ansible.builtin.assert:
-    that: usecase_stages | length > 0
+    that: usecase_present_stages | length > 0
     quiet: true
     fail_msg: "No use case stage found for {{ usecase_entry.project_label }}."
+
+- name: Allow only the present aap-config stage as a single selected stage
+  ansible.builtin.assert:
+    that: usecase_only_stage is undefined or (usecase_only_stage == 'aap-config' and usecase_only_stage in usecase_present_stages)
+    quiet: true
+    fail_msg: usecase_only_stage supports only aap-config, and the project must have it.
+
+# aap-config runs only in its own job "Deploy <use case> AAP config".
+- name: Select the stages of this run
+  ansible.builtin.set_fact:
+    usecase_stages: "{{ [usecase_only_stage] if usecase_only_stage is defined else usecase_present_stages | reject('eq', 'aap-config') | list }}"

@@ -1,12 +1,15 @@
 ---
 # The Base survey selects one catalog key and one target VM per job.
+# Deploying a use case creates AAP objects only and launches no job (user
+# decision 2026-12-23). It applies aap-content/ and the usecase-infra/
+# objects, and creates "Deploy <use case> AAP config" when aap-config/
+# exists. That job reruns this playbook with usecase_only_stage: aap-config.
 - name: Deploy one use case to one target AAP
   hosts: localhost
   connection: local
   gather_facts: false
   become: false
   vars:
-    cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
     usecase_catalog: "{{ cmdb_data.usecase_catalog }}"
     usecase_entry: "{{ usecase_catalog[usecase_name] }}"
     aap_configuration_async_dir: /tmp/.ansible_async
@@ -15,10 +18,51 @@
     - name: Read the CaC, plan the assignment and bind the target
       ansible.builtin.import_tasks: tasks/usecase-prepare.yml
 
-    - name: Apply the project's stages in order
+    - name: Apply the selected stages in order
       ansible.builtin.include_tasks: tasks/usecase-apply.yml
       vars:
         dir_orgs_vars: "{{ usecase_root }}/{{ usecase_stage }}"
       loop: "{{ usecase_stages }}"
       loop_control:
         loop_var: usecase_stage
+
+    # Created, never launched: an operator or agent starts it explicitly.
+    # Same runtime fields as Deploy defined UseCases to AAP (private CaC
+    # Deploy AAP UseCases.yaml), fixed to this use case, target and stage.
+    # usecase-retire.yml deletes it.
+    - name: Create the job that applies only this use case's AAP config
+      ansible.controller.job_template:
+        aap_hostname: "{{ aap_hostname }}"
+        aap_token: "{{ aap_token }}"
+        aap_validate_certs: true
+        name: "Deploy {{ usecase_name }} AAP config"
+        description: Apply only the aap-config stage of {{ usecase_name }} to {{ usecase_target_aap }}.
+        organization: Default
+        job_type: run
+        inventory: AAP Base
+        project: AAP Base
+        playbook: playbooks/usecase-deploy.yml
+        execution_environment: ee-proj-aap-cac
+        credentials:
+          - AutoDeploy - CaC repository
+          - aap_autodeploy_configascode-secrets CaC vault cred
+        extra_vars:
+          cac_repository: "{{ cac_repository }}"
+          cac_repository_ref: "{{ cac_repository_ref }}"
+          cmdb_state_path: "{{ cmdb_state_path }}"
+          cmdb_file_comment: "{{ cmdb_file_comment }}"
+          usecase_name: "{{ usecase_name }}"
+          usecase_target_aap: "{{ usecase_target_aap }}"
+          usecase_only_stage: aap-config
+          aap_configuration_async_retries: "{{ aap_configuration_async_retries }}"
+          aap_configuration_async_delay: "{{ aap_configuration_async_delay }}"
+        labels:
+          - "{{ project_label }}"
+        allow_simultaneous: false
+        timeout: 14400
+        survey_enabled: false
+      when:
+        - not ansible_check_mode
+        - usecase_only_stage is undefined
+        - "'aap-config' in usecase_present_stages"
+      no_log: "{{ autodeploy_no_log | default(false) }}"

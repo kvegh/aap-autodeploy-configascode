@@ -7,6 +7,11 @@
 # list order is the deploy order (for example tra, command_center_ng,
 # aiops_selfhealing).
 #
+# The deployer creates AAP objects only and launches no job (user decision
+# 2026-12-23). A full setup then runs each use case's "Deploy <use case>
+# Infrastructure" and "Deploy <use case> AAP config" explicitly, if present.
+# This stage does not start them.
+#
 # Not idempotent by itself: each run launches the use-case jobs again. That
 # is safe, because the deployer converges and writes no duplicate assignment.
 #

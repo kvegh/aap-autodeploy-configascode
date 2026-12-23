@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.10.0** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.76.0 or later.
+**Current version: 2.11.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.77.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -314,9 +314,9 @@ removes the record with these fields; the job creates no other object.
 | Shutdown VMs | Shuts down guests: guest OS, ACPI, power off (`vm_names`) |
 | Resize VM (cold) | Grows vCPUs, memory and disk of one marked RHEL guest while it is off and records the new size in Git |
 | Retire VMs | Unregisters RHEL guests, removes VM, files and DHCP entries (`vm_names`) |
-| Deploy defined UseCases to AAP | Deploys one catalog use case to one target AAP |
+| Deploy defined UseCases to AAP | Creates the AAP objects of one catalog use case on one target AAP and its component jobs; launches no job; see [Deploy use cases](#deploy-use-cases) |
 | Retire AAP UseCases | Removes one use case's AAP objects from one target AAP and drops it from that AAP's CMDB list (removal path of Deploy defined UseCases to AAP); see [Retire use cases](#retire-use-cases) |
-| Update Deployable AAP UseCase Catalog | Updates the deploy and retire surveys from the catalog |
+| Update Deployable AAP UseCase Catalog | Records the components of each catalog entry in the CMDB and updates the deploy and retire surveys |
 | Publish DNS A record | Publishes one A record and an optional alias |
 | Publish HTTPS reverse proxy | Publishes one guest port through nginx with TLS and BasicAuth |
 | Retire DNS A record | Deletes one A record that points at the selected hypervisor (removal path of Publish DNS A record) |
@@ -785,6 +785,10 @@ the entry and `usecase_target_aap` set to the AAP itself, and waits.
 - It uses the AAP's MCP token from its private creds file, like the stage
   70 launcher check. A rerun launches the use cases again; the deployer
   converges and writes no duplicate assignment.
+- It creates AAP objects only (user decision 2026-12-23). For a full
+  setup, then launch on the new AAP, per use case in the same order, the
+  component jobs that exist: **Deploy <use case> Infrastructure** first,
+  then **Deploy <use case> AAP config**. Stage 80 does not start them.
 - Removal: the job template and workflow node belong to the `aap_autodeploy`
   use case. The use cases it deployed keep their own removal paths.
 
@@ -808,15 +812,23 @@ be the same AAP. Each run deploys one catalog key (`usecase_name`) to one
 CMDB AAP (`usecase_target_aap`). Launch without a host limit. An empty
 selection ends the job before repository access.
 
-Each use case has up to three stage directories in CoP filetree layout.
-Keep at least one, so a wrong checkout cannot pass.
+Each use case has up to three component directories in CoP filetree
+layout (user decision 2026-12-23). Keep at least one, so a wrong checkout
+cannot pass. Other top-level directories are not components.
 
-1. `usecase-infra/` — the job or workflow `Deploy External Prerequirements:
-   <project_label>` and the objects for external resources (VMs, nginx). The
-   deployer applies it on the target, launches it with `deployment_version`
-   and waits for success.
-2. `aap-config/` — AAP settings.
-3. `aap-content/` — AAP objects such as inventories and job templates.
+| Component directory | Default deploy run | Job it creates (not launched) |
+| --- | --- | --- |
+| `aap-content/` | Applies its AAP objects, such as inventories and job templates | none |
+| `aap-config/` | Not applied | **Deploy <use case> AAP config**: runs this deployer with `usecase_only_stage: aap-config` for the same use case and target |
+| `usecase-infra/` | Applies its AAP objects first | **Deploy <use case> Infrastructure**: the job or workflow defined in `usecase-infra/`; it must have exactly this name |
+
+`<use case>` is the catalog key, for example `Deploy aiops_selfhealing
+Infrastructure`. Deploying a use case creates AAP objects only and starts
+no job. An operator or agent starts the component jobs explicitly:
+Infrastructure first, then AAP config. A use case without a component gets
+no job for it. The deployer does not delete the former **Deploy External
+Prerequirements: <label>** objects on existing AAPs: delete them by hand
+in AAP. **Retire AAP UseCases** deletes both component jobs.
 
 Rules:
 
@@ -842,10 +854,16 @@ Rules:
   the AAP's CMDB `usecases`.
 
 After a reviewed catalog change, run **Update Deployable AAP UseCase
-Catalog** on each AAP. It takes no input and updates only the surveys of
-**Deploy defined UseCases to AAP** and **Retire AAP UseCases**. To test
-it, compare the fields and choices with the catalog, run it again and
-expect no change.
+Catalog** on each AAP. It takes no input. It lists the root directory of
+each catalog entry through the GitHub API (with the entry's
+`token_variable`, or the CaC repository token for AutoDeploy's own
+`usecases/<key>/`), writes `components` (the present component
+directories, in the order `aap-content`, `aap-config`, `usecase-infra`)
+into each `usecase_catalog` entry and commits the CMDB only when they
+changed. Then it updates the surveys of **Deploy defined UseCases to AAP**
+and **Retire AAP UseCases**. To test it, compare the components, fields
+and choices with the repositories and the catalog, run it again and expect
+no commit and no change.
 
 ### Retire use cases
 
@@ -863,8 +881,9 @@ rules; launch without a host limit.
    SHA checked, as the deployer writes it) before any AAP change, so a
    rebuild no longer deploys it. The key may already be missing; a rerun
    finishes a partial removal.
-3. It removes the stages in reverse order (`aap-content`, `aap-config`,
-   `usecase-infra`). In each stage it deletes, with the CoP roles and
+3. It deletes **Deploy <use case> AAP config** if `aap-config/` exists,
+   then removes all present stages in reverse order (`aap-content`,
+   `aap-config`, `usecase-infra`). In each stage it deletes, with the CoP roles and
    `state: absent`, the objects the stage itself declares, in this order:
    schedules, workflows, job templates, groups, hosts, inventory sources,
    inventories, projects, credentials, credential types.
@@ -969,6 +988,9 @@ Details and evidence: [design_decisions_history.md](design_decisions_history.md)
   recorded;
 - snapshot restore from `before_aap_config`;
 - the live use-case deployment test ([acceptance tests](#acceptance-tests));
+- the use-case component scheme (2.11.0): catalog component detection, the
+  infrastructure name check and the creation and deletion of **Deploy <use
+  case> AAP config** (only YAML and syntax checks so far);
 - live runs of **Retire DNS A record** and **Retire HTTPS reverse proxy**
   (2.0.0; only syntax checks so far);
 - a live run of **Retire AAP UseCases** (2.10.0; syntax checks and an

@@ -1,6 +1,9 @@
 ---
 # No target input. The Base API credential belongs to the local AAP.
-- name: Update the local deploy and retire use case surveys from the shared catalog
+# It also records the components of each catalog entry (user decision
+# 2026-12-23): the fixed stage directories that exist at the entry's root,
+# in this order: aap-content, aap-config, usecase-infra.
+- name: Update the catalog components and the local deploy and retire use case surveys
   hosts: localhost
   connection: local
   gather_facts: false
@@ -30,6 +33,49 @@
 
         - name: Read the catalog and its Base form
           ansible.builtin.import_tasks: tasks/usecase-survey-read.yml
+
+        - name: Load the repository tokens of the catalog entries
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
+            name: usecase_secrets
+
+        # No certified module lists a GitHub directory. AutoDeploy's own use
+        # case lives under usecases/<key>/ of this repository, as in the deployer.
+        - name: List the root directory of each use case
+          ansible.builtin.uri:
+            url: >-
+              https://api.github.com/repos/{{ item.value.repository }}/contents{{
+              '/usecases/' ~ (item.key | lower) if item.value.repository == cac_repository else '' }}?ref={{ item.value.ref }}
+            headers:
+              Authorization: "Bearer {{ usecase_secrets[item.value.token_variable] if item.value.token_variable is defined else counter_git_token }}"
+              Accept: application/vnd.github+json
+              X-GitHub-Api-Version: "2022-11-28"
+            follow_redirects: none
+            use_netrc: false
+            timeout: 30
+          loop: "{{ aap_base_cmdb.usecase_catalog | dict2items }}"
+          loop_control:
+            label: "{{ item.key }}"
+          register: usecase_roots
+          check_mode: false
+
+        - name: Keep only the fixed component directories in fixed order
+          ansible.builtin.set_fact:
+            usecase_catalog_desired: >-
+              {{ usecase_catalog_desired | default({}) | combine({item.item.key: item.item.value | combine({'components':
+                 ['aap-content', 'aap-config', 'usecase-infra']
+                 | select('in', item.json | selectattr('type', 'equalto', 'dir') | map(attribute='name') | list) | list})}) }}
+          loop: "{{ usecase_roots.results }}"
+          loop_control:
+            label: "{{ item.item.key }}"
+
+        - name: Commit the components only when they changed
+          ansible.builtin.include_tasks: tasks/cmdb-commit.yml
+          vars:
+            cmdb_commit_base: "{{ aap_base_cmdb }}"
+            cmdb_commit_desired: "{{ aap_base_cmdb | combine({'usecase_catalog': usecase_catalog_desired | default({})}) }}"
+            cmdb_commit_message: Update the use case catalog components
+          when: not ansible_check_mode and usecase_catalog_desired | default({}) != aap_base_cmdb.usecase_catalog
 
         - name: Update only the surveys of the CaC's deploy and retire templates
           ansible.controller.job_template:
