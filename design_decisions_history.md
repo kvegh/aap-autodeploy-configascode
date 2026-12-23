@@ -1,5 +1,72 @@
 # Design decisions history
 
+## Shared job template "Configure Windows OS" with KB record (2.7.0) — 2026-12-23 03:42 CET
+
+User decisions (2026-12-23, through the coordinator, Beads ccng-wd-gurc):
+- New shared Base job template **Configure Windows OS** next to Configure
+  RHEL OS (`playbooks/vm-setup-windows.yml`, input `vm_names`, checked with
+  `tasks/vm-check-selection.yml`): wait for WinRM, rearm the evaluation once
+  per VM with a marker file and a reboot (moved from the Windows use case's
+  `windows-basics.yml`), check the Windows Server version, set the host name
+  to the inventory name.
+- For VMs with `vm_track_kb: true`, read the installed cumulative update
+  (newest installed `Package_for_RollupFix`, as in the Windows proof report)
+  and write `kb` and `kb_release_date` into the VM's CMDB record. Dates come
+  from `windows_kb_levels` in the private `cmdb_state.yml`. No readable KB:
+  KB `unknown`; KB not in the table: date `unknown`; both show a visible
+  failed task (`ignore_errors`) and the record is still written.
+- Coordinator design note: the read-and-record logic is its own task file,
+  `tasks/windows-kb-record.yml`, so a later separate job can reuse it.
+
+Implementation: `tasks/vm-cmdb.yml` and `tasks/vm-cmdb-plan.yml` are
+reused, with one optional input `vm_cmdb_extra` (only `kb`,
+`kb_release_date`, only Windows, only into an existing record). Registration
+keeps the two keys; retirement drops them with the entry. Writes run one VM
+after the other from the first play host (blob SHA check unchanged).
+
+Agent choices (not user decisions):
+- The version comes from the image file name (`windows-server-<year>`).
+- One reboot covers both the rearm and a pending host name change; before,
+  the Windows use case left the host name reboot to its repository setup.
+- The KB table entries also carry `build` and `level`.
+- The commit message of a KB write is "Record the KB of VM ...".
+
+Credentials: Windows secondary login and CaC repository; no Hypervisor SSH.
+Removal: the job creates no AAP object other than the Base template (removed
+with Base) and two CMDB keys (removed by Retire VMs).
+
+Verification: ansible-lint `--offline --strict` (production profile) passed
+on the changed playbooks and task files; yamllint (relaxed) without errors;
+a local offline run of `vm-cmdb-plan.yml` showed the expected record and the
+refusal for a missing record. Not run live; no job launched.
+
+KB table sources (looked up once on 2026-12-23 from official Microsoft pages
+and the Microsoft Update Catalog):
+- Server 2022 before patching, build 20348.169: KB5005039, 2021-08-10.
+  https://support.microsoft.com/help/5005039 (page metadata "OS Build
+  20348.169"; filed under Azure Stack HCI 21H2) and
+  https://www.catalog.update.microsoft.com/Search.aspx?q=KB5005039 ("2021-08
+  Cumulative Update for Microsoft server operating system version 21H2",
+  8/10/2021). The Server 2022 update history page starts at 20348.230, so
+  this row rests on the KB page and the Catalog.
+- Server 2022 after patching, build 20348.5020: KB5082142, 2026-04-14.
+  https://support.microsoft.com/help/5082142,
+  https://support.microsoft.com/en-us/topic/windows-server-2022-update-history-e1caa597-00c5-4ab9-9f3e-8212fe80b2ee,
+  https://www.catalog.update.microsoft.com/Search.aspx?q=KB5082142
+- Server 2025 before patching, build 26100.1742: KB5043080, 2024-09-10.
+  https://support.microsoft.com/help/5043080 (title "September 10,
+  2024—KB5043080 (OS Build 26100.1742)", page applies to Windows 11 24H2) and
+  https://www.catalog.update.microsoft.com/Search.aspx?q=KB5043080 (server
+  24H2 package of the same KB).
+- Server 2025 after patching, build 26100.32690: KB5082063, 2026-04-14.
+  https://support.microsoft.com/help/5082063,
+  https://support.microsoft.com/en-us/topic/windows-server-2025-update-history-10f58da7-e57b-4a9d-9c16-9f1dcd72d7d7,
+  https://www.catalog.update.microsoft.com/Search.aspx?q=KB5082063
+Whether the base images list KB5005039 / KB5043080 as an installed RollupFix
+package is not verified; if not, the job records KB unknown (by design).
+
+Implementation commit: 82cc5a1.
+
 ## Wait for the negative DNS cache before the proxy check (2.6.1) — 2026-12-22 CET
 
 First live CCNG publication on a new AAP: "Publish HTTPS reverse proxy" failed
