@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Remote Codex login for assistant-team profiles (2.8.2) — 2026-12-23 CET
+
+User input (2026-12-23): the assistant-team Codex profile runs under its own
+account, so the tool must differ by account too. `tools/codex-login-remote.sh`
+takes an optional fifth argument, the assistant-team model environment (for
+example codex-work). It then runs that profile's own Codex wrapper, which
+keeps HOME and CODEX_HOME inside the profile, with the browser login and file
+storage. Reason: the profile's `./login` uses device auth, which work accounts
+may not allow. Quoting through both SSH hops checked with a local simulation;
+the real browser login is untested.
+
 ## Fix the remote Codex login tool for the TRA account (2.8.1) — 2026-12-23 CET
 
 `tools/codex-login-remote.sh` (Codex sign-in through a chained SSH tunnel:
