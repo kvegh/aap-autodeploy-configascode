@@ -19,7 +19,7 @@ Default: no PyPI tools. Agent choices: one shared virtual environment under
 `ansible-core` 2.20 needs Python 3.12 or later.
 
 Verification: ansible-lint `--strict` passed. Not run: live "Configure RHEL OS".
-Implementation commit: recorded in the follow-up documentation commit.
+Implementation commit: `ad7eb57d32448ec4a703364b9aba7c3e104b0e9d`.
 
 ## Use-case components: deploy creates AAP objects only (2.11.0) — 2026-12-23 CET
 
