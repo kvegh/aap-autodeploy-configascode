@@ -62,6 +62,9 @@ unsupported-type stop and the CMDB plan (v49 list without `assistant_team`,
 v57 unchanged). Not run: a live retire or deploy job; the CoP reader itself
 (needs ansible-core 2.15 or later).
 
+Implementation commit: `89f7eb58e07c48fa59d479aceb918e14311d0ae6`; private
+CaC job template: `c81ec8d` (1.76.0, published first).
+
 ## CMDB Codex login keys: ccng_codex_login and assistant_team_codex_login (2.9.0) — 2026-12-23 CET
 
 User decision (2026-12-23, explicitly approved): the CMDB key `codex_login` is
