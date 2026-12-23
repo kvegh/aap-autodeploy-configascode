@@ -2,7 +2,8 @@
 # Job template "Configure Windows OS" runs after VM creation and inventory
 # sync, like "Configure RHEL OS" (user decisions 2026-12-23). Wait for
 # WinRM, check that the guest runs the Windows Server version of its image,
-# set the host name to the inventory name and rearm the evaluation once.
+# turn off the Windows Defender Firewall, set the host name to the inventory
+# name and rearm the evaluation once.
 # A marker file on the VM records the rearm, because the rearm count is
 # limited (6 left on the 2022 image, 1 on the 2025 image). One reboot applies
 # both the rearm and a new host name. For VMs with `vm_track_kb: true`, read
@@ -51,6 +52,14 @@
         that: ("Windows Server " ~ vm_setup_windows_version) in ansible_facts.distribution
         fail_msg: "{{ inventory_hostname }} runs {{ ansible_facts.distribution }}, not Windows Server {{ vm_setup_windows_version }}."
         quiet: true
+
+    # No guest firewall: the Windows guests sit on the hypervisor's internal
+    # or disconnected network and the hypervisor firewall protects them (user
+    # decision 2026-12-23). ansible.windows has no firewall profile module.
+    - name: Turn off the Windows Defender Firewall for all profiles
+      community.windows.win_firewall:
+        profiles: [Domain, Private, Public]
+        state: disabled
 
     - name: Set the host name
       ansible.windows.win_hostname:

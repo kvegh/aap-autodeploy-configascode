@@ -1,5 +1,37 @@
 # Design decisions history
 
+## No guest firewall on internal and disconnected-network VMs (2.13.0) — 2026-12-23 12:50 CET
+
+User decision (2026-12-23, Beads ccng-wd-q40b), verbatim: "internal networks
+and disconnected network VMs should have no firewall at all. The hypervisor
+firewall protects."
+
+Change:
+- "Configure RHEL OS" (role `rhel_vm`, setup entry point) stops and disables
+  `firewalld` on every RHEL guest, also on guests with `register: false`.
+  The package stays. AAP VMs get the same step, because they run "Configure
+  RHEL OS" before stage 40.
+- "Configure Windows OS" (`vm-setup-windows.yml`) turns off the Windows
+  Defender Firewall for the Domain, Private and Public profiles
+  (`community.windows.win_firewall`).
+- `community.windows` 3.3.0 is added to `collections/requirements.yml`; the
+  private CaC 1.79.0 adds it to the Hub community requirements.
+- The hypervisor firewall and fail2ban stay unchanged. AutoDeploy had no
+  guest firewall rules to remove (stages 40 and 52 open no guest ports).
+
+Why: all guests sit on the hypervisor's internal NAT network or on a
+disconnected network without a route out; the hypervisor firewall is the
+protection.
+
+Agent choices: `service_facts` decides whether the `firewalld` unit exists,
+because the guest image may not ship it and `systemd_service` fails on a
+missing unit. `community.windows.win_firewall` because `ansible.windows`
+(certified) has no firewall profile module.
+
+Verification: YAML parse. Not run: live "Configure RHEL OS" and "Configure
+Windows OS".
+Implementation commit: pending (follow-up documentation commit).
+
 ## PyPI tools on RHEL guests: ansible-core 2.20, ansible-lint, yamllint (2.12.0) — 2026-12-23 12:48 CET
 
 User decision (2026-12-23): "Configure RHEL OS" installs `ansible-core` 2.20,

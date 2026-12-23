@@ -15,6 +15,8 @@ collections:
     version: 2.4.0
   - name: ansible.windows           # role libvirt_vm (Windows guest shutdown)
     version: 3.8.0
+  - name: community.windows         # Configure Windows OS (firewall off)
+    version: 3.3.0
   - name: ansible.controller        # stage 70 (default EE, settings), project label lookup
     version: 4.8.11
   # CoP collections for stages 60 and 70. They depend on ansible.platform and

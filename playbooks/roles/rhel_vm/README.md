@@ -33,9 +33,11 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
    host with `become: true`, `gather_facts: false` and `rhel_vm_entry` = its list
    entry (`vm-setup-rhel.yml`): wait for
    the SSH login, register with Red Hat (`redhat.rhel_system_roles.rhc`),
-   grow the root partition and filesystem when `disk_size` is set, update all
+   grow the root partition and filesystem when `disk_size` is set, stop and
+   disable firewalld when present (no guest firewall, user decision
+   2026-12-23), update all
    packages, install `skopeo`, `unzip`, `wget`, `vim-enhanced`, `tmux` and `mlocate`, reboot only if `dnf needs-restarting -r` asks for it. With
-   `register: false` only the wait and the growth run.
+   `register: false` only the wait, the growth and the firewalld step run.
 3. `tasks/grow.yml` (`tasks_from: grow`), on the VM's inventory host with
    `become: true`: grow the root partition (`growpart`) and file system to
    the end of the disk. `setup.yml` includes it when `disk_size` is set;

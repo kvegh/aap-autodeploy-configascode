@@ -1,7 +1,7 @@
 ---
 # Job template "Configure RHEL OS" runs after VM creation and inventory sync.
 # Wait for SSH and register the guest with Red Hat.
-# Grow the root filesystem, update all packages and reboot when
+# Grow the root filesystem, stop and disable firewalld, update all packages and reboot when
 # needed (role rhel_vm, tasks_from setup). A rerun registers nothing new and
 # grows nothing, but installs newer updates.
 #

@@ -6,8 +6,10 @@
 #
 # Order: wait for the SSH login; register with Red Hat (rhc, organization and
 # activation key); grow the root partition and filesystem to the disk when the
-# disk was resized; update all packages; reboot only when needs-restarting
-# says so. A VM with register: false is only waited for and grown: no
+# disk was resized; stop and disable firewalld when present; update all
+# packages; reboot only when needs-restarting
+# says so. A VM with register: false is only waited for, grown and has
+# firewalld stopped: no
 # registration, no update (no repositories to update from).
 #
 # Reads rhel_vm_entry (the VM's list entry, passed by the caller) and the role variables rhel_vm_wait_timeout, rhel_vm_rhsm_org,
@@ -34,6 +36,20 @@
 - name: Grow the root partition and filesystem to the disk
   ansible.builtin.include_tasks: grow.yml
   when: rhel_vm_entry.disk_size is defined
+
+# No guest firewall: the guests sit on the hypervisor's internal network and
+# the hypervisor firewall protects them (user decision 2026-12-23). The
+# package may stay. The image may not ship firewalld, and systemd_service
+# fails on a missing unit, so the service list decides.
+- name: Read the services of the VM
+  ansible.builtin.service_facts:
+
+- name: Stop and disable firewalld
+  ansible.builtin.systemd_service:
+    name: firewalld
+    state: stopped
+    enabled: false
+  when: "'firewalld.service' in ansible_facts.services"
 
 - name: Update and reboot if needed
   when: rhel_vm_entry.register | default(true)
