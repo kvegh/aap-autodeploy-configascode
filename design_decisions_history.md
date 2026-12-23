@@ -30,7 +30,7 @@ missing unit. `community.windows.win_firewall` because `ansible.windows`
 
 Verification: YAML parse. Not run: live "Configure RHEL OS" and "Configure
 Windows OS".
-Implementation commit: pending (follow-up documentation commit).
+Implementation commit: `eedfd5276772a91097af81dbefed0b70cba4dd27`.
 
 ## PyPI tools on RHEL guests: ansible-core 2.20, ansible-lint, yamllint (2.12.0) — 2026-12-23 12:48 CET
 
