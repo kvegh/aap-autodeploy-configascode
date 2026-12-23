@@ -12,8 +12,7 @@ CMDB code into the use case's patch playbook (rejected: duplicate code and the
 use case would need AutoDeploy's repository write token).
 
 Verification: ansible-lint `--strict` (production profile, `vm_names` supplied
-as an extra variable) passed. Not run: live job. Implementation commit:
-recorded in the follow-up documentation commit.
+as an extra variable) passed. Not run: live job. Implementation commit: `cc86e735d8ba02a1a246b42ae97a33afae5b3ae3`.
 
 ## Shared job template "Configure Windows OS" with KB record (2.7.0) — 2026-12-23 03:42 CET
 
