@@ -1,0 +1,24 @@
+---
+# Job template "Record Windows KB" (user decision 2026-12-23): read the
+# installed cumulative update of the named Windows VMs with
+# `vm_track_kb: true` and record its KB and release date in their CMDB
+# records. Use cases call it after patching; "Configure Windows OS" includes
+# the same task file at deployment, so the logic exists once. Rerun-safe: the
+# CMDB is written only when the record changes.
+#
+# Input: vm_names, the inventory host names of the VMs (survey, required).
+# Credentials: "AutoDeploy - Windows secondary login" (secondary_os_user,
+# vaulted_windows_login) and "AutoDeploy - CaC repository" (counter_git_token).
+
+- name: Record the KB of the Windows VMs
+  hosts: "{{ vm_names }}"
+  gather_facts: false
+  vars:
+    ansible_user: "{{ secondary_os_user }}"
+    ansible_password: "{{ vaulted_windows_login }}"
+  tasks:
+    - name: Check the VM selection
+      ansible.builtin.import_tasks: tasks/vm-check-selection.yml
+
+    - name: Record the installed cumulative update of tracked VMs
+      ansible.builtin.include_tasks: tasks/windows-kb-record.yml

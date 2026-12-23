@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.7.0** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.70.0 or later.
+**Current version: 2.8.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.71.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -57,7 +57,7 @@ The design has two parts.
 Each new AAP receives **Base**:
 
 - the seven shared VM job templates (**Define new VM**, **Deploy defined
-  VMs**, **Configure RHEL OS**, **Configure Windows OS**, **Shutdown VMs**,
+  VMs**, **Configure RHEL OS**, **Configure Windows OS**, **Record Windows KB**, **Shutdown VMs**,
   **Resize VM (cold)**, **Retire VMs**);
 - **Deploy defined UseCases to AAP** and **Update Deployable AAP UseCase
   Catalog**;
@@ -305,6 +305,7 @@ removes the record with these fields; the job creates no other object.
 | Deploy defined VMs | Creates one named guest, or all missing guests if the name is left blank |
 | Configure RHEL OS | Registers, grows and updates new RHEL VMs and installs `skopeo`, `unzip`, `wget`, `vim-enhanced`, `tmux` and `mlocate` (`vm_names`) |
 | Configure Windows OS | Waits for WinRM, checks the Windows Server version of the image, sets the host name, rearms the evaluation once (with one reboot) and records the installed cumulative update of tracked VMs in the CMDB (`vm_names`); see [Windows KB record](#windows-kb-record) |
+| Record Windows KB | Records the installed cumulative update of tracked Windows VMs in their CMDB records, for use after patching (`vm_names`) |
 | Shutdown VMs | Shuts down guests: guest OS, ACPI, power off (`vm_names`) |
 | Resize VM (cold) | Grows vCPUs, memory and disk of one marked RHEL guest while it is off and records the new size in Git |
 | Retire VMs | Unregisters RHEL guests, removes VM, files and DHCP entries (`vm_names`) |
@@ -585,6 +586,7 @@ secondary login and the repository credential; the other five use
 | Deploy defined VMs | Windows secondary login and CaC repository | One named guest or all missing guests |
 | Configure RHEL OS | Red Hat Subscription | `vm_names` |
 | Configure Windows OS | Windows secondary login and CaC repository (no Hypervisor SSH) | `vm_names` |
+| Record Windows KB | Windows secondary login and CaC repository (no Hypervisor SSH) | `vm_names` |
 | Shutdown VMs | Windows secondary login | `vm_names` |
 | Resize VM (cold) | CaC repository | `resize_vm_name` and the three targets |
 | Retire VMs | CaC repository | `vm_names` |

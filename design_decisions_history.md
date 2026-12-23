@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Shared job template "Record Windows KB" (2.8.0) — 2026-12-23 09:19 CET
+
+User decision (2026-12-23): after patching only the KB record is needed, so a
+small shared job "Record Windows KB" (`playbooks/vm-windows-kb-record.yml`)
+reads the installed cumulative update of the named tracked VMs and updates
+their CMDB records. It includes the same `tasks/windows-kb-record.yml` as
+"Configure Windows OS", so the logic exists once. Alternatives: rerun
+"Configure Windows OS" after patching (more steps than needed), or copy the
+CMDB code into the use case's patch playbook (rejected: duplicate code and the
+use case would need AutoDeploy's repository write token).
+
+Verification: ansible-lint `--strict` (production profile, `vm_names` supplied
+as an extra variable) passed. Not run: live job. Implementation commit:
+recorded in the follow-up documentation commit.
+
 ## Shared job template "Configure Windows OS" with KB record (2.7.0) — 2026-12-23 03:42 CET
 
 User decisions (2026-12-23, through the coordinator, Beads ccng-wd-gurc):
