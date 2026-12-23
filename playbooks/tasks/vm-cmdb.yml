@@ -55,7 +55,9 @@
         method: PUT
         body_format: json
         body:
-          message: "{{ 'Register' if vm_cmdb_action == 'deploy' else 'Retire' }} VM {{ vm_cmdb_name }} on {{ vm_cmdb_owner }}"
+          message: >-
+            {{ 'Record the KB of' if vm_cmdb_extra is defined else 'Register' if vm_cmdb_action == 'deploy' else 'Retire' }}
+            VM {{ vm_cmdb_name }} on {{ vm_cmdb_owner }}
           branch: "{{ cac_repository_ref }}"
           sha: "{{ vm_cmdb_file.json.sha }}"
           content: "{{ (hostvars[inventory_hostname].cmdb_file_comment ~ (vm_cmdb_desired | to_nice_yaml(indent=2))) | b64encode }}"

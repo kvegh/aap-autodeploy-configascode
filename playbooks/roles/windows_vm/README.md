@@ -4,8 +4,9 @@ Creates Windows VMs on the libvirt hypervisor from a list and waits until
 each new VM accepts the WinRM login. Existing VMs are never touched. User
 decisions of 2026-12-08 (design history: "Shared Windows VM role for all
 Windows VMs", "Shared VM roles: detailed decisions", "Shared RHEL and
-Windows VM roles implemented"). Activation stays in the projects (the
-evaluation rearm runs on the created VMs only).
+Windows VM roles implemented"). Activation stays in the projects. The
+evaluation rearm, the OS version check and the host name are in the Base job
+"Configure Windows OS" (`playbooks/vm-setup-windows.yml`).
 
 Location and lookup as for `rhel_vm` (`playbooks/roles/windows_vm/`,
 `ANSIBLE_ROLES_PATH` in the deployer's infra node). Collections:

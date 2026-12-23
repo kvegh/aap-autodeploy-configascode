@@ -1,0 +1,93 @@
+---
+# Read the installed cumulative update of each tracked Windows VM
+# (`vm_track_kb: true` in its inventory entry) and record its KB number and
+# release date in the VM's CMDB record (user decisions 2026-12-23). Include
+# this file in a play on the Windows VM hosts with their WinRM login and the
+# CaC repository credential. The release date comes from the table
+# windows_kb_levels in cmdb_state.yml. A KB that cannot be read is recorded
+# as "unknown", a KB that the table does not list gets the date "unknown";
+# both show a failed task, and the job continues and writes the record.
+# Kept separate from vm-setup-windows.yml so that another job can reuse it.
+
+- name: Read and record the KB of the tracked VMs
+  vars:
+    windows_kb_hosts: >-
+      {{ ansible_play_hosts | map('extract', hostvars) | selectattr('vm_track_kb', 'defined')
+         | selectattr('vm_track_kb') | map(attribute='inventory_hostname') | list }}
+  block:
+    # Gap: no module lists the installed servicing packages. Same method as
+    # the Windows use case's proof report: the description of the newest
+    # installed RollupFix package names the KB ("Fix for KB...").
+    - name: Read the installed cumulative update
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $rollup = Get-WindowsPackage -Online |
+              Where-Object { $_.PackageName -like 'Package_for_RollupFix*' -and $_.PackageState -eq 'Installed' } |
+              Sort-Object InstallTime -Descending | Select-Object -First 1
+          $description = if ($rollup) { (Get-WindowsPackage -Online -PackageName $rollup.PackageName).Description }
+          $Ansible.Result = if ($description -match '(KB\d+)') { $Matches[1] } else { 'unknown' }
+      register: windows_kb_read
+      when: inventory_hostname in windows_kb_hosts
+
+    # GitHub Contents has no certified or community module (see vm-cmdb.yml).
+    - name: Read the supported KB levels from the CMDB
+      ansible.builtin.uri:
+        url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}?ref={{ cac_repository_ref }}"
+        headers:
+          Authorization: "Bearer {{ counter_git_token }}"
+          Accept: application/vnd.github+json
+          X-GitHub-Api-Version: "2022-11-28"
+        follow_redirects: none
+        use_netrc: false
+        timeout: 30
+      delegate_to: localhost
+      become: false
+      run_once: true
+      check_mode: false
+      register: windows_kb_cmdb
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+      when: windows_kb_hosts | length > 0
+
+    - name: Look up the release date of the installed KB
+      ansible.builtin.set_fact:
+        windows_kb: "{{ windows_kb_read.result }}"
+        windows_kb_release_date: >-
+          {{ (windows_kb_cmdb.json.content | b64decode | from_yaml).windows_kb_levels
+             | selectattr('kb', 'equalto', windows_kb_read.result) | map(attribute='release_date')
+             | first | default('unknown') }}
+      when: inventory_hostname in windows_kb_hosts
+
+    # Visible on purpose (user decision 2026-12-23); the record still follows.
+    - name: Report a cumulative update that cannot be read
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }}: no installed cumulative update found. The CMDB records KB unknown."
+      register: windows_kb_unread
+      ignore_errors: true
+      when: inventory_hostname in windows_kb_hosts and windows_kb == 'unknown'
+
+    - name: Report a KB that windows_kb_levels does not list
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }}: {{ windows_kb }} is not in windows_kb_levels of cmdb_state.yml. The CMDB records its date as unknown."
+      register: windows_kb_unlisted
+      ignore_errors: true
+      when: inventory_hostname in windows_kb_hosts and windows_kb != 'unknown' and windows_kb_release_date == 'unknown'
+
+    # vm-cmdb.yml reads, plans and writes one record against the read blob
+    # SHA, so the writes must not run in parallel: only the first host loops
+    # over all tracked VMs (an explicit host check instead of run_once on an
+    # include).
+    - name: Record the KB in the CMDB record of each tracked VM
+      ansible.builtin.include_tasks: vm-cmdb.yml
+      vars:
+        vm_cmdb_name: "{{ windows_kb_host }}"
+        vm_cmdb_owner: "{{ hostvars[windows_kb_host].vm_hypervisor }}"
+        vm_cmdb_kind: windows
+        vm_cmdb_action: deploy
+        vm_cmdb_extra:
+          kb: "{{ hostvars[windows_kb_host].windows_kb }}"
+          kb_release_date: "{{ hostvars[windows_kb_host].windows_kb_release_date }}"
+      loop: "{{ windows_kb_hosts }}"
+      loop_control:
+        loop_var: windows_kb_host
+      when: not ansible_check_mode and inventory_hostname == ansible_play_hosts | first

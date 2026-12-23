@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.6.1** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.65.0 or later.
+**Current version: 2.7.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.70.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -56,9 +56,9 @@ The design has two parts.
 
 Each new AAP receives **Base**:
 
-- the six shared VM job templates (**Define new VM**, **Deploy defined
-  VMs**, **Configure RHEL OS**, **Shutdown VMs**, **Resize VM (cold)**,
-  **Retire VMs**);
+- the seven shared VM job templates (**Define new VM**, **Deploy defined
+  VMs**, **Configure RHEL OS**, **Configure Windows OS**, **Shutdown VMs**,
+  **Resize VM (cold)**, **Retire VMs**);
 - **Deploy defined UseCases to AAP** and **Update Deployable AAP UseCase
   Catalog**;
 - **Publish DNS A record** and **Publish HTTPS reverse proxy**, and their
@@ -163,7 +163,7 @@ calculates (for example `vm_address`) are not stored.
 | --- | --- | --- | --- |
 | `inventory/` | how an existing thing is configured | people; Define new VM | none (no secrets) |
 | `credentials/` | secret values, delivered as AAP credentials | people; stage 60 for new AAP tokens | inline Ansible Vault (vault ID `cac`) |
-| `cmdb_state.yml` | what should exist | stage 30, use-case assignments, VM deployment and retirement | none (not a secret store) |
+| `cmdb_state.yml` | what should exist | stage 30, use-case assignments, VM deployment and retirement, Configure Windows OS (KB of tracked VMs) | none (not a secret store) |
 
 **Inventory.** `inventory/inventory.yml` lists hosts and groups only. Group
 `hypervisors` holds the hypervisors, group `aap_vms` the AAP VMs and group
@@ -208,6 +208,11 @@ hypervisors:
           - primary
         usecases:
           - aap_autodeploy
+      demo-windows:
+        kind: windows
+        ip: 192.0.2.81
+        kb: KB5000002                # optional; see Windows KB record
+        kb_release_date: '2026-01-13'
 usecase_catalog:
   example:
     repository: owner/example-config
@@ -221,10 +226,29 @@ The AAP key is its VM name and its inventory host name. `roles` is a list
 `aap_vms` map in the CMDB stops the generic VM jobs. The `aap_vms` inventory
 group keeps its name.
 
-`codex_login` is the only extra key a generic VM entry may carry. The TRA
-use case writes it to assign a slot of **AutoDeploy - Codex login pool**.
-**Deploy defined VMs** keeps it; **Retire VMs** drops it with the entry,
+`codex_login`, `kb` and `kb_release_date` are the only extra keys a
+generic VM entry may carry. The TRA use case writes `codex_login` to assign
+a slot of **AutoDeploy - Codex login pool**. **Configure Windows OS** writes
+`kb` and `kb_release_date` (see [Windows KB record](#windows-kb-record)).
+**Deploy defined VMs** keeps them; **Retire VMs** drops them with the entry,
 which frees the slot.
+
+#### Windows KB record
+
+**Configure Windows OS** (`playbooks/vm-setup-windows.yml`) includes
+`playbooks/tasks/windows-kb-record.yml` for VMs whose inventory entry has
+`vm_track_kb: true`. It reads the newest installed cumulative update (the
+description of the newest installed `Package_for_RollupFix` package, "Fix
+for KB...") and looks up its release date in the top-level list
+`windows_kb_levels` of `cmdb_state.yml` ("Supported KB levels and dates";
+entries with `windows_server`, `level`, `build`, `kb`, `release_date`).
+Then it writes `kb` and `kb_release_date` into the VM's existing CMDB record
+through `tasks/vm-cmdb.yml` (GitHub Contents API, blob SHA check), one VM
+after the other. A KB that cannot be read is recorded as `unknown`; a KB
+that the table does not list gets the date `unknown`. Both cases show a
+failed task, and the job continues and writes the record. The record must
+exist already (**Deploy defined VMs** registers the guest). Retiring the VM
+removes the record with these fields; the job creates no other object.
 
 ### Deployment version counter (stage 30)
 
@@ -280,6 +304,7 @@ which frees the slot.
 | Define new VM | Registers one new guest in the private Git inventory |
 | Deploy defined VMs | Creates one named guest, or all missing guests if the name is left blank |
 | Configure RHEL OS | Registers, grows and updates new RHEL VMs and installs `skopeo`, `unzip`, `wget`, `vim-enhanced`, `tmux` and `mlocate` (`vm_names`) |
+| Configure Windows OS | Waits for WinRM, checks the Windows Server version of the image, sets the host name, rearms the evaluation once (with one reboot) and records the installed cumulative update of tracked VMs in the CMDB (`vm_names`); see [Windows KB record](#windows-kb-record) |
 | Shutdown VMs | Shuts down guests: guest OS, ACPI, power off (`vm_names`) |
 | Resize VM (cold) | Grows vCPUs, memory and disk of one marked RHEL guest while it is off and records the new size in Git |
 | Retire VMs | Unregisters RHEL guests, removes VM, files and DHCP entries (`vm_names`) |
@@ -481,7 +506,8 @@ entry. Reserve AAP names and addresses for stage 30.
 5. Start **Deploy defined VMs** with exactly that name. **A blank name
    creates all missing VMs.** An API caller must omit `deploy_vm_name` for
    that; an empty string, wildcard, list or unknown name fails. For RHEL, run
-   **Configure RHEL OS** with the name in `vm_names`.
+   **Configure RHEL OS** with the name in `vm_names`; for Windows, run
+   **Configure Windows OS**.
 
 For `vm_names`, enter exact inventory names separated by commas, not groups
 or wildcards. If no host matches, Ansible can skip the play; check which
@@ -549,14 +575,16 @@ and a `Custom_OS_Cred` for jobs that need that identity as a second login.
 
 Base supplies the Linux and local Windows pairs (`aap-content/base/`). The
 Active Directory pair belongs to its use case. `aap-content/usecase-deployer/`
-defines the Git inventory source and the six VM job templates. Define new
-VM uses the repository credential; the other five use **AutoDeploy -
-Hypervisor SSH**.
+defines the Git inventory source and the seven VM job templates. Define new
+VM uses the repository credential; Configure Windows OS uses the Windows
+secondary login and the repository credential; the other five use
+**AutoDeploy - Hypervisor SSH**.
 
 | VM job | Additional credential | Selection |
 | --- | --- | --- |
 | Deploy defined VMs | Windows secondary login and CaC repository | One named guest or all missing guests |
 | Configure RHEL OS | Red Hat Subscription | `vm_names` |
+| Configure Windows OS | Windows secondary login and CaC repository (no Hypervisor SSH) | `vm_names` |
 | Shutdown VMs | Windows secondary login | `vm_names` |
 | Resize VM (cold) | CaC repository | `resize_vm_name` and the three targets |
 | Retire VMs | CaC repository | `vm_names` |

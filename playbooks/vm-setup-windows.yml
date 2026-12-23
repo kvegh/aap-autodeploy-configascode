@@ -1,0 +1,84 @@
+---
+# Job template "Configure Windows OS" runs after VM creation and inventory
+# sync, like "Configure RHEL OS" (user decisions 2026-12-23). Wait for
+# WinRM, check that the guest runs the Windows Server version of its image,
+# set the host name to the inventory name and rearm the evaluation once.
+# A marker file on the VM records the rearm, because the rearm count is
+# limited (6 left on the 2022 image, 1 on the 2025 image). One reboot applies
+# both the rearm and a new host name. For VMs with `vm_track_kb: true`, read
+# the installed cumulative update and record its KB and release date in the
+# VM's CMDB record (tasks/windows-kb-record.yml). A rerun reboots nothing and
+# rearms nothing; it rereads the KB and writes the CMDB only if it changed.
+#
+# Input: vm_names, the inventory host names of the VMs (survey, required).
+# Credentials: "AutoDeploy - Windows secondary login" (secondary_os_user,
+# vaulted_windows_login) and "AutoDeploy - CaC repository" (counter_git_token).
+
+- name: Configure the Windows VMs
+  hosts: "{{ vm_names }}"
+  gather_facts: false
+  vars:
+    ansible_user: "{{ secondary_os_user }}"
+    ansible_password: "{{ vaulted_windows_login }}"
+    vm_setup_windows_wait_timeout: 1800
+    vm_setup_windows_rearm_marker: 'C:\ProgramData\windows-demo-rearmed.txt'
+    # The version is part of the image file name, for example
+    # /opt/images/windows-server-2025.qcow2.
+    vm_setup_windows_version: >-
+      {{ (vm.image | basename | regex_search('windows-server-(20[0-9]{2})', '\1') or ['']) | first }}
+  tasks:
+    - name: Check the VM selection
+      ansible.builtin.import_tasks: tasks/vm-check-selection.yml
+
+    - name: Check that the VM is a Windows VM with a versioned image
+      ansible.builtin.assert:
+        that:
+          - vm_os == 'windows'
+          - vm_setup_windows_version is match('^20[0-9]{2}$')
+        fail_msg: "{{ inventory_hostname }} is not in group windows_vms or its image name has no windows-server-<year>."
+        quiet: true
+
+    - name: Wait for WinRM
+      ansible.builtin.wait_for_connection:
+        timeout: "{{ vm_setup_windows_wait_timeout }}"
+
+    - name: Read the installed OS
+      ansible.builtin.setup:
+        gather_subset: [distribution]
+
+    - name: Check that the VM runs the Windows Server version of its image
+      ansible.builtin.assert:
+        that: ("Windows Server " ~ vm_setup_windows_version) in ansible_facts.distribution
+        fail_msg: "{{ inventory_hostname }} runs {{ ansible_facts.distribution }}, not Windows Server {{ vm_setup_windows_version }}."
+        quiet: true
+
+    - name: Set the host name
+      ansible.windows.win_hostname:
+        name: "{{ inventory_hostname }}"
+      register: vm_setup_windows_hostname
+
+    # Every fresh clone gets a full evaluation period (user decision
+    # 2026-11-24): a 2022 clone inherits the base image's fixed expiry.
+    - name: Look for the rearm marker
+      ansible.windows.win_stat:
+        path: "{{ vm_setup_windows_rearm_marker }}"
+      register: vm_setup_windows_rearmed
+
+    - name: Rearm the evaluation once
+      when: not vm_setup_windows_rearmed.stat.exists
+      block:
+        - name: Rearm the evaluation
+          ansible.windows.win_command: cscript //nologo C:\Windows\System32\slmgr.vbs /rearm
+          changed_when: true
+
+        - name: Record the rearm
+          ansible.windows.win_file:
+            path: "{{ vm_setup_windows_rearm_marker }}"
+            state: touch
+
+    - name: Reboot after the rearm or the host name change
+      ansible.windows.win_reboot:
+      when: not vm_setup_windows_rearmed.stat.exists or vm_setup_windows_hostname.reboot_required
+
+    - name: Record the installed cumulative update of tracked VMs
+      ansible.builtin.include_tasks: tasks/windows-kb-record.yml
