@@ -64,6 +64,13 @@ new tracking machinery.
 
 ## Future work: use-case object removal and ownership records
 
+Superseded in part, 2026-12-23 CET (user decision: build a generic removal
+path): runtime 2.10.0 removes a use case's objects from its existing CaC
+definitions with the collection's deletion mode in reverse dependency
+order ("Retire AAP UseCases"), without per-object ownership records.
+Credential types still used elsewhere are kept; labels and settings stay.
+The text below is the earlier deferral.
+
 User direction, 2026-12-17 CET: close the current removal-ledger question and
 keep it in Git as future work. Decide later whether removal needs detailed
 per-object ownership records or can use the existing CaC definitions and the

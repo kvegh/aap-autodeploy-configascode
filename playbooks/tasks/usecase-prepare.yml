@@ -1,0 +1,112 @@
+---
+# Shared by usecase-deploy.yml and usecase-retire.yml: check the survey
+# answers, read one CaC revision, plan the target's CMDB use case list
+# (usecase_retire: true plans the removal), bind the target login, read the
+# selected project and record the planned list before any change on AAP.
+- name: Require a single survey answer
+  ansible.builtin.assert:
+    that:
+      - usecase_names is undefined
+      - usecase_name is string
+    fail_msg: Select one use case with usecase_name.
+    quiet: true
+
+- name: Report an empty selection so Base can verify launcher execution
+  ansible.builtin.set_stats:
+    data:
+      usecase_selection_empty: true
+  when: usecase_name == ''
+
+- name: Stop before repository access when the catalog has no selection
+  ansible.builtin.meta: end_play
+  when: usecase_name == ''
+
+- name: Require a local checkout in check mode
+  ansible.builtin.assert:
+    that: not ansible_check_mode or cac_repository_path is defined
+    fail_msg: Provide a local CaC checkout or run the offline tests.
+    quiet: true
+
+- name: Download the AutoDeploy configuration once
+  ansible.builtin.import_tasks: private-repository-download.yml
+
+- name: Read the catalog and assignments from the same revision
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
+    name: cmdb_data
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+
+- name: Validate the target and plan the assignment
+  ansible.builtin.import_tasks: usecase-assign.yml
+
+- name: Read the Gateway from the selected AAP record
+  ansible.builtin.import_tasks: cmdb-aap-target.yml
+  vars:
+    cmdb_target_name: "{{ usecase_target_aap }}"
+    cmdb_target_record: "{{ cmdb_data.hypervisors[usecase_hypervisors | first].vms[usecase_target_aap] }}"
+
+- name: Load repository access and the selected AAP's credentials
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/credentials/{{ item.file }}"
+    name: "{{ item.name }}"
+  loop:
+    - {file: all_creds.yml, name: usecase_secrets}
+    - {file: "{{ usecase_target_aap }}-creds.yml", name: usecase_target_credentials}
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+
+# Facts take precedence over login variables in project files.
+- name: Bind the target and its stage 60 Gateway write token
+  ansible.builtin.set_fact:
+    aap_hostname: "{{ cmdb_target_url }}"
+    aap_token: "{{ usecase_write_token }}"
+    hub_token: "{{ usecase_write_token }}"
+    aap_validate_certs: true
+    aap_configuration_secure_logging: "{{ autodeploy_no_log | default(false) }}"
+    project_label: "{{ usecase_entry.project_label }}"
+  vars:
+    usecase_write_token: "{{ usecase_target_credentials['vaulted_' ~ (usecase_target_aap | replace('-', '_')) ~ '_mcp_token'] }}"
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+
+- name: Require a target token before saving assignments
+  ansible.builtin.assert:
+    that: aap_token is string and aap_token | length > 0
+    quiet: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+
+- name: Read the selected project
+  ansible.builtin.import_tasks: usecase-project.yml
+
+# As in stage 30, the GitHub contents API checks the blob SHA during
+# the write. A stale run must not replace a concurrent CMDB edit.
+- name: Record the planned assignments before making changes on AAP
+  when: not ansible_check_mode and usecase_desired_cmdb != cmdb_data
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: "{{ counter_git_username }}"
+      url_password: "{{ counter_git_token }}"
+      force_basic_auth: true
+      unredirected_headers: [Authorization]
+      timeout: 30
+  block:
+    - name: Read the current CMDB and its blob SHA
+      ansible.builtin.uri:
+        url: "{{ cmdb_api_url }}?ref={{ cac_repository_ref }}"
+      register: cmdb_file
+
+    - name: Require an unchanged CMDB
+      ansible.builtin.assert:
+        that: cmdb_file.json.content | b64decode | from_yaml == cmdb_data
+        quiet: true
+
+    - name: Save only the new desired assignments
+      ansible.builtin.uri:
+        url: "{{ cmdb_api_url }}"
+        method: PUT
+        body_format: json
+        body:
+          message: "Update use case assignments for {{ usecase_target_aap }}"
+          branch: "{{ cac_repository_ref }}"
+          sha: "{{ cmdb_file.json.sha }}"
+          content: "{{ (cmdb_file_comment ~ (usecase_desired_cmdb | to_nice_yaml(indent=2))) | b64encode }}"
+      changed_when: true

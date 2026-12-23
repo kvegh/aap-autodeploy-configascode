@@ -39,7 +39,9 @@
   vars:
     usecase_existing: "{{ cmdb_data.hypervisors[usecase_hypervisors | first].vms[usecase_target_aap].usecases }}"
 
-- name: Add the selected use case once and preserve all previous assignments
+# Deploy adds the use case once; retire (usecase_retire) drops it. Both
+# keep every other assignment and their order.
+- name: Plan the target's use case list and preserve all other assignments
   ansible.builtin.set_fact:
     usecase_desired_cmdb: >-
       {{ cmdb_data | combine({'hypervisors': {usecase_host: {'vms':
@@ -47,5 +49,7 @@
   vars:
     usecase_host: "{{ usecase_hypervisors | first }}"
     usecase_existing: "{{ cmdb_data.hypervisors[usecase_host].vms[usecase_target_aap].usecases }}"
-    usecase_assignments: "{{ usecase_existing + ([usecase_name] | reject('in', usecase_existing) | list) }}"
+    usecase_assignments: >-
+      {{ usecase_existing | reject('equalto', usecase_name) | list if usecase_retire | default(false)
+         else usecase_existing + ([usecase_name] | reject('in', usecase_existing) | list) }}
   no_log: "{{ autodeploy_no_log | default(false) }}"

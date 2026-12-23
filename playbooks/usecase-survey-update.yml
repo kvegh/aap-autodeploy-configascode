@@ -1,6 +1,6 @@
 ---
 # No target input. The Base API credential belongs to the local AAP.
-- name: Update the local Deploy defined UseCases to AAP survey from the shared catalog
+- name: Update the local deploy and retire use case surveys from the shared catalog
   hosts: localhost
   connection: local
   gather_facts: false
@@ -31,15 +31,20 @@
         - name: Read the catalog and its Base form
           ansible.builtin.import_tasks: tasks/usecase-survey-read.yml
 
-        - name: Update only the survey of the CaC's deployment template
+        - name: Update only the surveys of the CaC's deploy and retire templates
           ansible.controller.job_template:
-            name: "{{ survey_definition.controller_templates[0].name }}"
+            name: "{{ item.definition.controller_templates[0].name }}"
             organization: Default
             survey_enabled: true
-            survey_spec: "{{ survey_definition.usecase_selection_form }}"
+            survey_spec: "{{ item.form }}"
             aap_hostname: "{{ base_login.host }}"
             aap_token: "{{ base_login.aap_token }}"
             aap_validate_certs: true
+          loop:
+            - {definition: "{{ survey_definition }}", form: "{{ survey_definition.usecase_selection_form }}"}
+            - {definition: "{{ retire_survey_definition }}", form: "{{ retire_survey_definition.usecase_retire_form }}"}
+          loop_control:
+            label: "{{ item.definition.controller_templates[0].name }}"
           when: not ansible_check_mode
       always:
         - name: Remove only the temporary checkout created by this job

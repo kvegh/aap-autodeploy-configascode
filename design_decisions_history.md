@@ -1,5 +1,67 @@
 # Design decisions history
 
+## Generic use-case removal: Retire AAP UseCases (2.10.0) — 2026-12-23 11:25 CET
+
+User decision (2026-12-23, through the coordinator): retire the assistant-team
+setup completely and remove the use case `assistant_team` from aap27-v49 (it
+stays on aap27-v57). No removal path for use cases existed (deferred since
+2026-12-17, TODO.md), so build a generic one, source only, no live run.
+
+Implementation:
+- New `playbooks/usecase-retire.yml` (Base job template **Retire AAP
+  UseCases** in the private CaC, same survey and credentials as the deploy
+  template). It drops the key from the target's CMDB `usecases` list first
+  (blob SHA write, as the deployer records intent), then removes the stages
+  in reverse order with `tasks/usecase-remove.yml`.
+- Per stage: the CoP reader loads the stage exactly as for a deployment; each
+  declared object is reduced to its identity (name, organization, parent)
+  with `state: absent` and deleted through `infra.aap_configuration.dispatch`
+  (per-item `state` checked in 4.11.1) in reverse creation order: schedules,
+  workflows, job templates, groups, hosts, inventory sources, inventories,
+  projects, credentials, credential types.
+- Shared code moved without behaviour change: `tasks/usecase-prepare.yml`
+  (survey checks, CaC download, assignment plan, target login, project read,
+  CMDB write; was inline in `usecase-deploy.yml`) and `tasks/usecase-read.yml`
+  (stage reader; was the first half of `usecase-apply.yml`).
+  `tasks/usecase-assign.yml` drops the key when `usecase_retire` is true.
+- **Update Deployable AAP UseCase Catalog** also refreshes the retire survey.
+
+Reasons and evidence (from the collection and `awx.awx` 24.6.1 module source):
+- With `state: absent` the modules still resolve some references before the
+  lookup (job template: execution environment; credential: credential type;
+  host, group, source: inventory; schedule: its template). Passing only the
+  identity and skipping children whose parent is removed in the same stage
+  (AAP cascades; the CoP hosts role does the same for hosts) keeps a rerun
+  idempotent.
+- The label module has no `absent` and the API has no label delete; AAP
+  deletes a label itself only when it is detached from its last object and
+  no job carries it. Labels therefore stay, and job history keeps them.
+- AAP refuses to delete a credential type in use. A declared credential type
+  is deleted only when no credential outside the removal uses it (looked up
+  at run time, no stored ownership table, as the 2026-12-17 TODO note
+  allowed); credentials whose type no longer exists are skipped.
+
+Agent choices:
+- Allowlist of removable types; any other declared type (execution
+  environments, notifications, EDA, organizations) stops the stage before it
+  changes anything. Settings and role assignments are kept; setting reversal
+  stays open work.
+- CMDB first, then AAP objects (same order as the deployer); a failed run
+  leaves objects that a rerun removes.
+- Reverse stage order (`aap-content`, `aap-config`, `usecase-infra`).
+- Job template name "Retire AAP UseCases" as named in the brief.
+- The shared preamble and reader were moved into task files instead of
+  copying about 100 lines into the new playbook.
+
+Verification: `ansible-playbook --syntax-check` (stub collections) for
+usecase-retire, usecase-deploy, usecase-survey-update, 70, 80 and
+configure-aap-from-scratch; offline run (ansible-core 2.14, filetree output
+simulated, controller lookup replaced by a test double) of the removal lists
+for the assistant-team CaC, the rerun case (type gone, type shared), the
+unsupported-type stop and the CMDB plan (v49 list without `assistant_team`,
+v57 unchanged). Not run: a live retire or deploy job; the CoP reader itself
+(needs ansible-core 2.15 or later).
+
 ## CMDB Codex login keys: ccng_codex_login and assistant_team_codex_login (2.9.0) — 2026-12-23 CET
 
 User decision (2026-12-23, explicitly approved): the CMDB key `codex_login` is

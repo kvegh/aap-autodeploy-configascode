@@ -5,10 +5,16 @@
     name: aap_base_cmdb
   no_log: "{{ autodeploy_no_log | default(false) }}"
 
-- name: Use the same survey definition as Base
+- name: Use the same deploy survey definition as Base
   ansible.builtin.include_vars:
     file: "{{ cac_scratch.path }}/aap-content/usecase-deployer/Default/controller_job_templates.d/Deploy AAP UseCases.yaml"
     name: survey_definition
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+
+- name: Use the same retire survey definition as Base
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/aap-content/usecase-deployer/Default/controller_job_templates.d/Retire AAP UseCases.yaml"
+    name: retire_survey_definition
   no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Reject a malformed catalog or survey before any change
@@ -22,5 +28,9 @@
       - questions | map(attribute='default') | list == ['', '']
       - questions[0].choices.splitlines() == aap_base_cmdb.usecase_catalog.keys() | list
     quiet: true
-  vars:
-    questions: "{{ survey_definition.usecase_selection_form.spec }}"
+  loop:
+    - "{{ survey_definition.usecase_selection_form.spec }}"
+    - "{{ retire_survey_definition.usecase_retire_form.spec }}"
+  loop_control:
+    loop_var: questions
+    label: "{{ questions | map(attribute='variable') | list }}"

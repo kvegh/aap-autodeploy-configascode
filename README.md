@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.9.0** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.71.0 or later.
+**Current version: 2.10.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.76.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -34,7 +34,8 @@ AutoDeploy CaC 1.71.0 or later.
 3. On a managed AAP, run **AutoDeploy - Rebuild through Base** (erases a
    hypervisor) or **AutoDeploy - Deploy AAP VM through Base** (uses a
    prepared hypervisor). See [Deploy, configure and retire an AAP](#deploy-configure-and-retire-an-aap).
-4. Deploy use cases with **Deploy defined UseCases to AAP**.
+4. Deploy use cases with **Deploy defined UseCases to AAP**; remove one
+   from an AAP with **Retire AAP UseCases**.
 5. Run the [functional tests](#functional-tests).
 
 Use the paired runtime and private configuration versions together. After
@@ -59,8 +60,8 @@ Each new AAP receives **Base**:
 - the seven shared VM job templates (**Define new VM**, **Deploy defined
   VMs**, **Configure RHEL OS**, **Configure Windows OS**, **Record Windows KB**, **Shutdown VMs**,
   **Resize VM (cold)**, **Retire VMs**);
-- **Deploy defined UseCases to AAP** and **Update Deployable AAP UseCase
-  Catalog**;
+- **Deploy defined UseCases to AAP**, its removal path **Retire AAP
+  UseCases**, and **Update Deployable AAP UseCase Catalog**;
 - **Publish DNS A record** and **Publish HTTPS reverse proxy**, and their
   removal paths **Retire DNS A record** and **Retire HTTPS reverse proxy**;
 - the shared OS login credentials, the agent credentials **AutoDeploy -
@@ -95,8 +96,9 @@ former TRA-dev path of this repository was removed in 2.0.0. See
 - **Secrets.** Jobs receive secrets through AAP credentials. Secret
   variables start with `vaulted_` and are inline Vault encrypted in the
   private repository.
-- **Use cases.** One generic deployer applies each use case's own CaC. The
-  deployer has no special case for a use case.
+- **Use cases.** One generic deployer applies each use case's own CaC, and
+  one generic retire job removes it again. Neither has a special case for a
+  use case.
 - **VM ownership.** Base owns generic VM provisioning. Use cases reuse the
   Base VM jobs; they do not provision VMs themselves.
 - **Content order.** Certified or validated collections first, then
@@ -145,7 +147,7 @@ in the private inventory.
 | --- | --- |
 | `playbooks/00-*.yml` … `80-*.yml` | numbered stages: provider, hypervisor, version, AAP VM, certificate, install, platform, Base, use cases |
 | `playbooks/vm-*.yml` | generic VM jobs |
-| `playbooks/usecase-deploy.yml`, `usecase-survey-update.yml` | use-case deployer and catalog survey update |
+| `playbooks/usecase-deploy.yml`, `usecase-retire.yml`, `usecase-survey-update.yml` | use-case deployer, its removal path and catalog survey update |
 | `playbooks/publish-dns-a-record.yml`, `publish-https-proxy.yml` | shared publication jobs |
 | `playbooks/retire-dns-a-record.yml`, `retire-https-proxy.yml` | shared removal of a publication |
 | `playbooks/instance-retire.yml` | AAP instance retirement |
@@ -313,7 +315,8 @@ removes the record with these fields; the job creates no other object.
 | Resize VM (cold) | Grows vCPUs, memory and disk of one marked RHEL guest while it is off and records the new size in Git |
 | Retire VMs | Unregisters RHEL guests, removes VM, files and DHCP entries (`vm_names`) |
 | Deploy defined UseCases to AAP | Deploys one catalog use case to one target AAP |
-| Update Deployable AAP UseCase Catalog | Updates the deployer survey from the catalog |
+| Retire AAP UseCases | Removes one use case's AAP objects from one target AAP and drops it from that AAP's CMDB list (removal path of Deploy defined UseCases to AAP); see [Retire use cases](#retire-use-cases) |
+| Update Deployable AAP UseCase Catalog | Updates the deploy and retire surveys from the catalog |
 | Publish DNS A record | Publishes one A record and an optional alias |
 | Publish HTTPS reverse proxy | Publishes one guest port through nginx with TLS and BasicAuth |
 | Retire DNS A record | Deletes one A record that points at the selected hypervisor (removal path of Publish DNS A record) |
@@ -831,7 +834,7 @@ Rules:
 - The deployer adds the project label to templates, workflows, schedules and
   inventories. Define the label in each receiving organization.
 - Keep the AAP Base inventory free of CaC resource variables. Recheck the
-  list names in [the stage tasks](playbooks/tasks/usecase-apply.yml) when
+  list names in [the stage tasks](playbooks/tasks/usecase-read.yml) when
   upgrading `infra.aap_configuration_extended` from 4.13.1.
 - There is no conflict check for AAP settings: a later use case can
   overwrite a setting of an earlier one.
@@ -839,9 +842,62 @@ Rules:
   the AAP's CMDB `usecases`.
 
 After a reviewed catalog change, run **Update Deployable AAP UseCase
-Catalog** on each AAP. It takes no input and updates only the deployer
-survey. To test it, compare the fields and choices with the catalog, run it
-again and expect no change.
+Catalog** on each AAP. It takes no input and updates only the surveys of
+**Deploy defined UseCases to AAP** and **Retire AAP UseCases**. To test
+it, compare the fields and choices with the catalog, run it again and
+expect no change.
+
+### Retire use cases
+
+**Retire AAP UseCases** (`playbooks/usecase-retire.yml`, user decision
+2026-12-23) is the removal path of **Deploy defined UseCases to AAP**. Same
+survey (`usecase_name`, `usecase_target_aap`), credentials and source AAP
+rules; launch without a host limit.
+
+1. **First retire the external resources** (VMs with **Retire VMs**,
+   publications with **Retire DNS A record** and **Retire HTTPS reverse
+   proxy**, or the use case's own retire jobs). The retire job removes only
+   AAP objects, including the use case's own retire jobs.
+2. The job reads the same catalog entry, project revision and stages as the
+   deployer. It drops the key from the target's CMDB `usecases` list (blob
+   SHA checked, as the deployer writes it) before any AAP change, so a
+   rebuild no longer deploys it. The key may already be missing; a rerun
+   finishes a partial removal.
+3. It removes the stages in reverse order (`aap-content`, `aap-config`,
+   `usecase-infra`). In each stage it deletes, with the CoP roles and
+   `state: absent`, the objects the stage itself declares, in this order:
+   schedules, workflows, job templates, groups, hosts, inventory sources,
+   inventories, projects, credentials, credential types.
+
+Owned and preserved resources:
+
+- **Owned:** only objects declared in the use case's own CaC. The job passes
+  only their identity (name, organization and parent), so references to
+  Base objects (inventory "AutoDeploy", Base credentials, execution
+  environments, organizations) are never deleted.
+- **Kept on purpose:** labels (neither the API nor the label module can
+  delete one; AAP removes a label itself when it is detached from its last
+  object and no job carries it, so labels on job history stay), settings
+  (reversal is open work in [TODO.md](TODO.md)) and role assignments (AAP
+  deletes them with their objects). A credential type stays while any
+  credential outside the removal uses it, because another use case may
+  share it.
+- **Cascade:** AAP deletes groups, hosts and sources with their inventory
+  and schedules with their template, workflow or project. Children of a
+  parent outside the use case (for example a schedule on a Base job) are
+  deleted one by one.
+- Any other declared type (for example execution environments or EDA
+  objects) stops the stage before it changes anything; remove those objects
+  by hand.
+- The catalog entry stays; remove it from `usecase_catalog` in a reviewed
+  change once no AAP lists the use case.
+
+Check mode with a local checkout (`cac_repository_path`) shows the planned
+deletions of each stage and changes nothing. To verify a live run: the job
+succeeds, the use case's templates, workflows, projects, credentials and
+inventories are gone on the target, Base objects and other use cases are
+unchanged, and the target's CMDB `usecases` list no longer has the key. Run
+it again and expect success with nothing deleted and no CMDB commit.
 
 ## Testing
 
@@ -915,6 +971,8 @@ Details and evidence: [design_decisions_history.md](design_decisions_history.md)
 - the live use-case deployment test ([acceptance tests](#acceptance-tests));
 - live runs of **Retire DNS A record** and **Retire HTTPS reverse proxy**
   (2.0.0; only syntax checks so far);
+- a live run of **Retire AAP UseCases** (2.10.0; syntax checks and an
+  offline check of the removal lists so far);
 - the HTTPS proxy live acceptance, live credential injection, VM hostname
   records on a disposable target, and conversion of an existing custom
   Windows login to a Machine credential.
@@ -928,8 +986,9 @@ Details and evidence: [design_decisions_history.md](design_decisions_history.md)
 - Move the aiops and sniper use cases to the inventory model.
 - Proposal, not implemented: verify the RHEL image and AAP bundle, then run
   AAP deployment and the remaining image downloads as parallel branches.
-- Removal of use-case objects, reversal of AAP settings and ownership of
-  shared settings are future work in [TODO.md](TODO.md). They do not block
+- Reversal of AAP settings and ownership of shared settings are future
+  work in [TODO.md](TODO.md); use-case objects have a removal path since
+  2.10.0 ([Retire use cases](#retire-use-cases)). They do not block
   deployment.
 - Open review findings: [Important_REVIEW.md](Important_REVIEW.md).
 

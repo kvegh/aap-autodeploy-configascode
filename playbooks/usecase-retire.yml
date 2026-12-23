@@ -1,0 +1,49 @@
+---
+# Removal path of usecase-deploy.yml, with the same survey: one catalog key
+# and one target AAP. It drops the key from the target's CMDB use case list,
+# then deletes the AAP objects the use case's own CaC declares, stage by
+# stage in reverse deployment order. External resources (VMs, DNS, proxies)
+# keep their own retire jobs; run them first while the use case's jobs exist.
+- name: Retire one use case from one target AAP
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    usecase_retire: true
+    cmdb_api_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
+    usecase_catalog: "{{ cmdb_data.usecase_catalog }}"
+    usecase_entry: "{{ usecase_catalog[usecase_name] }}"
+    aap_configuration_async_dir: /tmp/.ansible_async
+    controller_configuration_filetree_read_layout: create
+    # Removable CoP roles in the dispatcher's creation order (dispatch
+    # defaults of infra.aap_configuration 4.11.1). Removal runs in reverse.
+    usecase_removal_roles:
+      - {role: controller_credential_types, var: controller_credential_types, tags: credential_types}
+      - {role: controller_credentials, var: controller_credentials, tags: credentials}
+      - {role: controller_projects, var: controller_projects, tags: projects}
+      - {role: controller_inventories, var: controller_inventories, tags: inventories}
+      - {role: controller_inventory_sources, var: controller_inventory_sources, tags: inventory_sources}
+      - {role: controller_hosts, var: controller_hosts, tags: hosts}
+      - {role: controller_host_groups, var: controller_groups, tags: groups}
+      - {role: controller_job_templates, var: controller_templates, tags: job_templates}
+      - {role: controller_workflow_job_templates, var: controller_workflows, tags: workflow_job_templates}
+      - {role: controller_schedules, var: controller_schedules, tags: schedules}
+    usecase_removal_types: "{{ usecase_removal_roles | map(attribute='var') | list }}"
+    usecase_login:
+      host: "{{ aap_hostname }}"
+      aap_token: "{{ aap_token }}"
+      verify_ssl: true
+  tasks:
+    # The CMDB records intent first, as for a deployment: a rebuild no longer
+    # deploys the use case, and a rerun finishes a partial removal.
+    - name: Read the CaC, plan the removal from the CMDB list and bind the target
+      ansible.builtin.import_tasks: tasks/usecase-prepare.yml
+
+    - name: Remove the project's stages in reverse order
+      ansible.builtin.include_tasks: tasks/usecase-remove.yml
+      vars:
+        dir_orgs_vars: "{{ usecase_root }}/{{ usecase_stage }}"
+      loop: "{{ usecase_stages | reverse | list }}"
+      loop_control:
+        loop_var: usecase_stage

@@ -1,0 +1,133 @@
+---
+# Removal of one stage of a use case (usecase-retire.yml). Only the objects
+# this stage's own CaC declares are deleted. Objects it references by name
+# (Base inventory, credentials, execution environments, organizations) are
+# never in these lists, so they stay.
+- name: Read and check this stage's CaC
+  ansible.builtin.import_tasks: usecase-read.yml
+
+# Kept on purpose: labels (neither the AAP API nor the label module can
+# delete one; AAP drops a label itself when it is detached from its last
+# object and no job carries it), settings (reversal is open work in
+# TODO.md) and role assignments (AAP deletes them with their objects).
+- name: Require only types the retire path removes or keeps on purpose
+  ansible.builtin.assert:
+    that: usecase_unsupported | length == 0
+    quiet: true
+    fail_msg: >-
+      {{ usecase_stage }} declares {{ usecase_unsupported | join(', ') }}. The retire path
+      does not remove these types. Remove them by hand or add their roles to usecase_removal_roles.
+  vars:
+    usecase_kept_types:
+      - controller_labels
+      - controller_settings
+      - gateway_settings
+      - controller_roles
+      - gateway_role_team_assignments
+      - gateway_role_user_assignments
+    usecase_unsupported: >-
+      {{ usecase_resources | difference(usecase_removal_types + usecase_kept_types) }}
+
+# With state absent the modules still resolve every reference they receive
+# before the lookup, for example an execution environment. Pass only the
+# identity fields (names, also when the CaC uses exported objects), so a
+# rerun after a partial removal has nothing left to resolve.
+- name: Reduce each declared object to its identity and mark it absent
+  ansible.builtin.set_fact:
+    "{{ item }}": >-
+      {%- set reduced = [] -%}
+      {%- for object in lookup('ansible.builtin.vars', item) -%}
+        {%- set identity = {'state': 'absent'} -%}
+        {%- for key in usecase_identity_keys if object[key] is defined -%}
+          {%- set _ = identity.update({key: object[key].name | default(object[key])}) -%}
+        {%- endfor -%}
+        {%- set _ = reduced.append(identity) -%}
+      {%- endfor -%}
+      {{ reduced }}
+  loop: "{{ usecase_removal_types | intersect(usecase_resources) }}"
+  vars:
+    usecase_identity_keys: [name, organization, inventory, unified_job_template, credential_type]
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+
+- name: Record the names of the objects this stage removes
+  ansible.builtin.set_fact:
+    usecase_removed: >-
+      {%- set names = {} -%}
+      {%- for type in usecase_removal_types -%}
+        {%- set _ = names.update({type: lookup('ansible.builtin.vars', type) | map(attribute='name') | list
+                                        if type in usecase_resources else []}) -%}
+      {%- endfor -%}
+      {{ names }}
+
+# Deleting an inventory deletes its groups and sources; deleting a template,
+# workflow or project deletes its schedules. Skip those children, as the CoP
+# hosts role does for hosts, because their lookup fails once the parent is
+# gone. Children of other parents (for example a schedule on a Base
+# template) are deleted one by one.
+- name: Leave the children of removed parents to the AAP cascade
+  ansible.builtin.set_fact:
+    "{{ item.type }}": "{{ lookup('ansible.builtin.vars', item.type) | rejectattr(item.parent, 'in', item.removed) | list }}"
+  loop:
+    - {type: controller_groups, parent: inventory, removed: "{{ usecase_removed.controller_inventories }}"}
+    - {type: controller_inventory_sources, parent: inventory, removed: "{{ usecase_removed.controller_inventories }}"}
+    - type: controller_schedules
+      parent: unified_job_template
+      removed: "{{ usecase_removed.controller_templates + usecase_removed.controller_workflows + usecase_removed.controller_projects }}"
+  loop_control:
+    label: "{{ item.type }}"
+  when: item.type in usecase_resources
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+
+# A credential cannot exist without its type. After a partial removal the
+# credential module would fail resolving the deleted type, so skip it.
+- name: Skip credentials whose type no longer exists
+  ansible.builtin.set_fact:
+    controller_credentials: "{{ controller_credentials | selectattr('credential_type', 'in', usecase_existing_types) | list }}"
+  vars:
+    usecase_existing_types: >-
+      {{ query('ansible.controller.controller_api', 'credential_types',
+               query_params={'name__in': controller_credentials | map(attribute='credential_type') | unique | join(','),
+                             'page_size': 200}, **usecase_login)
+         | map(attribute='name') | list }}
+  when: "'controller_credentials' in usecase_resources"
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+
+# AAP refuses to delete a credential type that a credential still uses, and
+# another use case may share the type. Keep it while any credential outside
+# this removal uses it.
+- name: Keep credential types that other credentials still use
+  ansible.builtin.set_fact:
+    controller_credential_types: >-
+      {%- set unused = [] -%}
+      {%- for type in controller_credential_types -%}
+        {%- set users = query('ansible.controller.controller_api', 'credentials',
+                              query_params={'credential_type__name': type.name, 'page_size': 200}, **usecase_login)
+                        | map(attribute='name') | reject('in', usecase_removed.controller_credentials) | list -%}
+        {%- if users | length == 0 -%}{%- set _ = unused.append(type) -%}{%- endif -%}
+      {%- endfor -%}
+      {{ unused }}
+  when: "'controller_credential_types' in usecase_resources"
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+
+- name: Show what this stage removes
+  ansible.builtin.debug:
+    msg: >-
+      {{ usecase_stage }}: {{ usecase_plan | to_json }}; kept:
+      {{ usecase_resources | difference(usecase_removal_types) | join(', ') or 'nothing' }}
+  vars:
+    usecase_plan: >-
+      {%- set plan = {} -%}
+      {%- for type in usecase_removal_types | intersect(usecase_resources) -%}
+        {%- set _ = plan.update({type: lookup('ansible.builtin.vars', type) | map(attribute='name') | list}) -%}
+      {%- endfor -%}
+      {{ plan }}
+
+- name: Delete the stage's objects in reverse dependency order
+  ansible.builtin.include_role:
+    name: infra.aap_configuration.dispatch
+    apply:
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+  vars:
+    aap_configuration_dispatcher_roles: >-
+      {{ usecase_removal_roles | selectattr('var', 'in', usecase_resources) | reverse | list }}
+  when: not ansible_check_mode
