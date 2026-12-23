@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Fix the remote Codex login tool for the TRA account (2.8.1) — 2026-12-23 CET
+
+`tools/codex-login-remote.sh` (Codex sign-in through a chained SSH tunnel:
+laptop → hypervisor → VM, callback port 1455) still used the old AIOps
+account and failed with "sudo: unknown user". Since the TRA consolidation
+(2026-12-22) every TRA uses one fixed account. The script now uses that
+account by default, takes an optional fourth argument for another account,
+and sets CODEX_HOME from the account's home. Reported by the user. Routine fix.
+
 ## Shared job template "Record Windows KB" (2.8.0) — 2026-12-23 09:19 CET
 
 User decision (2026-12-23): after patching only the KB record is needed, so a
