@@ -34,6 +34,8 @@ Verification: YAML parse, `ansible-playbook --syntax-check` with stub
 collections, and a local test of the new stage selection, component and
 name expressions. Not run: live jobs, AAP writes.
 
+Implementation commit: `c8dbf67e4b92c677ec1c53f538c24c1c24439173`.
+
 ## Generic use-case removal: Retire AAP UseCases (2.10.0) — 2026-12-23 11:25 CET
 
 User decision (2026-12-23, through the coordinator): retire the assistant-team
