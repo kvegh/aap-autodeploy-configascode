@@ -1,5 +1,17 @@
 # Design decisions history
 
+## CMDB Codex login keys: ccng_codex_login and assistant_team_codex_login (2.9.0) — 2026-12-23 CET
+
+User decision (2026-12-23, explicitly approved): the CMDB key `codex_login` is
+renamed to `ccng_codex_login`, because a TRA VM now carries two Codex pool
+slots: CCNG's and the assistant team's (`assistant_team_codex_login`). The
+generic VM entry check (`tasks/vm-cmdb-plan.yml`) allows `ccng_codex_login`,
+`assistant_team_codex_login`, `kb` and `kb_release_date`. Finding: the check
+allowed only `codex_login`, so `assistant_team_codex_login` on `tra-dev-v57`
+(private CaC 1.73.0) made Base VM jobs refuse that VM. Pairs with private CaC
+(renamed keys in `cmdb_state.yml`) and the TRA and assistant-team use cases.
+Verification: syntax check; not run live.
+
 ## Remote Codex login for assistant-team profiles (2.8.2) — 2026-12-23 CET
 
 User input (2026-12-23): the assistant-team Codex profile runs under its own

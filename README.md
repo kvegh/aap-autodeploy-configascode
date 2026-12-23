@@ -3,7 +3,7 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.8.2** (file `VERSION`). Use it with private
+**Current version: 2.9.0** (file `VERSION`). Use it with private
 AutoDeploy CaC 1.71.0 or later.
 
 - Decisions, reasons and past verification results:
@@ -200,7 +200,8 @@ hypervisors:
         fqdn: demo-guest.internal.example
         kind: rhel
         ip: 192.0.2.80
-        codex_login: codex_auth_1   # optional; Codex login pool slot of a TRA
+        ccng_codex_login: codex_auth_1            # optional; pool slot of CCNG on a TRA
+        assistant_team_codex_login: codex_auth_3  # optional; pool slot of the assistant team
       aap27-v43:
         fqdn: aap27.v43.example.invalid
         kind: aap
@@ -226,9 +227,11 @@ The AAP key is its VM name and its inventory host name. `roles` is a list
 `aap_vms` map in the CMDB stops the generic VM jobs. The `aap_vms` inventory
 group keeps its name.
 
-`codex_login`, `kb` and `kb_release_date` are the only extra keys a
-generic VM entry may carry. The TRA use case writes `codex_login` to assign
-a slot of **AutoDeploy - Codex login pool**. **Configure Windows OS** writes
+`ccng_codex_login`, `assistant_team_codex_login`, `kb` and `kb_release_date`
+are the only extra keys a generic VM entry may carry. The TRA use case writes
+`ccng_codex_login` and the assistant_team use case writes
+`assistant_team_codex_login` to assign a slot of **AutoDeploy - Codex login
+pool** (renamed from `codex_login`, user decision 2026-12-23). **Configure Windows OS** writes
 `kb` and `kb_release_date` (see [Windows KB record](#windows-kb-record)).
 **Deploy defined VMs** keeps them; **Retire VMs** drops them with the entry,
 which frees the slot.
@@ -752,8 +755,9 @@ values are inline Vault values in the private `credentials/all_creds.yml`.
 | AutoDeploy - Claude Vertex AI | `project_id`, `region`, `adc` (application default credentials JSON) | `claude_vertex_project_id`, `claude_vertex_region`, `claude_vertex_adc` |
 
 - The private inventory variable `codex_login_slots` lists the slots that
-  may be assigned. A slot is in use when a CMDB VM entry carries it as
-  `codex_login`. The TRA use case assigns the slots; Base only stores them.
+  may be assigned (all three). A slot is in use when a CMDB VM entry carries
+  it as `ccng_codex_login` or `assistant_team_codex_login`. The use cases
+  assign the slots; Base only stores them.
 - Removal: both credentials and types are part of Base. Remove them with
   the Base content, or delete them in AAP after no job template uses them.
 

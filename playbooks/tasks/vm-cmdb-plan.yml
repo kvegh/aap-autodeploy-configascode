@@ -36,8 +36,10 @@
       {{ vm_cmdb_data.hypervisors | dict2items | selectattr('value.vms', 'contains', vm_cmdb_name)
          | map(attribute='key') | list }}
 
-# codex_login names the Codex login pool slot a TRA uses. The TRA use case
-# writes it; registration keeps it and retirement drops it with the entry.
+# ccng_codex_login and assistant_team_codex_login name the Codex login pool
+# slots that CCNG (TRA use case) and the assistant team (assistant_team use
+# case) use on a VM (user decision 2026-12-23). The use cases write them;
+# registration keeps them and retirement drops them with the entry.
 # kb and kb_release_date: the installed cumulative update of a tracked Windows
 # guest, written through vm_cmdb_extra by tasks/windows-kb-record.yml only
 # into an existing record; registration keeps them, retirement drops them.
@@ -51,7 +53,8 @@
         (vm_cmdb_is_aap and vm_cmdb_action == 'retire' and vm_cmdb_aap_retirement | default(false) | bool and vm_cmdb_existing == {}) or
         (not vm_cmdb_is_aap and (vm_cmdb_existing == {} or
          (vm_cmdb_existing.get('kind') == vm_cmdb_kind and vm_cmdb_existing.keys()
-          | difference(['kind', 'fqdn', 'ip', 'codex_login', 'kb', 'kb_release_date']) | length == 0)))
+          | difference(['kind', 'fqdn', 'ip', 'ccng_codex_login', 'assistant_team_codex_login', 'kb', 'kb_release_date'])
+          | length == 0)))
       - vm_cmdb_extra | default({}) == {} or vm_cmdb_existing != {}
       - vm_cmdb_action != 'deploy' or not vm_cmdb_is_aap or vm_cmdb_existing.fqdn == hostvars[vm_cmdb_name].vm.fqdn
       - vm_cmdb_action != 'retire' or not vm_cmdb_is_aap or vm_cmdb_aap_retirement | default(false) | bool
