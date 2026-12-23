@@ -56,10 +56,20 @@
     # No guest firewall: the Windows guests sit on the hypervisor's internal
     # or disconnected network and the hypervisor firewall protects them (user
     # decision 2026-12-23). ansible.windows has no firewall profile module.
+    # community.windows.win_firewall would add a collection that the AAP hubs
+    # do not serve yet, and the AAP Base project sync installs its
+    # requirements from the hub (2.13.0 broke the sync). The certified
+    # win_powershell changes only enabled profiles and reports that change.
     - name: Turn off the Windows Defender Firewall for all profiles
-      community.windows.win_firewall:
-        profiles: [Domain, Private, Public]
-        state: disabled
+      ansible.windows.win_powershell:
+        script: |
+          $enabled = Get-NetFirewallProfile | Where-Object { $_.Enabled }
+          if ($enabled) {
+            $enabled | Set-NetFirewallProfile -Enabled False
+            $Ansible.Changed = $true
+          } else {
+            $Ansible.Changed = $false
+          }
 
     - name: Set the host name
       ansible.windows.win_hostname:

@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Fix: Windows firewall without a new hub collection (2.13.1) — 2026-12-23 CET
+
+2.13.0 added `community.windows` to `collections/requirements.yml` for
+"Configure Windows OS". The AAP Base project sync installs these requirements
+from the AAP's own hub, which does not serve that collection yet, so every
+project sync on the existing AAPs failed ("Could not satisfy community.windows").
+Confirmed on aap27-v48 (project updates 741, 742). Fix: the requirement is
+removed; the firewall step uses the certified `ansible.windows.win_powershell`
+and changes only enabled profiles (idempotent, reports the change). The
+private hub list keeps `community.windows`; it does no harm. Agent choice
+within the user decision of the same day (no guest firewall).
+
 ## No guest firewall on internal and disconnected-network VMs (2.13.0) — 2026-12-23 12:50 CET
 
 User decision (2026-12-23, Beads ccng-wd-q40b), verbatim: "internal networks
