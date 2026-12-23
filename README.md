@@ -3,8 +3,8 @@
 AutoDeploy installs Red Hat Ansible Automation Platform (AAP) on prepared
 hypervisors and configures each AAP as configuration as code (CaC).
 
-**Current version: 2.11.0** (file `VERSION`). Use it with private
-AutoDeploy CaC 1.77.0 or later.
+**Current version: 2.12.0** (file `VERSION`). Use it with private
+AutoDeploy CaC 1.78.0 or later.
 
 - Decisions, reasons and past verification results:
   [design_decisions_history.md](design_decisions_history.md).
@@ -308,7 +308,7 @@ removes the record with these fields; the job creates no other object.
 | --- | --- |
 | Define new VM | Registers one new guest in the private Git inventory |
 | Deploy defined VMs | Creates one named guest, or all missing guests if the name is left blank |
-| Configure RHEL OS | Registers, grows and updates new RHEL VMs and installs `skopeo`, `unzip`, `wget`, `vim-enhanced`, `tmux` and `mlocate` (`vm_names`) |
+| Configure RHEL OS | Registers, grows and updates new RHEL VMs and installs `skopeo`, `unzip`, `wget`, `vim-enhanced`, `tmux` and `mlocate` and the pinned PyPI tools (`ansible-core` 2.20, `ansible-lint`, `yamllint` in `/opt/ansible-tools`) (`vm_names`) |
 | Configure Windows OS | Waits for WinRM, checks the Windows Server version of the image, sets the host name, rearms the evaluation once (with one reboot) and records the installed cumulative update of tracked VMs in the CMDB (`vm_names`); see [Windows KB record](#windows-kb-record) |
 | Record Windows KB | Records the installed cumulative update of tracked Windows VMs in their CMDB records, for use after patching (`vm_names`) |
 | Shutdown VMs | Shuts down guests: guest OS, ACPI, power off (`vm_names`) |

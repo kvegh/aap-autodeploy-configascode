@@ -25,3 +25,12 @@ rhel_vm_base_packages: []
 # and the package installation: list of {name, description, metalink or
 # baseurl, gpgkey}. Configuration from the private CaC. Default: none.
 rhel_vm_extra_repositories: []
+
+# Python tools from PyPI on every registered RHEL guest (setup entry point),
+# installed into one virtual environment on the PATH of every login shell.
+# Used for tools without a matching RPM (ansible-core 2.20 for the AAP
+# execution environment's version, ansible-lint, yamllint; user decision
+# 2026-12-23). Pinned requirement strings from the private CaC. Default: none.
+rhel_vm_pip_packages: []
+rhel_vm_pip_python: python3.12
+rhel_vm_pip_venv: /opt/ansible-tools

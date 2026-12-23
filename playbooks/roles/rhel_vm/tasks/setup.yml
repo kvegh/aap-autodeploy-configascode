@@ -11,7 +11,8 @@
 # registration, no update (no repositories to update from).
 #
 # Reads rhel_vm_entry (the VM's list entry, passed by the caller) and the role variables rhel_vm_wait_timeout, rhel_vm_rhsm_org,
-# rhel_vm_rhsm_activation_key, rhel_vm_extra_repositories and rhel_vm_base_packages.
+# rhel_vm_rhsm_activation_key, rhel_vm_extra_repositories, rhel_vm_base_packages
+# and rhel_vm_pip_packages.
 
 - name: Wait until the VM accepts the SSH login
   ansible.builtin.wait_for_connection:
@@ -73,6 +74,32 @@
       ansible.builtin.dnf:
         name: "{{ ['dnf-plugins-core'] + rhel_vm_base_packages }}"
         state: present
+
+    # RHEL 9 has ansible-core 2.14 and the AAP repository 2.16 as RPMs, and
+    # no ansible-lint outside the AAP repository; the AAP execution
+    # environment runs 2.20. So these tools come from PyPI, pinned
+    # (rhel_vm_pip_packages, user decision 2026-12-23).
+    - name: Install the Python tools from PyPI
+      when: rhel_vm_pip_packages | length > 0
+      block:
+        - name: Install the Python for the tool environment
+          ansible.builtin.dnf:
+            name: ["{{ rhel_vm_pip_python }}", "{{ rhel_vm_pip_python }}-pip"]
+            state: present
+
+        - name: Install the pinned tools into their virtual environment
+          ansible.builtin.pip:
+            name: "{{ rhel_vm_pip_packages }}"
+            virtualenv: "{{ rhel_vm_pip_venv }}"
+            virtualenv_command: "{{ rhel_vm_pip_python }} -m venv"
+
+        - name: Put the tool environment on the PATH of login shells
+          ansible.builtin.copy:
+            dest: /etc/profile.d/ansible-tools.sh
+            content: |
+              # Managed by AutoDeploy (rhel_vm role): PyPI tools, see rhel_vm_pip_packages.
+              PATH="{{ rhel_vm_pip_venv }}/bin:$PATH"
+            mode: "0644"
 
     # No module reports whether a reboot is needed; rc 1 means it is.
     - name: Ask whether the update needs a reboot

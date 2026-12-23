@@ -1,5 +1,26 @@
 # Design decisions history
 
+## PyPI tools on RHEL guests: ansible-core 2.20, ansible-lint, yamllint (2.12.0) — 2026-12-23 12:48 CET
+
+User decision (2026-12-23): "Configure RHEL OS" installs `ansible-core` 2.20,
+`ansible-lint` and `yamllint` from PyPI. Reason: RHEL 9.9 BaseOS/AppStream
+offer only `ansible-core` 2.14.18 and neither `ansible-lint` nor `yamllint`;
+the AAP 2.5–2.7 RPM repositories offer `ansible-lint` 26.x and `yamllint` 1.38
+but only `ansible-core` 2.16, while the AAP execution environment runs 2.20
+(checked 2026-12-23 with read-only repository queries). Alternative discussed:
+`ansible-navigator` with the execution environment image.
+
+Change: the `rhel_vm` role (setup entry point) installs `python3.12` and
+`python3.12-pip` (AppStream), creates the virtual environment
+`/opt/ansible-tools` with the pinned `rhel_vm_pip_packages` from the private
+CaC, and adds it to the PATH of login shells (`/etc/profile.d/ansible-tools.sh`).
+Default: no PyPI tools. Agent choices: one shared virtual environment under
+`/opt` instead of per-user installs; PATH through `/etc/profile.d`;
+`ansible-core` 2.20 needs Python 3.12 or later.
+
+Verification: ansible-lint `--strict` passed. Not run: live "Configure RHEL OS".
+Implementation commit: recorded in the follow-up documentation commit.
+
 ## Use-case components: deploy creates AAP objects only (2.11.0) — 2026-12-23 CET
 
 User decision (2026-12-23, Beads ccng-wd-bzjy): each use-case repository has
